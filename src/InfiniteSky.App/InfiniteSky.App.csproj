@@ -40,4 +40,8 @@
     <ProjectReference Include="..\InfiniteSky.Core\InfiniteSky.Core.csproj" />
   </ItemGroup>
 
+  <ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">
+    <Content Include="Platforms\Windows\Tools\fpcalc.exe" Link="fpcalc.exe" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>
