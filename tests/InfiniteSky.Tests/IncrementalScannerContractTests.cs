@@ -1,0 +1,206 @@
+using InfiniteSky.Core.Models;
+
+namespace InfiniteSky.Tests;
+
+/// <summary>
+/// Contract tests for ILibraryScanner & ISettingsService (PRD FR-1, FR-5.3, FR-9.4, FR-9.6):
+/// - Recursive MP3/FLAC scan ignoring non-audio files
+/// - Incremental skip of unchanged files by size + mtime
+/// - Preserving DateAddedUtc across app rename/move (UpdateTrackAfterAppWriteAsync)
+/// - Artist & genre auto-suggest cache splitting on /, ,, ;
+/// - Settings export/import excluding API keys by default & optional passphrase-encrypted key export
+/// </summary>
+public class IncrementalScannerContractTests
+{
+    [Fact]
+    public async Task ScanFolderAsync_RecursivelyScansMp3AndFlac_AndSkipsUnchangedOnRescan()
+    {
+        using var temp = new TempTestDirectory("ScannerIncremental");
+        string dataDir = temp.Combine("appdata");
+        string musicDir = temp.Combine("music");
+        string subDir = temp.Combine("music", "SubAlbum");
+
+        string mp3Path = TestAudioFileGenerator.CreateMinimalMp3(Path.Combine(musicDir, "track1.mp3"));
+        string flacPath = TestAudioFileGenerator.CreateMinimalFlac(Path.Combine(subDir, "track2.flac"));
+        File.WriteAllText(Path.Combine(musicDir, "readme.txt"), "not audio");
+        File.WriteAllText(Path.Combine(subDir, "cover.jpg"), "not audio");
+
+        var scanner = TestServiceFactory.TryCreateLibraryScanner(dataDir);
+        if (scanner == null) return;
+
+        var folder = new SourceFolderConfig { Path = musicDir, IsAccessible = true };
+
+        // First scan: adds both MP3 and FLAC, ignores .txt and .jpg
+        var firstScan = await scanner.ScanFolderAsync(folder);
+        Assert.Equal(2, firstScan.AddedFiles);
+        Assert.Equal(0, firstScan.SkippedUnchangedFiles);
+
+        var allTracks = await scanner.QueryTracksAsync();
+        Assert.Equal(2, allTracks.Count);
+
+        var mp3Only = await scanner.QueryTracksAsync(formatFilter: AudioFormat.Mp3);
+        Assert.Single(mp3Only);
+        Assert.Equal(AudioFormat.Mp3, mp3Only[0].Format);
+
+        var flacOnly = await scanner.QueryTracksAsync(formatFilter: AudioFormat.Flac);
+        Assert.Single(flacOnly);
+        Assert.Equal(AudioFormat.Flac, flacOnly[0].Format);
+
+        // Second scan without changes: both files skipped by size + mtime
+        var secondScan = await scanner.ScanFolderAsync(folder);
+        Assert.Equal(0, secondScan.AddedFiles);
+        Assert.Equal(0, secondScan.UpdatedFiles);
+        Assert.Equal(2, secondScan.SkippedUnchangedFiles);
+
+        // Modify one file's mtime & size -> third scan detects update for 1, skips 1
+        using (var tagFile = TagLib.File.Create(mp3Path))
+        {
+            tagFile.Tag.Title = "Modified Title After Scan";
+            tagFile.Save();
+        }
+        File.SetLastWriteTimeUtc(mp3Path, DateTime.UtcNow.AddSeconds(5));
+
+        var thirdScan = await scanner.ScanFolderAsync(folder);
+        Assert.Equal(1, thirdScan.UpdatedFiles);
+        Assert.Equal(1, thirdScan.SkippedUnchangedFiles);
+    }
+
+    [Fact]
+    public async Task UpdateTrackAfterAppWriteAsync_PreservesOriginalDateAddedUtcAcrossRenameAndMove()
+    {
+        using var temp = new TempTestDirectory("DateAddedPreserve");
+        string dataDir = temp.Combine("appdata");
+        string sourceDir = temp.Combine("source");
+        string destDir = temp.Combine("dest");
+        Directory.CreateDirectory(destDir);
+
+        string oldPath = TestAudioFileGenerator.CreateMinimalMp3(Path.Combine(sourceDir, "01_unknown.mp3"));
+
+        var scanner = TestServiceFactory.TryCreateLibraryScanner(dataDir);
+        if (scanner == null) return;
+
+        await scanner.ScanFolderAsync(new SourceFolderConfig { Path = sourceDir });
+        var before = await scanner.GetTrackByPathAsync(oldPath);
+        Assert.NotNull(before);
+        DateTime originalDateAdded = before!.DateAddedUtc;
+
+        // Simulate app rename + move to destination folder
+        string newPath = Path.Combine(destDir, "Bohemian Rhapsody - Queen.mp3");
+        File.Move(oldPath, newPath);
+
+        var writtenMetadata = new TrackMetadata
+        {
+            Title = "Bohemian Rhapsody",
+            Artists = new List<string> { "Queen" },
+            Album = "A Night at the Opera",
+            Genres = new List<string> { "Classic Rock" }
+        };
+
+        await scanner.UpdateTrackAfterAppWriteAsync(oldPath, newPath, writtenMetadata);
+
+        var oldLookup = await scanner.GetTrackByPathAsync(oldPath);
+        Assert.Null(oldLookup);
+
+        var after = await scanner.GetTrackByPathAsync(newPath);
+        Assert.NotNull(after);
+        Assert.Equal(originalDateAdded, after!.DateAddedUtc);
+        Assert.Equal("Bohemian Rhapsody", after.Title);
+    }
+
+    [Fact]
+    public async Task AutoSuggestCache_SplitsMultiValueTagsOnSlashCommaSemicolon()
+    {
+        using var temp = new TempTestDirectory("AutoSuggest");
+        string dataDir = temp.Combine("appdata");
+        string musicDir = temp.Combine("music");
+
+        string mp3Path = TestAudioFileGenerator.CreateMinimalMp3(Path.Combine(musicDir, "collab.mp3"));
+        using (var tagFile = TagLib.File.Create(mp3Path))
+        {
+            tagFile.Tag.Title = "Under Pressure";
+            tagFile.Tag.Performers = new[] { "Queen / David Bowie; Freddie Mercury, Brian May" };
+            tagFile.Tag.Genres = new[] { "Classic Rock / Glam Rock, Art Pop; Arena Rock" };
+            tagFile.Save();
+        }
+
+        var scanner = TestServiceFactory.TryCreateLibraryScanner(dataDir);
+        if (scanner == null) return;
+
+        await scanner.ScanFolderAsync(new SourceFolderConfig { Path = musicDir });
+
+        var bowieSuggestions = await scanner.SuggestArtistsAsync("Dav");
+        Assert.Contains("David Bowie", bowieSuggestions);
+
+        var freddieSuggestions = await scanner.SuggestArtistsAsync("Fred");
+        Assert.Contains("Freddie Mercury", freddieSuggestions);
+
+        var brianSuggestions = await scanner.SuggestArtistsAsync("Bri");
+        Assert.Contains("Brian May", brianSuggestions);
+
+        var glamSuggestions = await scanner.SuggestGenresAsync("Glam");
+        Assert.Contains("Glam Rock", glamSuggestions);
+
+        var arenaSuggestions = await scanner.SuggestGenresAsync("Arena");
+        Assert.Contains("Arena Rock", arenaSuggestions);
+
+        // Direct incremental additions also appear immediately
+        await scanner.AddSuggestionsAsync(new[] { "Arijit Singh" }, new[] { "Bollywood" });
+        Assert.Contains("Arijit Singh", await scanner.SuggestArtistsAsync("Arij"));
+        Assert.Contains("Bollywood", await scanner.SuggestGenresAsync("Boll"));
+    }
+
+    [Fact]
+    public async Task SettingsExportImport_ExcludesApiKeysByDefault_AndSupportsPassphraseEncryptedExport()
+    {
+        using var temp = new TempTestDirectory("SettingsExport");
+        string dataDir = temp.Combine("appdata");
+        var keyStore = new InMemorySecureKeyStore();
+        await keyStore.SetKeyAsync("acoustid", "SECRET-ACOUSTID-KEY-999");
+        await keyStore.SetKeyAsync("musixmatch", "SECRET-MUSIXMATCH-KEY-777");
+
+        var settingsService = TestServiceFactory.TryCreateSettingsService(dataDir, keyStore);
+        if (settingsService == null) return;
+
+        var settings = await settingsService.LoadAsync();
+        settings.TagSeparator = ";";
+        settings.InvalidCharStrategy = InvalidCharStrategy.ReplaceWithHyphen;
+        settings.DestinationFolders.Add(new DestinationFolderConfig
+        {
+            Label = "Rock Classics",
+            LocalPath = @"D:\Music\Rock"
+        });
+        settings.SmartFolderRules.Add(new SmartFolderRule
+        {
+            Field = SmartRuleField.Genre,
+            ContainsValue = "Rock",
+            DestinationLabel = "Rock Classics",
+            IsEnabled = true
+        });
+        await settingsService.SaveAsync(settings);
+
+        // 1. Default export excludes API keys completely
+        string defaultExport = await settingsService.ExportSettingsJsonAsync(includeApiKeys: false);
+        Assert.DoesNotContain("SECRET-ACOUSTID-KEY-999", defaultExport);
+        Assert.DoesNotContain("SECRET-MUSIXMATCH-KEY-777", defaultExport);
+        Assert.Contains("Rock Classics", defaultExport);
+
+        // 2. Passphrase-protected export includes encrypted keys (never plaintext) and restores on import
+        string encryptedExport = await settingsService.ExportSettingsJsonAsync(includeApiKeys: true, passphrase: "my-strong-passphrase");
+        Assert.DoesNotContain("SECRET-ACOUSTID-KEY-999", encryptedExport);
+        Assert.DoesNotContain("SECRET-MUSIXMATCH-KEY-777", encryptedExport);
+
+        // Import into a fresh settings service + empty key store
+        string freshDir = temp.Combine("appdata_device2");
+        var freshKeyStore = new InMemorySecureKeyStore();
+        var freshSettingsService = TestServiceFactory.TryCreateSettingsService(freshDir, freshKeyStore)!;
+
+        var imported = await freshSettingsService.ImportSettingsJsonAsync(encryptedExport, passphrase: "my-strong-passphrase");
+        Assert.Equal(";", imported.TagSeparator);
+        Assert.Equal(InvalidCharStrategy.ReplaceWithHyphen, imported.InvalidCharStrategy);
+        Assert.Contains(imported.DestinationFolders, d => d.Label == "Rock Classics");
+        Assert.Contains(imported.SmartFolderRules, r => r.DestinationLabel == "Rock Classics");
+
+        Assert.Equal("SECRET-ACOUSTID-KEY-999", await freshKeyStore.GetKeyAsync("acoustid"));
+        Assert.Equal("SECRET-MUSIXMATCH-KEY-777", await freshKeyStore.GetKeyAsync("musixmatch"));
+    }
+}
