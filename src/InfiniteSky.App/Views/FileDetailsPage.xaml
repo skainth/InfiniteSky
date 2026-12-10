@@ -16,8 +16,8 @@
     </ContentPage.Resources>
 
     <ContentPage.ToolbarItems>
-        <ToolbarItem Text="Manual Edit" Command="{Binding ManualEditCommand}" />
-        <ToolbarItem Text="Edit / Tag" Command="{Binding EditTagCommand}" />
+        <ToolbarItem Text="Edit" Command="{Binding ManualEditCommand}" />
+        <ToolbarItem Text="Search" Command="{Binding EditTagCommand}" />
     </ContentPage.ToolbarItems>
 
     <ScrollView>

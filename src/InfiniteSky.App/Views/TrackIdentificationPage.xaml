@@ -46,7 +46,7 @@
             <Label Text="{Binding ProgressSubtitle}" FontSize="13" HorizontalTextAlignment="Center"
                    TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
             <Button Text="Skip to Manual Search" Command="{Binding SkipToManualSearchCommand}" Margin="0,12,0,0" />
-            <Button Text="Edit Tags Manually" BackgroundColor="#475569" Command="{Binding SkipToManualEditCommand}" />
+            <Button Text="Edit" BackgroundColor="#475569" Command="{Binding SkipToManualEditCommand}" />
         </VerticalStackLayout>
 
         <!-- STATE B: Candidate Match Picker -->
@@ -90,7 +90,7 @@
             </CollectionView>
 
             <Grid Grid.Row="3" ColumnDefinitions="*,*" ColumnSpacing="10">
-                <Button Grid.Column="0" Text="Manual Edit" BackgroundColor="#475569" Command="{Binding SkipToManualEditCommand}" />
+                <Button Grid.Column="0" Text="Edit" BackgroundColor="#475569" Command="{Binding SkipToManualEditCommand}" />
                 <Button Grid.Column="1" Text="Load Selected Metadata" Command="{Binding LoadSelectedMetadataCommand}" />
             </Grid>
         </Grid>

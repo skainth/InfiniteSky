@@ -217,7 +217,7 @@
                 <!-- Right Pane Header -->
                 <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
                     <Label Text="File Details / Edit" FontSize="16" FontAttributes="Bold" VerticalTextAlignment="Center" />
-                    <Button Grid.Column="1" Text="Search Tags" FontSize="12" Style="{StaticResource SecondaryButton}"
+                    <Button Grid.Column="1" Text="Search" FontSize="12" Style="{StaticResource SecondaryButton}"
                             Command="{Binding ReSearchCommand}" />
                     <Button Grid.Column="2" Text="Save (Ctrl+S)" FontSize="12" Padding="14,6"
                             Command="{Binding SaveChangesCommand}" />

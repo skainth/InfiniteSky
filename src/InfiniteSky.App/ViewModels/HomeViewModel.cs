@@ -249,18 +249,18 @@ public partial class HomeViewModel : ObservableObject
             "Cancel",
             null,
             "View Details",
-            "Edit Tags Manually",
-            "Fetch Online Metadata");
+            "Edit",
+            "Search");
 
         switch (action)
         {
             case "View Details":
                 await OpenTrackDetailsAsync(track);
                 break;
-            case "Edit Tags Manually":
+            case "Edit":
                 await OpenManualEditAsync(track);
                 break;
-            case "Fetch Online Metadata":
+            case "Search":
                 await OpenTrackIdentificationAsync(track);
                 break;
         }
