@@ -5,12 +5,13 @@
              x:Class="InfiniteSky.App.Views.Controls.AudioScrubberView">
     <Border Style="{StaticResource CardBorder}" Padding="10,8">
         <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="8" VerticalOptions="Center">
-            <!-- Hidden MediaElement host for MediaElementPlaybackService -->
+            <!-- Hidden MediaElement host (used on Android; Windows uses native WinRT MediaPlayer) -->
             <toolkit:MediaElement x:Name="HiddenMediaElement"
                                   Grid.Column="0"
                                   HeightRequest="1"
                                   WidthRequest="1"
                                   Opacity="0"
+                                  InputTransparent="True"
                                   ShouldShowPlaybackControls="False"
                                   ShouldAutoPlay="False" />
 
@@ -40,7 +41,8 @@
                     MinimumTrackColor="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}"
                     ThumbColor="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}"
                     DragStarted="OnSeekDragStarted"
-                    DragCompleted="OnSeekDragCompleted" />
+                    DragCompleted="OnSeekDragCompleted"
+                    ValueChanged="OnSeekValueChanged" />
 
             <Label x:Name="TotalLabel"
                    Grid.Column="3"

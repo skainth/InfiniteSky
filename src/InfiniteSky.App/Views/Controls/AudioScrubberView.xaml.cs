@@ -6,6 +6,8 @@ namespace InfiniteSky.App.Views.Controls;
 public partial class AudioScrubberView : ContentView
 {
     private bool _isDragging;
+    private bool _isUpdatingSlider;
+    private bool _isSubscribed;
 
     public static readonly BindableProperty PlaybackServiceProperty =
         BindableProperty.Create(
@@ -38,7 +40,17 @@ public partial class AudioScrubberView : ContentView
     public AudioScrubberView()
     {
         InitializeComponent();
+        Loaded += OnLoaded;
         Unloaded += OnUnloaded;
+    }
+
+    private void OnLoaded(object? sender, EventArgs e)
+    {
+        if (PlaybackService != null)
+        {
+            AttachAndSubscribe(PlaybackService);
+            SyncUiFromService(PlaybackService);
+        }
     }
 
     private static void OnPlaybackServiceChanged(BindableObject bindable, object oldValue, object newValue)
@@ -48,19 +60,12 @@ public partial class AudioScrubberView : ContentView
 
         if (oldValue is IAudioPlaybackService oldService)
         {
-            oldService.PositionChanged -= view.OnServicePositionChanged;
-            oldService.PlaybackStateChanged -= view.OnServicePlaybackStateChanged;
+            view.UnsubscribeFromService(oldService);
         }
 
         if (newValue is IAudioPlaybackService newService)
         {
-            if (newService is MediaElementPlaybackService mediaService)
-            {
-                mediaService.AttachMediaElement(view.HiddenMediaElement);
-            }
-
-            newService.PositionChanged += view.OnServicePositionChanged;
-            newService.PlaybackStateChanged += view.OnServicePlaybackStateChanged;
+            view.AttachAndSubscribe(newService);
             view.SyncUiFromService(newService);
 
             if (!string.IsNullOrWhiteSpace(view.FilePath))
@@ -81,16 +86,41 @@ public partial class AudioScrubberView : ContentView
         }
     }
 
+    private void AttachAndSubscribe(IAudioPlaybackService service)
+    {
+        if (service is MediaElementPlaybackService mediaService)
+        {
+            mediaService.AttachMediaElement(HiddenMediaElement);
+        }
+
+        if (!_isSubscribed)
+        {
+            service.PositionChanged += OnServicePositionChanged;
+            service.PlaybackStateChanged += OnServicePlaybackStateChanged;
+            _isSubscribed = true;
+        }
+    }
+
+    private void UnsubscribeFromService(IAudioPlaybackService service)
+    {
+        if (_isSubscribed)
+        {
+            service.PositionChanged -= OnServicePositionChanged;
+            service.PlaybackStateChanged -= OnServicePlaybackStateChanged;
+            _isSubscribed = false;
+        }
+
+        if (service is MediaElementPlaybackService mediaService)
+        {
+            mediaService.DetachMediaElement(HiddenMediaElement);
+        }
+    }
+
     private void OnUnloaded(object? sender, EventArgs e)
     {
         if (PlaybackService != null)
         {
-            PlaybackService.PositionChanged -= OnServicePositionChanged;
-            PlaybackService.PlaybackStateChanged -= OnServicePlaybackStateChanged;
-            if (PlaybackService is MediaElementPlaybackService mediaService)
-            {
-                mediaService.DetachMediaElement(HiddenMediaElement);
-            }
+            UnsubscribeFromService(PlaybackService);
         }
     }
 
@@ -100,10 +130,18 @@ public partial class AudioScrubberView : ContentView
         {
             PlayPauseButton.Text = service.IsPlaying ? "⏸" : "▶";
             var totalSec = Math.Max(1.0, service.Duration.TotalSeconds);
-            SeekSlider.Maximum = totalSec;
-            if (!_isDragging)
+            _isUpdatingSlider = true;
+            try
             {
-                SeekSlider.Value = Math.Clamp(service.Position.TotalSeconds, 0, totalSec);
+                SeekSlider.Maximum = totalSec;
+                if (!_isDragging)
+                {
+                    SeekSlider.Value = Math.Clamp(service.Position.TotalSeconds, 0, totalSec);
+                }
+            }
+            finally
+            {
+                _isUpdatingSlider = false;
             }
             ElapsedLabel.Text = FormatTime(service.Position);
             TotalLabel.Text = FormatTime(service.Duration);
@@ -119,14 +157,22 @@ public partial class AudioScrubberView : ContentView
         {
             var duration = PlaybackService.Duration;
             var totalSec = Math.Max(1.0, duration.TotalSeconds);
-            if (Math.Abs(SeekSlider.Maximum - totalSec) > 0.5)
+            _isUpdatingSlider = true;
+            try
             {
-                SeekSlider.Maximum = totalSec;
-            }
+                if (Math.Abs(SeekSlider.Maximum - totalSec) > 0.5)
+                {
+                    SeekSlider.Maximum = totalSec;
+                }
 
-            if (!_isDragging)
+                if (!_isDragging)
+                {
+                    SeekSlider.Value = Math.Clamp(position.TotalSeconds, 0, totalSec);
+                }
+            }
+            finally
             {
-                SeekSlider.Value = Math.Clamp(position.TotalSeconds, 0, totalSec);
+                _isUpdatingSlider = false;
             }
 
             ElapsedLabel.Text = FormatTime(position);
@@ -167,6 +213,23 @@ public partial class AudioScrubberView : ContentView
         if (PlaybackService != null)
         {
             await PlaybackService.SeekAsync(TimeSpan.FromSeconds(SeekSlider.Value));
+        }
+    }
+
+    private async void OnSeekValueChanged(object? sender, ValueChangedEventArgs e)
+    {
+        if (_isUpdatingSlider)
+            return;
+
+        var target = TimeSpan.FromSeconds(e.NewValue);
+        ElapsedLabel.Text = FormatTime(target);
+
+        // On Windows (WinUI 3), clicking directly on the slider track fires ValueChanged
+        // without DragStarted/DragCompleted; seek immediately when not mid-drag.
+        if (!_isDragging && PlaybackService != null &&
+            Math.Abs(e.NewValue - PlaybackService.Position.TotalSeconds) >= 0.75)
+        {
+            await PlaybackService.SeekAsync(target);
         }
     }
 

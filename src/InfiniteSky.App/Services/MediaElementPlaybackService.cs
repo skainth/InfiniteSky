@@ -1,21 +1,34 @@
 using CommunityToolkit.Maui.Core;
 using CommunityToolkit.Maui.Views;
 using InfiniteSky.Core.Interfaces;
+#if WINDOWS
+using Windows.Media.Playback;
+using WinMediaSource = Windows.Media.Core.MediaSource;
+#endif
 
 namespace InfiniteSky.App.Services;
 
 /// <summary>
-/// Coordinates audio playback through a hosted CommunityToolkit.Maui MediaElement instance.
+/// Coordinates audio playback across Android (CommunityToolkit.Maui MediaElement / ExoPlayer)
+/// and Windows (native WinRT Windows.Media.Playback.MediaPlayer for zero-XAML-race local MP3/FLAC playback).
 /// Ensures OS file handles are cleanly released via ReleaseFileHandleAsync before any file write/move.
 /// </summary>
 public class MediaElementPlaybackService : IAudioPlaybackService
 {
     private readonly SemaphoreSlim _gate = new(1, 1);
-    private MediaElement? _mediaElement;
     private string? _currentFilePath;
     private bool _isPlaying;
     private TimeSpan _position;
     private TimeSpan _duration;
+
+#if WINDOWS
+    private MediaPlayer? _winPlayer;
+    private WinMediaSource? _winSource;
+    private System.Timers.Timer? _positionTimer;
+#else
+    private MediaElement? _mediaElement;
+    private bool _pendingPlayAfterOpen;
+#endif
 
     public string? CurrentFilePath => _currentFilePath;
     public bool IsPlaying => _isPlaying;
@@ -26,10 +39,11 @@ public class MediaElementPlaybackService : IAudioPlaybackService
     public event EventHandler<bool>? PlaybackStateChanged;
 
     /// <summary>
-    /// Attaches the active UI-hosted MediaElement so playback commands control it.
+    /// Attaches the active UI-hosted MediaElement (used on Android; no-op on Windows which uses native MediaPlayer).
     /// </summary>
     public void AttachMediaElement(MediaElement mediaElement)
     {
+#if !WINDOWS
         if (ReferenceEquals(_mediaElement, mediaElement))
             return;
 
@@ -51,17 +65,105 @@ public class MediaElementPlaybackService : IAudioPlaybackService
                 }
             });
         }
+#endif
     }
 
     public void DetachMediaElement(MediaElement mediaElement)
     {
+#if !WINDOWS
         if (!ReferenceEquals(_mediaElement, mediaElement))
             return;
 
         Unsubscribe(_mediaElement);
         _mediaElement = null;
+#endif
     }
 
+#if WINDOWS
+    private MediaPlayer EnsureWinPlayer()
+    {
+        if (_winPlayer != null)
+            return _winPlayer;
+
+        _winPlayer = new MediaPlayer
+        {
+            AutoPlay = false,
+            AudioCategory = MediaPlayerAudioCategory.Media
+        };
+        _winPlayer.MediaOpened += OnWinMediaOpened;
+        _winPlayer.MediaEnded += OnWinMediaEnded;
+        _winPlayer.MediaFailed += OnWinMediaFailed;
+        _winPlayer.PlaybackSession.PlaybackStateChanged += OnWinPlaybackStateChanged;
+
+        _positionTimer = new System.Timers.Timer(200);
+        _positionTimer.Elapsed += (_, _) =>
+        {
+            var player = _winPlayer;
+            if (player == null) return;
+            try
+            {
+                var session = player.PlaybackSession;
+                if (session.NaturalDuration > TimeSpan.Zero)
+                    _duration = session.NaturalDuration;
+                var pos = session.Position;
+                if (Math.Abs((pos - _position).TotalMilliseconds) >= 50)
+                {
+                    _position = pos;
+                    PositionChanged?.Invoke(this, _position);
+                }
+            }
+            catch
+            {
+                // Ignore transient session read errors during source swap/dispose.
+            }
+        };
+        _positionTimer.AutoReset = true;
+
+        return _winPlayer;
+    }
+
+    private void OnWinMediaOpened(MediaPlayer sender, object args)
+    {
+        try
+        {
+            var dur = sender.PlaybackSession.NaturalDuration;
+            if (dur > TimeSpan.Zero)
+                _duration = dur;
+            _position = sender.PlaybackSession.Position;
+            PositionChanged?.Invoke(this, _position);
+        }
+        catch { }
+    }
+
+    private void OnWinMediaEnded(MediaPlayer sender, object args)
+    {
+        _isPlaying = false;
+        _positionTimer?.Stop();
+        PlaybackStateChanged?.Invoke(this, false);
+    }
+
+    private void OnWinMediaFailed(MediaPlayer sender, MediaPlayerFailedEventArgs args)
+    {
+        _isPlaying = false;
+        _positionTimer?.Stop();
+        PlaybackStateChanged?.Invoke(this, false);
+    }
+
+    private void OnWinPlaybackStateChanged(MediaPlaybackSession sender, object args)
+    {
+        var playing = sender.PlaybackState == MediaPlaybackState.Playing;
+        if (playing)
+            _positionTimer?.Start();
+        else
+            _positionTimer?.Stop();
+
+        if (_isPlaying != playing)
+        {
+            _isPlaying = playing;
+            PlaybackStateChanged?.Invoke(this, _isPlaying);
+        }
+    }
+#else
     private void Subscribe(MediaElement element)
     {
         element.PositionChanged += OnMediaPositionChanged;
@@ -84,6 +186,11 @@ public class MediaElementPlaybackService : IAudioPlaybackService
         {
             _duration = _mediaElement.Duration;
             PositionChanged?.Invoke(this, _position);
+            if (_pendingPlayAfterOpen)
+            {
+                _pendingPlayAfterOpen = false;
+                MainThread.BeginInvokeOnMainThread(() => _mediaElement?.Play());
+            }
         }
     }
 
@@ -112,19 +219,46 @@ public class MediaElementPlaybackService : IAudioPlaybackService
             PlaybackStateChanged?.Invoke(this, _isPlaying);
         }
     }
+#endif
 
     public async Task LoadAsync(string filePath, CancellationToken ct = default)
     {
+        if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
+            return;
+
         await _gate.WaitAsync(ct);
         try
         {
+#if WINDOWS
+            if (string.Equals(_currentFilePath, filePath, StringComparison.OrdinalIgnoreCase) && _winPlayer?.Source != null)
+                return;
+
+            _currentFilePath = filePath;
+            _position = TimeSpan.Zero;
+            _duration = ReadTagDurationFallback(filePath);
+            _isPlaying = false;
+
+            var player = EnsureWinPlayer();
+            _positionTimer?.Stop();
+            player.Pause();
+            player.Source = null;
+            _winSource?.Dispose();
+
+            _winSource = WinMediaSource.CreateFromUri(new Uri(Path.GetFullPath(filePath)));
+            player.AutoPlay = false;
+            player.Source = _winSource;
+
+            PositionChanged?.Invoke(this, _position);
+            PlaybackStateChanged?.Invoke(this, false);
+#else
             if (string.Equals(_currentFilePath, filePath, StringComparison.OrdinalIgnoreCase) && _mediaElement?.Source != null)
                 return;
 
             _currentFilePath = filePath;
             _position = TimeSpan.Zero;
-            _duration = TimeSpan.Zero;
+            _duration = ReadTagDurationFallback(filePath);
             _isPlaying = false;
+            _pendingPlayAfterOpen = false;
 
             if (_mediaElement != null)
             {
@@ -137,6 +271,7 @@ public class MediaElementPlaybackService : IAudioPlaybackService
 
             PositionChanged?.Invoke(this, _position);
             PlaybackStateChanged?.Invoke(this, false);
+#endif
         }
         finally
         {
@@ -146,6 +281,32 @@ public class MediaElementPlaybackService : IAudioPlaybackService
 
     public async Task PlayAsync()
     {
+        if (string.IsNullOrWhiteSpace(_currentFilePath) || !File.Exists(_currentFilePath))
+            return;
+
+#if WINDOWS
+        await _gate.WaitAsync();
+        try
+        {
+            var player = EnsureWinPlayer();
+            if (player.Source == null)
+            {
+                _winSource?.Dispose();
+                _winSource = WinMediaSource.CreateFromUri(new Uri(Path.GetFullPath(_currentFilePath)));
+                player.AutoPlay = true;
+                player.Source = _winSource;
+            }
+
+            player.Play();
+            _isPlaying = true;
+            _positionTimer?.Start();
+            PlaybackStateChanged?.Invoke(this, true);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+#else
         if (_mediaElement == null)
             return;
 
@@ -153,6 +314,7 @@ public class MediaElementPlaybackService : IAudioPlaybackService
         {
             if (_mediaElement.Source == null && !string.IsNullOrWhiteSpace(_currentFilePath))
             {
+                _pendingPlayAfterOpen = true;
                 _mediaElement.Source = MediaSource.FromFile(_currentFilePath);
             }
             _mediaElement.Play();
@@ -160,16 +322,32 @@ public class MediaElementPlaybackService : IAudioPlaybackService
 
         _isPlaying = true;
         PlaybackStateChanged?.Invoke(this, true);
+#endif
     }
 
     public async Task PauseAsync()
     {
+#if WINDOWS
+        await _gate.WaitAsync();
+        try
+        {
+            _winPlayer?.Pause();
+            _positionTimer?.Stop();
+            _isPlaying = false;
+            PlaybackStateChanged?.Invoke(this, false);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+#else
         if (_mediaElement == null)
             return;
 
         await MainThread.InvokeOnMainThreadAsync(() => _mediaElement.Pause());
         _isPlaying = false;
         PlaybackStateChanged?.Invoke(this, false);
+#endif
     }
 
     public Task TogglePlayPauseAsync()
@@ -177,13 +355,29 @@ public class MediaElementPlaybackService : IAudioPlaybackService
 
     public async Task SeekAsync(TimeSpan position)
     {
-        if (_mediaElement == null)
-            return;
-
         if (position < TimeSpan.Zero)
             position = TimeSpan.Zero;
         if (_duration > TimeSpan.Zero && position > _duration)
             position = _duration;
+
+#if WINDOWS
+        await _gate.WaitAsync();
+        try
+        {
+            if (_winPlayer?.Source == null)
+                return;
+
+            _winPlayer.PlaybackSession.Position = position;
+            _position = position;
+            PositionChanged?.Invoke(this, _position);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+#else
+        if (_mediaElement == null)
+            return;
 
         await MainThread.InvokeOnMainThreadAsync(async () =>
         {
@@ -192,6 +386,7 @@ public class MediaElementPlaybackService : IAudioPlaybackService
 
         _position = position;
         PositionChanged?.Invoke(this, _position);
+#endif
     }
 
     public Task SkipRelativeAsync(TimeSpan delta)
@@ -206,6 +401,24 @@ public class MediaElementPlaybackService : IAudioPlaybackService
             _position = TimeSpan.Zero;
             _currentFilePath = null;
 
+#if WINDOWS
+            _positionTimer?.Stop();
+            if (_winPlayer != null)
+            {
+                try
+                {
+                    _winPlayer.Pause();
+                    _winPlayer.Source = null;
+                }
+                catch { }
+            }
+            _winSource?.Dispose();
+            _winSource = null;
+
+            // Brief yield so Windows Media Foundation releases the OS file handle cleanly before overwrite/move.
+            await Task.Delay(75);
+#else
+            _pendingPlayAfterOpen = false;
             if (_mediaElement != null)
             {
                 await MainThread.InvokeOnMainThreadAsync(() =>
@@ -214,16 +427,13 @@ public class MediaElementPlaybackService : IAudioPlaybackService
                     {
                         _mediaElement.Stop();
                     }
-                    catch
-                    {
-                        // Ignore stop errors if already stopped.
-                    }
+                    catch { }
                     _mediaElement.Source = null;
                 });
 
-                // Brief yield so Windows MediaPlayer/MF releases the OS file handle cleanly.
                 await Task.Delay(75);
             }
+#endif
 
             PlaybackStateChanged?.Invoke(this, false);
             PositionChanged?.Invoke(this, TimeSpan.Zero);
@@ -231,6 +441,19 @@ public class MediaElementPlaybackService : IAudioPlaybackService
         finally
         {
             _gate.Release();
+        }
+    }
+
+    private static TimeSpan ReadTagDurationFallback(string filePath)
+    {
+        try
+        {
+            using var file = TagLib.File.Create(filePath);
+            return file.Properties.Duration;
+        }
+        catch
+        {
+            return TimeSpan.Zero;
         }
     }
 }
