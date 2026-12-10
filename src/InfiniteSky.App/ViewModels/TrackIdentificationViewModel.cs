@@ -1,0 +1,352 @@
+using System.Collections.ObjectModel;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using InfiniteSky.Core.Interfaces;
+using InfiniteSky.Core.Models;
+
+namespace InfiniteSky.App.ViewModels;
+
+public partial class TrackCandidateDisplayItem : ObservableObject
+{
+    public TrackMatchCandidate Candidate { get; }
+    public string Title => Candidate.Title;
+    public string ArtistsDisplay => Candidate.ArtistsDisplay;
+    public string AlbumYearDisplay => Candidate.Year.HasValue
+        ? $"{Candidate.Album} ({Candidate.Year})"
+        : Candidate.Album;
+
+    public string DurationComparisonText { get; }
+    public bool HasDurationMismatch { get; }
+    public Color DurationTextColor => HasDurationMismatch ? Color.FromArgb("#D97706") : Color.FromArgb("#16A34A");
+
+    [ObservableProperty] private bool _isSelected;
+
+    public TrackCandidateDisplayItem(TrackMatchCandidate candidate, double localDurationSeconds)
+    {
+        Candidate = candidate;
+        if (candidate.DurationSeconds.HasValue && localDurationSeconds > 0)
+        {
+            var delta = candidate.DurationSeconds.Value - localDurationSeconds;
+            var absDelta = Math.Abs(delta);
+            var ts = TimeSpan.FromSeconds(candidate.DurationSeconds.Value);
+            var durText = $"{ts.Minutes:D2}:{ts.Seconds:D2}";
+            HasDurationMismatch = absDelta > 5.0;
+            DurationComparisonText = HasDurationMismatch
+                ? $"⚠ {durText} ({(delta >= 0 ? "+" : "")}{(int)Math.Round(delta)}s duration mismatch)"
+                : $"{durText} ✓";
+        }
+        else if (candidate.DurationSeconds.HasValue)
+        {
+            var ts = TimeSpan.FromSeconds(candidate.DurationSeconds.Value);
+            DurationComparisonText = $"{ts.Minutes:D2}:{ts.Seconds:D2}";
+        }
+        else
+        {
+            DurationComparisonText = "Duration unknown";
+        }
+    }
+}
+
+public partial class TrackIdentificationViewModel : ObservableObject, IQueryAttributable
+{
+    private readonly IFingerprintService _fingerprintService;
+    private readonly IReadOnlyList<IMetadataProvider> _metadataProviders;
+    private readonly ITagService _tagService;
+    private readonly IAudioPlaybackService _playbackService;
+    private readonly ISecureKeyStore _keyStore;
+
+    private CancellationTokenSource? _cts;
+    private double _localDurationSeconds;
+
+    public IAudioPlaybackService PlaybackService => _playbackService;
+
+    public ObservableCollection<TrackCandidateDisplayItem> Candidates { get; } = new();
+
+    [ObservableProperty] private string _filePath = string.Empty;
+    [ObservableProperty] private string _fileName = string.Empty;
+    [ObservableProperty] private string _localDurationText = "00:00";
+
+    // State flags: A = Progress, B = Candidate Picker, C = Manual Search
+    [ObservableProperty] private bool _isStateA = true;
+    [ObservableProperty] private bool _isStateB;
+    [ObservableProperty] private bool _isStateC;
+
+    [ObservableProperty] private string _progressTitle = "Generating audio fingerprint…";
+    [ObservableProperty] private string _progressSubtitle = "Querying AcoustID & MusicBrainz";
+    [ObservableProperty] private string _acoustIdNotice = string.Empty;
+    [ObservableProperty] private bool _hasAcoustIdNotice;
+    [ObservableProperty] private string _matchedViaSummary = string.Empty;
+    [ObservableProperty] private TrackCandidateDisplayItem? _selectedCandidate;
+
+    // State C manual search inputs
+    [ObservableProperty] private string _manualTitle = string.Empty;
+    [ObservableProperty] private string _manualArtist = string.Empty;
+    [ObservableProperty] private string _manualAlbum = string.Empty;
+    [ObservableProperty] private bool _isSearchingManual;
+    [ObservableProperty] private string _manualSearchStatus = string.Empty;
+
+    public TrackIdentificationViewModel(
+        IFingerprintService fingerprintService,
+        IEnumerable<IMetadataProvider> metadataProviders,
+        ITagService tagService,
+        IAudioPlaybackService playbackService,
+        ISecureKeyStore keyStore)
+    {
+        _fingerprintService = fingerprintService;
+        _metadataProviders = metadataProviders.ToList();
+        _tagService = tagService;
+        _playbackService = playbackService;
+        _keyStore = keyStore;
+    }
+
+    public void ApplyQueryAttributes(IDictionary<string, object> query)
+    {
+        if (query.TryGetValue("FilePath", out var pathObj) && pathObj is string path && !string.IsNullOrWhiteSpace(path))
+        {
+            _ = StartIdentificationAsync(path);
+        }
+    }
+
+    public async Task StartIdentificationAsync(string path)
+    {
+        _cts?.Cancel();
+        _cts = new CancellationTokenSource();
+        var ct = _cts.Token;
+
+        FilePath = path;
+        FileName = Path.GetFileName(path);
+        SetState(stateA: true, stateB: false, stateC: false);
+
+        TrackMetadata? existing = null;
+        try
+        {
+            existing = await _tagService.ReadMetadataAsync(path, ct);
+            _localDurationSeconds = existing.TechDetails.Duration.TotalSeconds;
+            var ts = existing.TechDetails.Duration;
+            LocalDurationText = $"{ts.Minutes:D2}:{ts.Seconds:D2}";
+
+            ManualTitle = !string.IsNullOrWhiteSpace(existing.Title)
+                ? existing.Title
+                : Path.GetFileNameWithoutExtension(path);
+            ManualArtist = existing.Artists.Count > 0 ? existing.Artists[0] : string.Empty;
+            ManualAlbum = existing.Album;
+        }
+        catch
+        {
+            ManualTitle = Path.GetFileNameWithoutExtension(path);
+        }
+
+        await _playbackService.LoadAsync(path, ct);
+
+        var hasAcoustIdKey = await _keyStore.HasKeyAsync("acoustid");
+        if (!hasAcoustIdKey)
+        {
+            HasAcoustIdNotice = true;
+            AcoustIdNotice = "AcoustID API key is not set — skipping audio fingerprint and searching by existing tags. Add a free key in Sources & API Keys for acoustic matching.";
+        }
+        else
+        {
+            HasAcoustIdNotice = false;
+            AcoustIdNotice = string.Empty;
+        }
+
+        var found = new List<TrackMatchCandidate>();
+
+        // Step 1: Audio Fingerprint lookup
+        if (hasAcoustIdKey && _fingerprintService.IsSupported && _metadataProviders.Count > 0)
+        {
+            ProgressTitle = "Generating audio fingerprint…";
+            ProgressSubtitle = "Querying AcoustID & MusicBrainz";
+
+            try
+            {
+                var fp = await _fingerprintService.GenerateFingerprintAsync(path, ct: ct);
+                if (fp != null && !ct.IsCancellationRequested)
+                {
+                    foreach (var provider in _metadataProviders)
+                    {
+                        var matches = await provider.LookupByFingerprintAsync(fp, ct);
+                        found.AddRange(matches);
+                    }
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+            catch
+            {
+                // Fall back to tag search.
+            }
+        }
+
+        // Step 2: Auto-fallback to tag search
+        if (found.Count == 0 && !ct.IsCancellationRequested && _metadataProviders.Count > 0)
+        {
+            ProgressTitle = hasAcoustIdKey
+                ? "No fingerprint match — searching using existing tags…"
+                : "Searching online using existing tags…";
+            ProgressSubtitle = $"{ManualTitle} {(string.IsNullOrWhiteSpace(ManualArtist) ? "" : "— " + ManualArtist)}";
+
+            try
+            {
+                foreach (var provider in _metadataProviders)
+                {
+                    var matches = await provider.SearchAsync(ManualTitle, ManualArtist, ManualAlbum, ct);
+                    found.AddRange(matches);
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+            catch
+            {
+                // Fall through to manual search.
+            }
+        }
+
+        if (ct.IsCancellationRequested)
+            return;
+
+        if (found.Count > 0)
+        {
+            PopulateCandidates(found);
+            SetState(stateA: false, stateB: true, stateC: false);
+        }
+        else
+        {
+            ManualSearchStatus = "No automatic matches found. Edit the query below to search manually.";
+            SetState(stateA: false, stateB: false, stateC: true);
+        }
+    }
+
+    private void PopulateCandidates(List<TrackMatchCandidate> matches)
+    {
+        Candidates.Clear();
+        var ordered = matches
+            .OrderByDescending(m => m.ConfidenceScore)
+            .ToList();
+
+        foreach (var match in ordered)
+        {
+            Candidates.Add(new TrackCandidateDisplayItem(match, _localDurationSeconds));
+        }
+
+        if (Candidates.Count > 0)
+        {
+            SelectCandidate(Candidates[0]);
+            var top = ordered[0];
+            var pct = top.ConfidenceScore > 0 ? $" ({(int)Math.Round(top.ConfidenceScore * 100)}%)" : string.Empty;
+            MatchedViaSummary = $"Matched via: {top.MatchSource}{pct}";
+        }
+    }
+
+    [RelayCommand]
+    private void SelectCandidate(TrackCandidateDisplayItem? item)
+    {
+        if (item == null) return;
+        foreach (var c in Candidates)
+            c.IsSelected = ReferenceEquals(c, item);
+        SelectedCandidate = item;
+    }
+
+    [RelayCommand]
+    private void SkipToManualSearch()
+    {
+        _cts?.Cancel();
+        SetState(stateA: false, stateB: false, stateC: true);
+    }
+
+    [RelayCommand]
+    private async Task RunManualSearchAsync()
+    {
+        if (string.IsNullOrWhiteSpace(ManualTitle) && string.IsNullOrWhiteSpace(ManualArtist))
+        {
+            ManualSearchStatus = "Enter at least a title or artist to search.";
+            return;
+        }
+
+        IsSearchingManual = true;
+        ManualSearchStatus = "Searching…";
+        try
+        {
+            var found = new List<TrackMatchCandidate>();
+            foreach (var provider in _metadataProviders)
+            {
+                var matches = await provider.SearchAsync(
+                    string.IsNullOrWhiteSpace(ManualTitle) ? null : ManualTitle.Trim(),
+                    string.IsNullOrWhiteSpace(ManualArtist) ? null : ManualArtist.Trim(),
+                    string.IsNullOrWhiteSpace(ManualAlbum) ? null : ManualAlbum.Trim());
+                found.AddRange(matches);
+            }
+
+            if (found.Count > 0)
+            {
+                PopulateCandidates(found);
+                SetState(stateA: false, stateB: true, stateC: false);
+                ManualSearchStatus = string.Empty;
+            }
+            else
+            {
+                ManualSearchStatus = "No matches found. Try simplifying the title or artist.";
+            }
+        }
+        finally
+        {
+            IsSearchingManual = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task LoadSelectedMetadataAsync()
+    {
+        if (SelectedCandidate == null) return;
+
+        var candidate = SelectedCandidate.Candidate;
+        var primaryProvider = _metadataProviders.FirstOrDefault();
+        if (primaryProvider != null)
+        {
+            try
+            {
+                var enriched = await primaryProvider.EnrichCandidateAsync(candidate);
+                if (enriched != null)
+                    candidate = enriched;
+            }
+            catch
+            {
+                // Proceed with base candidate.
+            }
+        }
+
+        await Shell.Current.GoToAsync("EditMetadataPage", new Dictionary<string, object>
+        {
+            ["FilePath"] = FilePath,
+            ["Candidate"] = candidate
+        });
+    }
+
+    [RelayCommand]
+    private Task SkipToManualEditAsync()
+    {
+        _cts?.Cancel();
+        return Shell.Current.GoToAsync("EditMetadataPage", new Dictionary<string, object>
+        {
+            ["FilePath"] = FilePath
+        });
+    }
+
+    [RelayCommand]
+    private Task CancelAsync()
+    {
+        _cts?.Cancel();
+        return Shell.Current.GoToAsync("..");
+    }
+
+    private void SetState(bool stateA, bool stateB, bool stateC)
+    {
+        IsStateA = stateA;
+        IsStateB = stateB;
+        IsStateC = stateC;
+    }
+}

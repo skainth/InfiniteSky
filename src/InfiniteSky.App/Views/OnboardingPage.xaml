@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:vm="clr-namespace:InfiniteSky.App.ViewModels"
+             xmlns:conv="clr-namespace:InfiniteSky.App.Converters"
+             x:Class="InfiniteSky.App.Views.OnboardingPage"
+             x:DataType="vm:OnboardingViewModel"
+             Title="Welcome to InfiniteSky"
+             Shell.NavBarIsVisible="False">
+
+    <ContentPage.Resources>
+        <ResourceDictionary>
+            <conv:StatusColorConverter x:Key="StatusColor" />
+            <conv:StringNotEmptyConverter x:Key="StrNotEmpty" />
+        </ResourceDictionary>
+    </ContentPage.Resources>
+
+    <ScrollView>
+        <VerticalStackLayout Padding="18,24" Spacing="14">
+            <Label Text="InfiniteSky Music Organizer" FontSize="24" FontAttributes="Bold" HorizontalTextAlignment="Center" />
+            <Label Text="Set up local storage access and your music folders to start tagging MP3 and FLAC files."
+                   FontSize="13" HorizontalTextAlignment="Center"
+                   TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+
+            <!-- SCREEN 9A: Android All Files Access -->
+            <Border Style="{StaticResource CardBorder}" IsVisible="{Binding IsAndroid}">
+                <VerticalStackLayout Spacing="10">
+                    <Label Text="Step 1 • Storage Access (Android)" FontSize="15" FontAttributes="Bold" />
+                    <Label Text="To read, edit tags, rename, and move MP3 and FLAC files directly on local storage, enable 'All files access' for InfiniteSky in Android Settings."
+                           FontSize="13" />
+                    <Label Text="{Binding AndroidStatusText}"
+                           FontAttributes="Bold"
+                           TextColor="{Binding HasAllFilesAccess, Converter={StaticResource StatusColor}}" />
+                    <Button Text="Open Android Settings →" Command="{Binding OpenAndroidSettingsCommand}" />
+                </VerticalStackLayout>
+            </Border>
+
+            <!-- SCREEN 9A/9B: Select Local Music Folders -->
+            <Border Style="{StaticResource CardBorder}">
+                <VerticalStackLayout Spacing="10">
+                    <Label Text="SELECT LOCAL MUSIC FOLDERS" Style="{StaticResource SectionHeaderLabel}" Margin="0" />
+                    <Button Text="+ Add Local Music Folder"
+                            IsEnabled="{Binding CanPickFolders}"
+                            Command="{Binding AddFolderCommand}" />
+
+                    <VerticalStackLayout BindableLayout.ItemsSource="{Binding Folders}" Spacing="8">
+                        <BindableLayout.ItemTemplate>
+                            <DataTemplate x:DataType="vm:OnboardingFolderItem">
+                                <Border Stroke="{AppThemeBinding Light={StaticResource BorderLight}, Dark={StaticResource BorderDark}}"
+                                        StrokeThickness="1" StrokeShape="RoundRectangle 8" Padding="10">
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                        <VerticalStackLayout Spacing="2">
+                                            <Label Text="{Binding Path, StringFormat='📁 {0}'}" FontAttributes="Bold" FontSize="13" LineBreakMode="MiddleTruncation" />
+                                            <Label Text="{Binding AccessSummary}" FontSize="12"
+                                                   TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                                        </VerticalStackLayout>
+                                        <Button Grid.Column="1" Text="✕" WidthRequest="34" HeightRequest="34" Padding="0"
+                                                BackgroundColor="{StaticResource DangerRed}"
+                                                Command="{Binding Source={RelativeSource AncestorType={x:Type vm:OnboardingViewModel}}, Path=RemoveFolderCommand}"
+                                                CommandParameter="{Binding .}" />
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </BindableLayout.ItemTemplate>
+                    </VerticalStackLayout>
+                </VerticalStackLayout>
+            </Border>
+
+            <!-- SCREEN 9B: Windows Controlled Folder Access Troubleshooting -->
+            <Border IsVisible="{Binding ShowControlledFolderAccessWarning}"
+                    BackgroundColor="#FEF3C7"
+                    Stroke="#D97706"
+                    StrokeThickness="1"
+                    StrokeShape="RoundRectangle 12"
+                    Padding="12">
+                <VerticalStackLayout Spacing="8">
+                    <Label Text="⚠ Controlled Folder Access Blocked" FontAttributes="Bold" TextColor="#92400E" />
+                    <Label Text="{Binding TroubleshootingMessage}" FontSize="12" TextColor="#92400E" />
+                    <HorizontalStackLayout Spacing="8">
+                        <Button Text="Open Guide" FontSize="12" Padding="10,6" Command="{Binding OpenControlledFolderAccessGuideCommand}" />
+                        <Button Text="Retry" FontSize="12" Padding="10,6" BackgroundColor="#475569" Command="{Binding RetryFolderChecksCommand}" />
+                    </HorizontalStackLayout>
+                </VerticalStackLayout>
+            </Border>
+
+            <!-- Optional AcoustID API Key Step -->
+            <Border Style="{StaticResource CardBorder}">
+                <VerticalStackLayout Spacing="8">
+                    <Label Text="OPTIONAL • ACOUSTID AUDIO FINGERPRINTING" Style="{StaticResource SectionHeaderLabel}" Margin="0" />
+                    <Label Text="Enter a free AcoustID API key to enable acoustic fingerprinting for untagged tracks (you can also add this later in Sources &amp; API Keys)."
+                           FontSize="12"
+                           TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                    <Entry Text="{Binding AcoustIdKeyInput}" Placeholder="Optional AcoustID API key" />
+                    <Button Text="🔗 Get a free AcoustID key ↗" BackgroundColor="#475569" FontSize="12" Command="{Binding OpenAcoustIdPortalCommand}" />
+                </VerticalStackLayout>
+            </Border>
+
+            <!-- First Scan & Continue -->
+            <ActivityIndicator IsRunning="{Binding IsScanning}" IsVisible="{Binding IsScanning}" />
+            <Label Text="{Binding ScanStatusText}"
+                   IsVisible="{Binding ScanStatusText, Converter={StaticResource StrNotEmpty}}"
+                   HorizontalTextAlignment="Center"
+                   FontSize="13"
+                   TextColor="{StaticResource Primary}" />
+
+            <Button Text="Start First Scan &amp; Continue →"
+                    IsEnabled="{Binding CanContinue}"
+                    FontAttributes="Bold"
+                    HeightRequest="46"
+                    Command="{Binding CompleteOnboardingCommand}" />
+        </VerticalStackLayout>
+    </ScrollView>
+</ContentPage>

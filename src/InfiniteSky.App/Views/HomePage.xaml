@@ -1,0 +1,184 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:vm="clr-namespace:InfiniteSky.App.ViewModels"
+             xmlns:models="clr-namespace:InfiniteSky.Core.Models;assembly=InfiniteSky.Core"
+             xmlns:conv="clr-namespace:InfiniteSky.App.Converters"
+             x:Class="InfiniteSky.App.Views.HomePage"
+             x:DataType="vm:HomeViewModel"
+             Title="InfiniteSky">
+
+    <ContentPage.Resources>
+        <ResourceDictionary>
+            <conv:BoolToOpacityConverter x:Key="AccessibleOpacity" TrueOpacity="1.0" FalseOpacity="0.45" />
+            <conv:AudioFormatBadgeConverter x:Key="FormatBadge" />
+            <conv:StringNotEmptyConverter x:Key="StrNotEmpty" />
+        </ResourceDictionary>
+    </ContentPage.Resources>
+
+    <ContentPage.ToolbarItems>
+        <ToolbarItem Text="+ Folder" Command="{Binding AddSourceFolderCommand}" />
+        <ToolbarItem Text="⚙ Settings" Command="{Binding OpenSettingsCommand}" />
+    </ContentPage.ToolbarItems>
+
+    <Grid RowDefinitions="Auto,Auto,Auto,Auto,*" Padding="12,8" RowSpacing="8">
+        <!-- Search bar -->
+        <SearchBar Grid.Row="0"
+                   Placeholder="Search filename, title, artist, album…"
+                   Text="{Binding SearchQuery}" />
+
+        <!-- Filter & Sort row -->
+        <VerticalStackLayout Grid.Row="1" Spacing="6">
+            <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="6">
+                <Picker Grid.Column="0"
+                        Title="Source Folder"
+                        ItemsSource="{Binding SourceFolderOptions}"
+                        SelectedItem="{Binding SelectedSourceFolder}" />
+                <Button Grid.Column="1" Text="All" Padding="10,6" FontSize="12"
+                        Command="{Binding SelectFormatFilterCommand}" CommandParameter="All" />
+                <Button Grid.Column="2" Text="MP3" Padding="10,6" FontSize="12"
+                        Command="{Binding SelectFormatFilterCommand}" CommandParameter="MP3" />
+                <Button Grid.Column="3" Text="FLAC" Padding="10,6" FontSize="12"
+                        Command="{Binding SelectFormatFilterCommand}" CommandParameter="FLAC" />
+            </Grid>
+
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                <Label Grid.Column="0" Text="Sort:" VerticalTextAlignment="Center" FontAttributes="Bold" FontSize="13" />
+                <Picker Grid.Column="1"
+                        ItemsSource="{Binding SortDisplayOptions}"
+                        SelectedIndex="{Binding SelectedSortIndex}" />
+            </Grid>
+        </VerticalStackLayout>
+
+        <!-- Access-Lost Banners -->
+        <VerticalStackLayout Grid.Row="2"
+                             IsVisible="{Binding HasAccessLostFolders}"
+                             BindableLayout.ItemsSource="{Binding AccessLostFolders}"
+                             Spacing="6">
+            <BindableLayout.ItemTemplate>
+                <DataTemplate x:DataType="models:SourceFolderConfig">
+                    <Border BackgroundColor="#FEF3C7" Stroke="#D97706" StrokeThickness="1" StrokeShape="RoundRectangle 10" Padding="10">
+                        <VerticalStackLayout Spacing="6">
+                            <Label Text="{Binding Path, StringFormat='⚠ Access lost: {0}'}"
+                                   TextColor="#92400E"
+                                   FontAttributes="Bold"
+                                   FontSize="13" />
+                            <HorizontalStackLayout Spacing="8">
+                                <Button Text="Re-grant" FontSize="12" Padding="10,4"
+                                        Command="{Binding Source={RelativeSource AncestorType={x:Type vm:HomeViewModel}}, Path=RegrantFolderCommand}"
+                                        CommandParameter="{Binding .}" />
+                                <Button Text="Retry" FontSize="12" Padding="10,4" BackgroundColor="#475569"
+                                        Command="{Binding Source={RelativeSource AncestorType={x:Type vm:HomeViewModel}}, Path=RetryFolderCommand}"
+                                        CommandParameter="{Binding .}" />
+                                <Button Text="Remove" FontSize="12" Padding="10,4" BackgroundColor="{StaticResource DangerRed}"
+                                        Command="{Binding Source={RelativeSource AncestorType={x:Type vm:HomeViewModel}}, Path=RemoveLostFolderCommand}"
+                                        CommandParameter="{Binding .}" />
+                            </HorizontalStackLayout>
+                        </VerticalStackLayout>
+                    </Border>
+                </DataTemplate>
+            </BindableLayout.ItemTemplate>
+        </VerticalStackLayout>
+
+        <!-- File count & scan status -->
+        <Grid Grid.Row="3" ColumnDefinitions="*,Auto">
+            <Label Grid.Column="0" Text="{Binding FileCountText}" FontSize="12"
+                   TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+            <Label Grid.Column="1" Text="{Binding StatusBannerText}" FontSize="12"
+                   IsVisible="{Binding StatusBannerText, Converter={StaticResource StrNotEmpty}}"
+                   TextColor="{StaticResource Primary}" />
+        </Grid>
+
+        <!-- Track List with Pull-to-Refresh -->
+        <RefreshView Grid.Row="4"
+                     IsRefreshing="{Binding IsRefreshing}"
+                     Command="{Binding RefreshCommand}">
+            <CollectionView ItemsSource="{Binding Tracks}"
+                            SelectionMode="None">
+                <CollectionView.EmptyView>
+                    <VerticalStackLayout VerticalOptions="Center" HorizontalOptions="Center" Spacing="10" Padding="24">
+                        <Label Text="No MP3 or FLAC files found" FontSize="16" FontAttributes="Bold" HorizontalTextAlignment="Center" />
+                        <Label Text="Tap + Folder to add a local music folder or pull down to refresh."
+                               FontSize="13" HorizontalTextAlignment="Center"
+                               TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                    </VerticalStackLayout>
+                </CollectionView.EmptyView>
+                <CollectionView.ItemTemplate>
+                    <DataTemplate x:DataType="models:TrackItem">
+                        <Border Style="{StaticResource CardBorder}"
+                                Margin="0,4"
+                                Padding="10"
+                                Opacity="{Binding IsFolderAccessible, Converter={StaticResource AccessibleOpacity}}">
+                            <Border.GestureRecognizers>
+                                <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:HomeViewModel}}, Path=OpenTrackDetailsCommand}"
+                                                      CommandParameter="{Binding .}" />
+                            </Border.GestureRecognizers>
+
+                            <Grid ColumnDefinitions="44,*,Auto,Auto" ColumnSpacing="10" VerticalOptions="Center">
+                                <!-- Format / Art Icon Badge -->
+                                <Border Grid.Column="0"
+                                        WidthRequest="44"
+                                        HeightRequest="44"
+                                        StrokeShape="RoundRectangle 8"
+                                        StrokeThickness="0"
+                                        BackgroundColor="{AppThemeBinding Light={StaticResource PrimaryContainerLight}, Dark={StaticResource PrimaryContainerDark}}">
+                                    <Label Text="♪" FontSize="20" HorizontalTextAlignment="Center" VerticalTextAlignment="Center" />
+                                </Border>
+
+                                <!-- Track Details -->
+                                <VerticalStackLayout Grid.Column="1" Spacing="2" VerticalOptions="Center">
+                                    <Label Text="{Binding FileName}"
+                                           FontAttributes="Bold"
+                                           FontSize="14"
+                                           LineBreakMode="TailTruncation" />
+                                    <Label FontSize="12"
+                                           LineBreakMode="TailTruncation"
+                                           TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}">
+                                        <Label.FormattedText>
+                                            <FormattedString>
+                                                <Span Text="{Binding Format, Converter={StaticResource FormatBadge}}" />
+                                                <Span Text=" • " />
+                                                <Span Text="{Binding BitrateKbps, StringFormat='{0} kbps'}" />
+                                                <Span Text=" • " />
+                                                <Span Text="{Binding Artists}" />
+                                            </FormattedString>
+                                        </Label.FormattedText>
+                                    </Label>
+                                    <Label Text="{Binding FolderPath}"
+                                           FontSize="11"
+                                           LineBreakMode="HeadTruncation"
+                                           TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                                </VerticalStackLayout>
+
+                                <!-- Quick Tag button -->
+                                <Button Grid.Column="2"
+                                        Text="Tag"
+                                        FontSize="12"
+                                        Padding="10,6"
+                                        HeightRequest="34"
+                                        VerticalOptions="Center"
+                                        IsEnabled="{Binding IsFolderAccessible}"
+                                        Command="{Binding Source={RelativeSource AncestorType={x:Type vm:HomeViewModel}}, Path=OpenTrackIdentificationCommand}"
+                                        CommandParameter="{Binding .}" />
+
+                                <!-- Quick Menu button -->
+                                <Button Grid.Column="3"
+                                        Text="⋮"
+                                        FontSize="16"
+                                        Padding="8,4"
+                                        WidthRequest="34"
+                                        HeightRequest="34"
+                                        BackgroundColor="Transparent"
+                                        TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}"
+                                        VerticalOptions="Center"
+                                        IsEnabled="{Binding IsFolderAccessible}"
+                                        Command="{Binding Source={RelativeSource AncestorType={x:Type vm:HomeViewModel}}, Path=ShowTrackQuickMenuCommand}"
+                                        CommandParameter="{Binding .}" />
+                            </Grid>
+                        </Border>
+                    </DataTemplate>
+                </CollectionView.ItemTemplate>
+            </CollectionView>
+        </RefreshView>
+    </Grid>
+</ContentPage>

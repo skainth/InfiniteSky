@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             x:Class="InfiniteSky.App.Views.Controls.AlbumArtLightboxPage"
+             BackgroundColor="#0B0F19"
+             Shell.NavBarIsVisible="False">
+    <Grid RowDefinitions="Auto,*,Auto" Padding="16">
+        <!-- Top Bar -->
+        <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,8,0,12">
+            <VerticalStackLayout Grid.Column="0" Spacing="2">
+                <Label x:Name="CounterLabel"
+                       Text="1 / 1"
+                       FontSize="15"
+                       FontAttributes="Bold"
+                       TextColor="White" />
+                <Label x:Name="SourceBadgeLabel"
+                       Text=""
+                       FontSize="12"
+                       TextColor="#94A3B8" />
+            </VerticalStackLayout>
+            <Button Grid.Column="1"
+                    Text="✕"
+                    BackgroundColor="#1E293B"
+                    TextColor="White"
+                    WidthRequest="40"
+                    HeightRequest="40"
+                    CornerRadius="20"
+                    Padding="0"
+                    Clicked="OnCloseClicked" />
+        </Grid>
+
+        <!-- Swipeable High-Res Art Carousel -->
+        <CarouselView x:Name="ArtCarousel"
+                      Grid.Row="1"
+                      Loop="False"
+                      PositionChanged="OnCarouselPositionChanged">
+            <CarouselView.ItemTemplate>
+                <DataTemplate>
+                    <Grid Padding="8" VerticalOptions="Center" HorizontalOptions="Center">
+                        <Image Source="{Binding DisplayImageSource}"
+                               Aspect="AspectFit"
+                               MaximumHeightRequest="520"
+                               MaximumWidthRequest="520" />
+                    </Grid>
+                </DataTemplate>
+            </CarouselView.ItemTemplate>
+        </CarouselView>
+
+        <!-- Bottom Info & Select Action -->
+        <Border Grid.Row="2"
+                BackgroundColor="#1E293B"
+                Stroke="#334155"
+                StrokeThickness="1"
+                StrokeShape="RoundRectangle 14"
+                Padding="14"
+                Margin="0,12,0,8">
+            <VerticalStackLayout Spacing="8">
+                <HorizontalStackLayout Spacing="12">
+                    <Label x:Name="DimensionsLabel"
+                           Text="1000 × 1000"
+                           FontSize="14"
+                           FontAttributes="Bold"
+                           TextColor="White" />
+                    <Label x:Name="FormatSizeLabel"
+                           Text="JPG • 380 KB"
+                           FontSize="13"
+                           TextColor="#CBD5E1"
+                           VerticalTextAlignment="Center" />
+                </HorizontalStackLayout>
+
+                <Label x:Name="ResizeNoticeLabel"
+                       Text="ℹ Exceeds 2 MB — will auto-resize to ≤1200 px width before saving."
+                       FontSize="12"
+                       TextColor="#FBBF24"
+                       IsVisible="False" />
+
+                <Button x:Name="SelectCoverButton"
+                        Text="Select This Cover"
+                        Clicked="OnSelectCoverClicked"
+                        IsVisible="False" />
+            </VerticalStackLayout>
+        </Border>
+    </Grid>
+</ContentPage>

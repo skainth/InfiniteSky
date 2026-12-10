@@ -1,0 +1,112 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:vm="clr-namespace:InfiniteSky.App.ViewModels"
+             xmlns:models="clr-namespace:InfiniteSky.Core.Models;assembly=InfiniteSky.Core"
+             xmlns:conv="clr-namespace:InfiniteSky.App.Converters"
+             x:Class="InfiniteSky.App.Views.SourcesPage"
+             x:DataType="vm:SourcesViewModel"
+             Title="Sources &amp; API Keys">
+
+    <ContentPage.Resources>
+        <ResourceDictionary>
+            <conv:StatusColorConverter x:Key="StatusColor" />
+            <conv:ProviderStatusTextConverter x:Key="StatusText" />
+        </ResourceDictionary>
+    </ContentPage.Resources>
+
+    <ScrollView>
+        <VerticalStackLayout Padding="14" Spacing="10">
+            <!-- FINGERPRINTING & METADATA -->
+            <Label Text="FINGERPRINTING &amp; METADATA" Style="{StaticResource SectionHeaderLabel}" />
+            <VerticalStackLayout BindableLayout.ItemsSource="{Binding MetadataProviders}" Spacing="8">
+                <BindableLayout.ItemTemplate>
+                    <DataTemplate x:DataType="models:ProviderConfig">
+                        <Border Style="{StaticResource CardBorder}" Padding="12">
+                            <Border.GestureRecognizers>
+                                <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:SourcesViewModel}}, Path=OpenProviderDetailCommand}"
+                                                      CommandParameter="{Binding .}" />
+                            </Border.GestureRecognizers>
+                            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                                <VerticalStackLayout Grid.Column="0" Spacing="2">
+                                    <HorizontalStackLayout Spacing="8">
+                                        <Label Text="{Binding DisplayName}" FontAttributes="Bold" FontSize="15" />
+                                        <Label Text="{Binding TierDescription}" FontSize="11" VerticalTextAlignment="Center"
+                                               TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                                    </HorizontalStackLayout>
+                                    <Label Text="{Binding Status, Converter={StaticResource StatusText}}"
+                                           TextColor="{Binding Status, Converter={StaticResource StatusColor}}"
+                                           FontSize="12" />
+                                </VerticalStackLayout>
+                                <Switch Grid.Column="1" IsToggled="{Binding IsEnabled}" Toggled="OnProviderSwitchToggled" VerticalOptions="Center" />
+                                <Label Grid.Column="2" Text="›" FontSize="20" VerticalTextAlignment="Center" />
+                            </Grid>
+                        </Border>
+                    </DataTemplate>
+                </BindableLayout.ItemTemplate>
+            </VerticalStackLayout>
+
+            <!-- LYRICS (PRIORITY REORDER) -->
+            <Label Text="LYRICS (USE ↑ / ↓ TO SET PRIORITY)" Style="{StaticResource SectionHeaderLabel}" />
+            <VerticalStackLayout BindableLayout.ItemsSource="{Binding LyricsProviders}" Spacing="8">
+                <BindableLayout.ItemTemplate>
+                    <DataTemplate x:DataType="models:ProviderConfig">
+                        <Border Style="{StaticResource CardBorder}" Padding="12">
+                            <Border.GestureRecognizers>
+                                <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:SourcesViewModel}}, Path=OpenProviderDetailCommand}"
+                                                      CommandParameter="{Binding .}" />
+                            </Border.GestureRecognizers>
+                            <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto" ColumnSpacing="6">
+                                <Button Grid.Column="0" Text="↑" WidthRequest="30" HeightRequest="30" Padding="0" BackgroundColor="#475569"
+                                        Command="{Binding Source={RelativeSource AncestorType={x:Type vm:SourcesViewModel}}, Path=MoveLyricsUpCommand}"
+                                        CommandParameter="{Binding .}" />
+                                <Button Grid.Column="1" Text="↓" WidthRequest="30" HeightRequest="30" Padding="0" BackgroundColor="#475569"
+                                        Command="{Binding Source={RelativeSource AncestorType={x:Type vm:SourcesViewModel}}, Path=MoveLyricsDownCommand}"
+                                        CommandParameter="{Binding .}" />
+                                <VerticalStackLayout Grid.Column="2" Spacing="2" Margin="4,0,0,0">
+                                    <Label Text="{Binding DisplayName}" FontAttributes="Bold" FontSize="15" />
+                                    <Label Text="{Binding Status, Converter={StaticResource StatusText}}"
+                                           TextColor="{Binding Status, Converter={StaticResource StatusColor}}"
+                                           FontSize="12" />
+                                </VerticalStackLayout>
+                                <Switch Grid.Column="3" IsToggled="{Binding IsEnabled}" Toggled="OnProviderSwitchToggled" VerticalOptions="Center" />
+                                <Label Grid.Column="4" Text="›" FontSize="20" VerticalTextAlignment="Center" />
+                            </Grid>
+                        </Border>
+                    </DataTemplate>
+                </BindableLayout.ItemTemplate>
+            </VerticalStackLayout>
+
+            <!-- ALBUM ART (PRIORITY REORDER) -->
+            <Label Text="ALBUM ART (USE ↑ / ↓ TO SET PRIORITY)" Style="{StaticResource SectionHeaderLabel}" />
+            <VerticalStackLayout BindableLayout.ItemsSource="{Binding AlbumArtProviders}" Spacing="8">
+                <BindableLayout.ItemTemplate>
+                    <DataTemplate x:DataType="models:ProviderConfig">
+                        <Border Style="{StaticResource CardBorder}" Padding="12">
+                            <Border.GestureRecognizers>
+                                <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:SourcesViewModel}}, Path=OpenProviderDetailCommand}"
+                                                      CommandParameter="{Binding .}" />
+                            </Border.GestureRecognizers>
+                            <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto" ColumnSpacing="6">
+                                <Button Grid.Column="0" Text="↑" WidthRequest="30" HeightRequest="30" Padding="0" BackgroundColor="#475569"
+                                        Command="{Binding Source={RelativeSource AncestorType={x:Type vm:SourcesViewModel}}, Path=MoveArtUpCommand}"
+                                        CommandParameter="{Binding .}" />
+                                <Button Grid.Column="1" Text="↓" WidthRequest="30" HeightRequest="30" Padding="0" BackgroundColor="#475569"
+                                        Command="{Binding Source={RelativeSource AncestorType={x:Type vm:SourcesViewModel}}, Path=MoveArtDownCommand}"
+                                        CommandParameter="{Binding .}" />
+                                <VerticalStackLayout Grid.Column="2" Spacing="2" Margin="4,0,0,0">
+                                    <Label Text="{Binding DisplayName}" FontAttributes="Bold" FontSize="15" />
+                                    <Label Text="{Binding Status, Converter={StaticResource StatusText}}"
+                                           TextColor="{Binding Status, Converter={StaticResource StatusColor}}"
+                                           FontSize="12" />
+                                </VerticalStackLayout>
+                                <Switch Grid.Column="3" IsToggled="{Binding IsEnabled}" Toggled="OnProviderSwitchToggled" VerticalOptions="Center" />
+                                <Label Grid.Column="4" Text="›" FontSize="20" VerticalTextAlignment="Center" />
+                            </Grid>
+                        </Border>
+                    </DataTemplate>
+                </BindableLayout.ItemTemplate>
+            </VerticalStackLayout>
+        </VerticalStackLayout>
+    </ScrollView>
+</ContentPage>

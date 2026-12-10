@@ -1,0 +1,168 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:vm="clr-namespace:InfiniteSky.App.ViewModels"
+             xmlns:controls="clr-namespace:InfiniteSky.App.Views.Controls"
+             xmlns:conv="clr-namespace:InfiniteSky.App.Converters"
+             x:Class="InfiniteSky.App.Views.FileDetailsPage"
+             x:DataType="vm:FileDetailsViewModel"
+             Title="File Details">
+
+    <ContentPage.Resources>
+        <ResourceDictionary>
+            <conv:InverseBoolConverter x:Key="InvBool" />
+            <conv:FileSizeFormatConverter x:Key="FileSizeFmt" />
+        </ResourceDictionary>
+    </ContentPage.Resources>
+
+    <ContentPage.ToolbarItems>
+        <ToolbarItem Text="Manual Edit" Command="{Binding ManualEditCommand}" />
+        <ToolbarItem Text="Edit / Tag" Command="{Binding EditTagCommand}" />
+    </ContentPage.ToolbarItems>
+
+    <ScrollView>
+        <VerticalStackLayout Padding="14" Spacing="12">
+            <!-- Header: Album Art + Title/Artists + Audio Scrubber -->
+            <Border Style="{StaticResource CardBorder}" Padding="14">
+                <VerticalStackLayout Spacing="10" HorizontalOptions="Fill">
+                    <Grid HorizontalOptions="Center" WidthRequest="180" HeightRequest="180">
+                        <Border StrokeShape="RoundRectangle 12"
+                                BackgroundColor="{AppThemeBinding Light={StaticResource PrimaryContainerLight}, Dark={StaticResource PrimaryContainerDark}}"
+                                StrokeThickness="0">
+                            <Grid>
+                                <Label Text="♪" FontSize="56" HorizontalTextAlignment="Center" VerticalTextAlignment="Center"
+                                       IsVisible="{Binding HasAlbumArt, Converter={StaticResource InvBool}}" />
+                                <Image Source="{Binding AlbumArtImage}"
+                                       Aspect="AspectFill"
+                                       IsVisible="{Binding HasAlbumArt}">
+                                    <Image.GestureRecognizers>
+                                        <TapGestureRecognizer Tapped="OnAlbumArtTapped" />
+                                    </Image.GestureRecognizers>
+                                </Image>
+                            </Grid>
+                        </Border>
+                    </Grid>
+
+                    <Label Text="{Binding TitleDisplay}" FontSize="20" FontAttributes="Bold" HorizontalTextAlignment="Center" />
+                    <Label Text="{Binding ArtistsDisplay}" FontSize="14" HorizontalTextAlignment="Center"
+                           TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+
+                    <controls:AudioScrubberView PlaybackService="{Binding PlaybackService}"
+                                                FilePath="{Binding FilePath}" />
+                </VerticalStackLayout>
+            </Border>
+
+            <!-- Embedded Metadata -->
+            <Label Text="EMBEDDED METADATA" Style="{StaticResource SectionHeaderLabel}" />
+            <Border Style="{StaticResource CardBorder}">
+                <VerticalStackLayout Spacing="6">
+                    <Grid ColumnDefinitions="110,*"><Label Text="Title:" FontAttributes="Bold" /><Label Grid.Column="1" Text="{Binding TitleDisplay}" /></Grid>
+                    <Grid ColumnDefinitions="110,*"><Label Text="Artists:" FontAttributes="Bold" /><Label Grid.Column="1" Text="{Binding ArtistsDisplay}" /></Grid>
+                    <Grid ColumnDefinitions="110,*"><Label Text="Album:" FontAttributes="Bold" /><Label Grid.Column="1" Text="{Binding AlbumDisplay}" /></Grid>
+                    <Grid ColumnDefinitions="110,*"><Label Text="Album Artist:" FontAttributes="Bold" /><Label Grid.Column="1" Text="{Binding AlbumArtistsDisplay}" /></Grid>
+                    <Grid ColumnDefinitions="110,*,70,*">
+                        <Label Text="Year:" FontAttributes="Bold" />
+                        <Label Grid.Column="1" Text="{Binding YearDisplay}" />
+                        <Label Grid.Column="2" Text="Track:" FontAttributes="Bold" />
+                        <Label Grid.Column="3" Text="{Binding TrackDisplay}" />
+                    </Grid>
+                    <Grid ColumnDefinitions="110,*"><Label Text="Genre:" FontAttributes="Bold" /><Label Grid.Column="1" Text="{Binding GenresDisplay}" /></Grid>
+                    <Grid ColumnDefinitions="110,*"><Label Text="Lyricist:" FontAttributes="Bold" /><Label Grid.Column="1" Text="{Binding LyricistDisplay}" /></Grid>
+                    <Grid ColumnDefinitions="110,*"><Label Text="Composer:" FontAttributes="Bold" /><Label Grid.Column="1" Text="{Binding ComposerDisplay}" /></Grid>
+                    <Grid ColumnDefinitions="110,*"><Label Text="Comments:" FontAttributes="Bold" /><Label Grid.Column="1" Text="{Binding CommentsDisplay}" /></Grid>
+
+                    <!-- Expandable Lyrics Row -->
+                    <Grid ColumnDefinitions="110,*,Auto" Margin="0,4,0,0">
+                        <Label Text="Lyrics:" FontAttributes="Bold" VerticalTextAlignment="Center" />
+                        <Label Grid.Column="1" Text="{Binding LyricsBadgeText}" VerticalTextAlignment="Center"
+                               TextColor="{StaticResource Primary}" FontAttributes="Bold" />
+                        <Button Grid.Column="2"
+                                Text="Expand ▾"
+                                FontSize="12"
+                                Padding="10,4"
+                                IsVisible="{Binding HasLyrics}"
+                                Command="{Binding ToggleLyricsExpandedCommand}" />
+                    </Grid>
+
+                    <!-- Expanded Lyrics Content -->
+                    <VerticalStackLayout IsVisible="{Binding IsLyricsExpanded}" Margin="0,6,0,0" Spacing="4">
+                        <!-- Synced Lyrics with Active-Line Highlight -->
+                        <VerticalStackLayout IsVisible="{Binding IsSyncedLyrics}"
+                                             BindableLayout.ItemsSource="{Binding SyncedLyricLines}"
+                                             Spacing="4">
+                            <BindableLayout.ItemTemplate>
+                                <DataTemplate x:DataType="vm:DisplayLyricLine">
+                                    <Border StrokeShape="RoundRectangle 8" StrokeThickness="0" Padding="8,5">
+                                        <Border.Triggers>
+                                            <DataTrigger TargetType="Border" Binding="{Binding IsActive}" Value="True">
+                                                <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource PrimaryContainerLight}, Dark={StaticResource PrimaryContainerDark}}" />
+                                            </DataTrigger>
+                                        </Border.Triggers>
+                                        <Border.GestureRecognizers>
+                                            <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:FileDetailsViewModel}}, Path=SeekToLyricLineCommand}"
+                                                                  CommandParameter="{Binding .}" />
+                                        </Border.GestureRecognizers>
+                                        <Grid ColumnDefinitions="56,*" ColumnSpacing="8">
+                                            <Label Text="{Binding TimestampText}" FontSize="11"
+                                                   TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                                            <Label Grid.Column="1" Text="{Binding Text}" FontSize="13">
+                                                <Label.Triggers>
+                                                    <DataTrigger TargetType="Label" Binding="{Binding IsActive}" Value="True">
+                                                        <Setter Property="FontAttributes" Value="Bold" />
+                                                        <Setter Property="TextColor" Value="{StaticResource Primary}" />
+                                                    </DataTrigger>
+                                                    <DataTrigger TargetType="Label" Binding="{Binding IsPast}" Value="True">
+                                                        <Setter Property="Opacity" Value="0.55" />
+                                                    </DataTrigger>
+                                                </Label.Triggers>
+                                            </Label>
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </BindableLayout.ItemTemplate>
+                        </VerticalStackLayout>
+
+                        <!-- Regular Plain Lyrics -->
+                        <Label IsVisible="{Binding IsSyncedLyrics, Converter={StaticResource InvBool}}"
+                               Text="{Binding PlainLyricsText}"
+                               FontSize="13" />
+                    </VerticalStackLayout>
+                </VerticalStackLayout>
+            </Border>
+
+            <!-- File Information -->
+            <Label Text="FILE INFORMATION" Style="{StaticResource SectionHeaderLabel}" />
+            <Border Style="{StaticResource CardBorder}">
+                <VerticalStackLayout Spacing="6">
+                    <Grid ColumnDefinitions="110,*"><Label Text="File Name:" FontAttributes="Bold" /><Label Grid.Column="1" Text="{Binding FileName}" /></Grid>
+                    <Grid ColumnDefinitions="110,*"><Label Text="Folder:" FontAttributes="Bold" /><Label Grid.Column="1" Text="{Binding FolderPath}" /></Grid>
+                    <Grid ColumnDefinitions="110,*"><Label Text="File Size:" FontAttributes="Bold" /><Label Grid.Column="1" Text="{Binding FileSizeBytes, Converter={StaticResource FileSizeFmt}}" /></Grid>
+                    <Grid ColumnDefinitions="110,*"><Label Text="Format:" FontAttributes="Bold" /><Label Grid.Column="1" Text="{Binding FormatDisplay}" /></Grid>
+                    <Grid ColumnDefinitions="110,*"><Label Text="Modified:" FontAttributes="Bold" /><Label Grid.Column="1" Text="{Binding ModifiedDisplay}" /></Grid>
+                </VerticalStackLayout>
+            </Border>
+
+            <!-- Audio Technical Details -->
+            <Label Text="AUDIO TECHNICAL DETAILS" Style="{StaticResource SectionHeaderLabel}" />
+            <Border Style="{StaticResource CardBorder}">
+                <VerticalStackLayout Spacing="6">
+                    <Grid ColumnDefinitions="110,*,90,*">
+                        <Label Text="Bit Rate:" FontAttributes="Bold" />
+                        <Label Grid.Column="1" Text="{Binding BitrateDisplay}" />
+                        <Label Grid.Column="2" Text="Duration:" FontAttributes="Bold" />
+                        <Label Grid.Column="3" Text="{Binding DurationDisplay}" />
+                    </Grid>
+                    <Grid ColumnDefinitions="110,*,90,*">
+                        <Label Text="Sample Rate:" FontAttributes="Bold" />
+                        <Label Grid.Column="1" Text="{Binding SampleRateDisplay}" />
+                        <Label Grid.Column="2" Text="Bit Depth:" FontAttributes="Bold" />
+                        <Label Grid.Column="3" Text="{Binding BitDepthDisplay}" />
+                    </Grid>
+                    <Grid ColumnDefinitions="110,*"><Label Text="Channels:" FontAttributes="Bold" /><Label Grid.Column="1" Text="{Binding ChannelsDisplay}" /></Grid>
+                    <Grid ColumnDefinitions="110,*"><Label Text="Encoder:" FontAttributes="Bold" /><Label Grid.Column="1" Text="{Binding EncoderDisplay}" /></Grid>
+                    <Grid ColumnDefinitions="110,*"><Label Text="Embedded Art:" FontAttributes="Bold" /><Label Grid.Column="1" Text="{Binding AlbumArtSummary}" /></Grid>
+                </VerticalStackLayout>
+            </Border>
+        </VerticalStackLayout>
+    </ScrollView>
+</ContentPage>

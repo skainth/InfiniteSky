@@ -1,0 +1,101 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:vm="clr-namespace:InfiniteSky.App.ViewModels"
+             xmlns:conv="clr-namespace:InfiniteSky.App.Converters"
+             x:Class="InfiniteSky.App.Views.ProviderDetailPage"
+             x:DataType="vm:ProviderDetailViewModel"
+             Title="{Binding DisplayName}">
+
+    <ContentPage.Resources>
+        <ResourceDictionary>
+            <conv:StatusColorConverter x:Key="StatusColor" />
+        </ResourceDictionary>
+    </ContentPage.Resources>
+
+    <ScrollView>
+        <VerticalStackLayout Padding="14" Spacing="12">
+            <!-- Overview Card -->
+            <Border Style="{StaticResource CardBorder}">
+                <VerticalStackLayout Spacing="8">
+                    <Grid ColumnDefinitions="90,*">
+                        <Label Text="Used for:" FontAttributes="Bold" />
+                        <Label Grid.Column="1" Text="{Binding UsedForDescription}" />
+                    </Grid>
+                    <Grid ColumnDefinitions="90,*">
+                        <Label Text="Tier:" FontAttributes="Bold" />
+                        <Label Grid.Column="1" Text="{Binding TierDescription}" />
+                    </Grid>
+                    <Grid ColumnDefinitions="*,Auto" Margin="0,4,0,0">
+                        <Label Text="Enable provider" FontAttributes="Bold" VerticalTextAlignment="Center" />
+                        <Switch Grid.Column="1" IsToggled="{Binding IsEnabled}" />
+                    </Grid>
+                </VerticalStackLayout>
+            </Border>
+
+            <!-- API Key Section -->
+            <Border Style="{StaticResource CardBorder}" IsVisible="{Binding RequiresApiKey}">
+                <VerticalStackLayout Spacing="8">
+                    <Label Text="API KEY" Style="{StaticResource SectionHeaderLabel}" Margin="0" />
+                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
+                        <Entry Grid.Column="0"
+                               Text="{Binding ApiKeyInput}"
+                               IsPassword="{Binding IsApiKeyMasked}"
+                               Placeholder="Paste your API key" />
+                        <Button Grid.Column="1" Text="👁" WidthRequest="40" Padding="0" BackgroundColor="#475569"
+                                Command="{Binding ToggleApiKeyMaskCommand}" />
+                        <Button Grid.Column="2" Text="📋" WidthRequest="40" Padding="0" BackgroundColor="#475569"
+                                Command="{Binding PasteApiKeyCommand}" />
+                    </Grid>
+                    <Label Text="Stored securely in system keystore (Android Keystore / Windows Credential Vault)."
+                           FontSize="11"
+                           TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                    <Button Text="{Binding GetKeyButtonText}"
+                            IsVisible="{Binding HasGetKeyUrl}"
+                            BackgroundColor="#475569"
+                            Command="{Binding OpenGetKeyUrlCommand}" />
+                </VerticalStackLayout>
+            </Border>
+
+            <!-- MusicBrainz Contact Email Section -->
+            <Border Style="{StaticResource CardBorder}" IsVisible="{Binding UsesContactEmail}">
+                <VerticalStackLayout Spacing="8">
+                    <Label Text="MUSICBRAINZ USER-AGENT CONTACT EMAIL" Style="{StaticResource SectionHeaderLabel}" Margin="0" />
+                    <Entry Text="{Binding ContactEmailInput}"
+                           Keyboard="Email"
+                           Placeholder="you@example.com (required by MusicBrainz API etiquette)" />
+                </VerticalStackLayout>
+            </Border>
+
+            <!-- Provider Notes -->
+            <Border Style="{StaticResource CardBorder}" IsVisible="{Binding HasNotes}">
+                <Label Text="{Binding Notes}" FontSize="12"
+                       TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+            </Border>
+
+            <!-- Status & Actions -->
+            <Border Style="{StaticResource CardBorder}">
+                <VerticalStackLayout Spacing="10">
+                    <HorizontalStackLayout Spacing="8">
+                        <Label Text="Status:" FontAttributes="Bold" />
+                        <Label Text="{Binding StatusDetailText}"
+                               TextColor="{Binding ConnectionStatus, Converter={StaticResource StatusColor}}"
+                               FontAttributes="Bold" />
+                    </HorizontalStackLayout>
+
+                    <ActivityIndicator IsRunning="{Binding IsTesting}" IsVisible="{Binding IsTesting}" />
+
+                    <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                        <Button Grid.Column="0" Text="Test Connection" BackgroundColor="#475569" Command="{Binding TestConnectionCommand}" />
+                        <Button Grid.Column="1" Text="Save" Command="{Binding SaveKeyCommand}" />
+                    </Grid>
+
+                    <Button Text="Remove Key"
+                            IsVisible="{Binding HasSavedKey}"
+                            BackgroundColor="{StaticResource DangerRed}"
+                            Command="{Binding RemoveKeyCommand}" />
+                </VerticalStackLayout>
+            </Border>
+        </VerticalStackLayout>
+    </ScrollView>
+</ContentPage>

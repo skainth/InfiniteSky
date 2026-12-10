@@ -1,0 +1,122 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:vm="clr-namespace:InfiniteSky.App.ViewModels"
+             xmlns:controls="clr-namespace:InfiniteSky.App.Views.Controls"
+             xmlns:conv="clr-namespace:InfiniteSky.App.Converters"
+             x:Class="InfiniteSky.App.Views.TrackIdentificationPage"
+             x:DataType="vm:TrackIdentificationViewModel"
+             Title="Identify Track">
+
+    <ContentPage.Resources>
+        <ResourceDictionary>
+            <conv:StringNotEmptyConverter x:Key="StrNotEmpty" />
+        </ResourceDictionary>
+    </ContentPage.Resources>
+
+    <ContentPage.ToolbarItems>
+        <ToolbarItem Text="Manual 🔍" Command="{Binding SkipToManualSearchCommand}" />
+    </ContentPage.ToolbarItems>
+
+    <Grid Padding="14" RowDefinitions="Auto,*">
+        <!-- Missing AcoustID Key Notice -->
+        <Border Grid.Row="0"
+                IsVisible="{Binding HasAcoustIdNotice}"
+                BackgroundColor="#FEF3C7"
+                Stroke="#D97706"
+                StrokeThickness="1"
+                StrokeShape="RoundRectangle 10"
+                Padding="10"
+                Margin="0,0,0,10">
+            <Label Text="{Binding AcoustIdNotice}" TextColor="#92400E" FontSize="12" />
+        </Border>
+
+        <!-- STATE A: Fingerprinting / Auto-Fallback Progress -->
+        <VerticalStackLayout Grid.Row="1"
+                             IsVisible="{Binding IsStateA}"
+                             VerticalOptions="Center"
+                             Spacing="14"
+                             Padding="16">
+            <Label Text="{Binding FileName, StringFormat='File: {0}'}"
+                   FontSize="13"
+                   HorizontalTextAlignment="Center"
+                   TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+            <ActivityIndicator IsRunning="{Binding IsStateA}" Color="{StaticResource Primary}" />
+            <Label Text="{Binding ProgressTitle}" FontSize="17" FontAttributes="Bold" HorizontalTextAlignment="Center" />
+            <Label Text="{Binding ProgressSubtitle}" FontSize="13" HorizontalTextAlignment="Center"
+                   TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+            <Button Text="Skip to Manual Search" Command="{Binding SkipToManualSearchCommand}" Margin="0,12,0,0" />
+            <Button Text="Edit Tags Manually" BackgroundColor="#475569" Command="{Binding SkipToManualEditCommand}" />
+        </VerticalStackLayout>
+
+        <!-- STATE B: Candidate Match Picker -->
+        <Grid Grid.Row="1" IsVisible="{Binding IsStateB}" RowDefinitions="Auto,Auto,*,Auto" RowSpacing="10">
+            <!-- Inline Audition Strip -->
+            <controls:AudioScrubberView Grid.Row="0"
+                                        PlaybackService="{Binding PlaybackService}"
+                                        FilePath="{Binding FilePath}" />
+
+            <VerticalStackLayout Grid.Row="1" Spacing="2">
+                <Label Text="{Binding MatchedViaSummary}" FontAttributes="Bold" FontSize="13" />
+                <Label Text="{Binding LocalDurationText, StringFormat='Local file duration: {0}'}" FontSize="12"
+                       TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+            </VerticalStackLayout>
+
+            <CollectionView Grid.Row="2" ItemsSource="{Binding Candidates}" SelectionMode="None">
+                <CollectionView.ItemTemplate>
+                    <DataTemplate x:DataType="vm:TrackCandidateDisplayItem">
+                        <Border Style="{StaticResource CardBorder}" Margin="0,4" Padding="12">
+                            <Border.Triggers>
+                                <DataTrigger TargetType="Border" Binding="{Binding IsSelected}" Value="True">
+                                    <Setter Property="Stroke" Value="{StaticResource Primary}" />
+                                    <Setter Property="StrokeThickness" Value="2" />
+                                </DataTrigger>
+                            </Border.Triggers>
+                            <Border.GestureRecognizers>
+                                <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:TrackIdentificationViewModel}}, Path=SelectCandidateCommand}"
+                                                      CommandParameter="{Binding .}" />
+                            </Border.GestureRecognizers>
+                            <VerticalStackLayout Spacing="4">
+                                <Label Text="{Binding Title}" FontSize="15" FontAttributes="Bold" />
+                                <Label Text="{Binding ArtistsDisplay}" FontSize="13" />
+                                <Label Text="{Binding AlbumYearDisplay}" FontSize="12"
+                                       TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                                <Label Text="{Binding DurationComparisonText}" FontSize="12" FontAttributes="Bold"
+                                       TextColor="{Binding DurationTextColor}" />
+                            </VerticalStackLayout>
+                        </Border>
+                    </DataTemplate>
+                </CollectionView.ItemTemplate>
+            </CollectionView>
+
+            <Grid Grid.Row="3" ColumnDefinitions="*,*" ColumnSpacing="10">
+                <Button Grid.Column="0" Text="Manual Edit" BackgroundColor="#475569" Command="{Binding SkipToManualEditCommand}" />
+                <Button Grid.Column="1" Text="Load Selected Metadata" Command="{Binding LoadSelectedMetadataCommand}" />
+            </Grid>
+        </Grid>
+
+        <!-- STATE C: Manual Search Form -->
+        <ScrollView Grid.Row="1" IsVisible="{Binding IsStateC}">
+            <VerticalStackLayout Spacing="12" Padding="4">
+                <Label Text="{Binding ManualSearchStatus}"
+                       IsVisible="{Binding ManualSearchStatus, Converter={StaticResource StrNotEmpty}}"
+                       FontSize="13"
+                       TextColor="{StaticResource WarningAmber}" />
+
+                <Label Text="Title" FontAttributes="Bold" FontSize="13" />
+                <Entry Text="{Binding ManualTitle}" Placeholder="Track title" />
+
+                <Label Text="Artist" FontAttributes="Bold" FontSize="13" />
+                <Entry Text="{Binding ManualArtist}" Placeholder="Artist name" />
+
+                <Label Text="Album (optional)" FontAttributes="Bold" FontSize="13" />
+                <Entry Text="{Binding ManualAlbum}" Placeholder="Album name" />
+
+                <ActivityIndicator IsRunning="{Binding IsSearchingManual}" IsVisible="{Binding IsSearchingManual}" />
+
+                <Button Text="Search Online" Command="{Binding RunManualSearchCommand}" Margin="0,8,0,0" />
+                <Button Text="Skip Online Lookup → Edit Manually" BackgroundColor="#475569" Command="{Binding SkipToManualEditCommand}" />
+            </VerticalStackLayout>
+        </ScrollView>
+    </Grid>
+</ContentPage>

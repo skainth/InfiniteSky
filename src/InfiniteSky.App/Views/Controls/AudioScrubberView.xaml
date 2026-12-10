@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentView xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:toolkit="http://schemas.microsoft.com/dotnet/2022/maui/toolkit"
+             x:Class="InfiniteSky.App.Views.Controls.AudioScrubberView">
+    <Border Style="{StaticResource CardBorder}" Padding="10,8">
+        <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="8" VerticalOptions="Center">
+            <!-- Hidden MediaElement host for MediaElementPlaybackService -->
+            <toolkit:MediaElement x:Name="HiddenMediaElement"
+                                  Grid.Column="0"
+                                  HeightRequest="1"
+                                  WidthRequest="1"
+                                  Opacity="0"
+                                  ShouldShowPlaybackControls="False"
+                                  ShouldAutoPlay="False" />
+
+            <Button x:Name="PlayPauseButton"
+                    Grid.Column="0"
+                    Text="▶"
+                    WidthRequest="38"
+                    HeightRequest="38"
+                    CornerRadius="19"
+                    Padding="0"
+                    FontSize="15"
+                    Clicked="OnPlayPauseClicked" />
+
+            <Label x:Name="ElapsedLabel"
+                   Grid.Column="1"
+                   Text="00:00"
+                   FontSize="12"
+                   VerticalTextAlignment="Center"
+                   TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+
+            <Slider x:Name="SeekSlider"
+                    Grid.Column="2"
+                    Minimum="0"
+                    Maximum="1"
+                    Value="0"
+                    VerticalOptions="Center"
+                    MinimumTrackColor="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}"
+                    ThumbColor="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}"
+                    DragStarted="OnSeekDragStarted"
+                    DragCompleted="OnSeekDragCompleted" />
+
+            <Label x:Name="TotalLabel"
+                   Grid.Column="3"
+                   Text="00:00"
+                   FontSize="12"
+                   VerticalTextAlignment="Center"
+                   TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+        </Grid>
+    </Border>
+</ContentView>

@@ -1,0 +1,134 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:vm="clr-namespace:InfiniteSky.App.ViewModels"
+             xmlns:models="clr-namespace:InfiniteSky.Core.Models;assembly=InfiniteSky.Core"
+             x:Class="InfiniteSky.App.Views.SettingsPage"
+             x:DataType="vm:SettingsViewModel"
+             Title="Settings &amp; Folders">
+
+    <ScrollView>
+        <VerticalStackLayout Padding="14" Spacing="10">
+            <!-- SOURCE FOLDERS -->
+            <Label Text="SOURCE FOLDERS (SCAN FOR MP3 / FLAC)" Style="{StaticResource SectionHeaderLabel}" />
+            <Border Style="{StaticResource CardBorder}">
+                <VerticalStackLayout Spacing="8">
+                    <VerticalStackLayout BindableLayout.ItemsSource="{Binding SourceFolders}" Spacing="6">
+                        <BindableLayout.ItemTemplate>
+                            <DataTemplate x:DataType="models:SourceFolderConfig">
+                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                    <Label Text="{Binding Path, StringFormat='📁 {0}'}" VerticalTextAlignment="Center" LineBreakMode="MiddleTruncation" />
+                                    <Button Grid.Column="1" Text="✕" WidthRequest="34" HeightRequest="34" Padding="0"
+                                            BackgroundColor="{StaticResource DangerRed}"
+                                            Command="{Binding Source={RelativeSource AncestorType={x:Type vm:SettingsViewModel}}, Path=RemoveSourceFolderCommand}"
+                                            CommandParameter="{Binding .}" />
+                                </Grid>
+                            </DataTemplate>
+                        </BindableLayout.ItemTemplate>
+                    </VerticalStackLayout>
+                    <Button Text="+ Add Source Folder" Command="{Binding AddSourceFolderCommand}" />
+                </VerticalStackLayout>
+            </Border>
+
+            <!-- PRECONFIGURED DESTINATION FOLDERS -->
+            <Label Text="PRECONFIGURED DESTINATION FOLDERS" Style="{StaticResource SectionHeaderLabel}" />
+            <Border Style="{StaticResource CardBorder}">
+                <VerticalStackLayout Spacing="8">
+                    <VerticalStackLayout BindableLayout.ItemsSource="{Binding DestinationFolders}" Spacing="6">
+                        <BindableLayout.ItemTemplate>
+                            <DataTemplate x:DataType="models:DestinationFolderConfig">
+                                <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="4">
+                                    <VerticalStackLayout Grid.Column="0" VerticalOptions="Center">
+                                        <Label Text="{Binding Label, StringFormat='📁 {0}'}" FontAttributes="Bold" FontSize="13" />
+                                        <Label Text="{Binding LocalPath}" FontSize="11" LineBreakMode="MiddleTruncation"
+                                               TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                                    </VerticalStackLayout>
+                                    <Button Grid.Column="1" Text="↑" WidthRequest="32" HeightRequest="32" Padding="0" BackgroundColor="#475569"
+                                            Command="{Binding Source={RelativeSource AncestorType={x:Type vm:SettingsViewModel}}, Path=MoveDestinationUpCommand}"
+                                            CommandParameter="{Binding .}" />
+                                    <Button Grid.Column="2" Text="↓" WidthRequest="32" HeightRequest="32" Padding="0" BackgroundColor="#475569"
+                                            Command="{Binding Source={RelativeSource AncestorType={x:Type vm:SettingsViewModel}}, Path=MoveDestinationDownCommand}"
+                                            CommandParameter="{Binding .}" />
+                                    <Button Grid.Column="3" Text="✕" WidthRequest="32" HeightRequest="32" Padding="0" BackgroundColor="{StaticResource DangerRed}"
+                                            Command="{Binding Source={RelativeSource AncestorType={x:Type vm:SettingsViewModel}}, Path=RemoveDestinationFolderCommand}"
+                                            CommandParameter="{Binding .}" />
+                                </Grid>
+                            </DataTemplate>
+                        </BindableLayout.ItemTemplate>
+                    </VerticalStackLayout>
+                    <Button Text="+ Add Destination Folder" Command="{Binding AddDestinationFolderCommand}" />
+                </VerticalStackLayout>
+            </Border>
+
+            <!-- SMART FOLDER RULES -->
+            <Label Text="SMART FOLDER RULES (AUTO-SUGGEST MOVE)" Style="{StaticResource SectionHeaderLabel}" />
+            <Border Style="{StaticResource CardBorder}">
+                <VerticalStackLayout Spacing="8">
+                    <VerticalStackLayout BindableLayout.ItemsSource="{Binding SmartFolderRules}" Spacing="6">
+                        <BindableLayout.ItemTemplate>
+                            <DataTemplate x:DataType="models:SmartFolderRule">
+                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                    <Label VerticalTextAlignment="Center" FontSize="13">
+                                        <Label.FormattedText>
+                                            <FormattedString>
+                                                <Span Text="{Binding Field}" FontAttributes="Bold" />
+                                                <Span Text=" contains " />
+                                                <Span Text="{Binding ContainsValue}" FontAttributes="Bold" />
+                                                <Span Text=" → " />
+                                                <Span Text="{Binding DestinationLabel}" TextColor="{StaticResource Primary}" FontAttributes="Bold" />
+                                            </FormattedString>
+                                        </Label.FormattedText>
+                                    </Label>
+                                    <Button Grid.Column="1" Text="✕" WidthRequest="34" HeightRequest="34" Padding="0"
+                                            BackgroundColor="{StaticResource DangerRed}"
+                                            Command="{Binding Source={RelativeSource AncestorType={x:Type vm:SettingsViewModel}}, Path=RemoveSmartRuleCommand}"
+                                            CommandParameter="{Binding .}" />
+                                </Grid>
+                            </DataTemplate>
+                        </BindableLayout.ItemTemplate>
+                    </VerticalStackLayout>
+                    <Button Text="+ Add Smart Rule" Command="{Binding AddSmartRuleCommand}" />
+                </VerticalStackLayout>
+            </Border>
+
+            <!-- TAGGING & NAMING -->
+            <Label Text="TAGGING &amp; NAMING" Style="{StaticResource SectionHeaderLabel}" />
+            <Border Style="{StaticResource CardBorder}">
+                <VerticalStackLayout Spacing="8">
+                    <Grid ColumnDefinitions="*,110">
+                        <Label Text="Tag Separator (Artist / Album Artist / Genre)" VerticalTextAlignment="Center" />
+                        <Picker Grid.Column="1" ItemsSource="{Binding TagSeparatorOptions}" SelectedItem="{Binding SelectedTagSeparator}" />
+                    </Grid>
+                    <Grid ColumnDefinitions="*,Auto">
+                        <Label Text="MP3 Tag Version" VerticalTextAlignment="Center" />
+                        <Label Grid.Column="1" Text="ID3v2.4 (UTF-8)" FontAttributes="Bold" />
+                    </Grid>
+                    <Grid ColumnDefinitions="*,Auto">
+                        <Label Text="MP3 Lyrics Frame" VerticalTextAlignment="Center" />
+                        <Label Grid.Column="1" Text="USLT" FontAttributes="Bold" />
+                    </Grid>
+                    <Grid ColumnDefinitions="*,Auto">
+                        <Label Text="Album Art Max Size" VerticalTextAlignment="Center" />
+                        <Label Grid.Column="1" Text="2 MB (≤1200px w)" FontAttributes="Bold" />
+                    </Grid>
+                    <Grid ColumnDefinitions="*,160">
+                        <Label Text="Invalid Filename Chars" VerticalTextAlignment="Center" />
+                        <Picker Grid.Column="1" ItemsSource="{Binding InvalidCharStrategyOptions}" SelectedIndex="{Binding SelectedInvalidCharStrategyIndex}" />
+                    </Grid>
+                </VerticalStackLayout>
+            </Border>
+
+            <!-- ONLINE SOURCES & MULTI-DEVICE -->
+            <Label Text="ONLINE SOURCES &amp; MULTI-DEVICE" Style="{StaticResource SectionHeaderLabel}" />
+            <Border Style="{StaticResource CardBorder}">
+                <VerticalStackLayout Spacing="8">
+                    <Button Text="🔑 Sources &amp; API Keys" Command="{Binding OpenSourcesCommand}" />
+                    <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                        <Button Grid.Column="0" Text="Export Settings JSON" BackgroundColor="#475569" Command="{Binding ExportSettingsCommand}" />
+                        <Button Grid.Column="1" Text="Import Settings JSON" BackgroundColor="#475569" Command="{Binding ImportSettingsCommand}" />
+                    </Grid>
+                </VerticalStackLayout>
+            </Border>
+        </VerticalStackLayout>
+    </ScrollView>
+</ContentPage>

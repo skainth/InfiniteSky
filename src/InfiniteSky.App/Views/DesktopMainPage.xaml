@@ -1,0 +1,246 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:vm="clr-namespace:InfiniteSky.App.ViewModels"
+             xmlns:models="clr-namespace:InfiniteSky.Core.Models;assembly=InfiniteSky.Core"
+             xmlns:controls="clr-namespace:InfiniteSky.App.Views.Controls"
+             xmlns:conv="clr-namespace:InfiniteSky.App.Converters"
+             x:Class="InfiniteSky.App.Views.DesktopMainPage"
+             Title="InfiniteSky — Music Organizer">
+
+    <ContentPage.Resources>
+        <ResourceDictionary>
+            <conv:AudioFormatBadgeConverter x:Key="FormatBadge" />
+            <conv:BoolToOpacityConverter x:Key="AccessibleOpacity" TrueOpacity="1.0" FalseOpacity="0.45" />
+            <conv:StringNotEmptyConverter x:Key="StrNotEmpty" />
+        </ResourceDictionary>
+    </ContentPage.Resources>
+
+    <ContentPage.MenuBarItems>
+        <MenuBarItem Text="File">
+            <MenuFlyoutItem Text="Add Source Folder…" Clicked="OnAddFolderMenuClicked" />
+            <MenuFlyoutItem Text="Save Changes" Clicked="OnSaveShortcutClicked">
+                <MenuFlyoutItem.KeyboardAccelerators>
+                    <KeyboardAccelerator Modifiers="Ctrl" Key="S" />
+                </MenuFlyoutItem.KeyboardAccelerators>
+            </MenuFlyoutItem>
+            <MenuFlyoutItem Text="Sources &amp; API Keys" Clicked="OnSourcesMenuClicked" />
+            <MenuFlyoutItem Text="Settings &amp; Folders" Clicked="OnSettingsMenuClicked" />
+        </MenuBarItem>
+        <MenuBarItem Text="Edit">
+            <MenuFlyoutItem Text="Find in Library" Clicked="OnSearchShortcutClicked">
+                <MenuFlyoutItem.KeyboardAccelerators>
+                    <KeyboardAccelerator Modifiers="Ctrl" Key="F" />
+                </MenuFlyoutItem.KeyboardAccelerators>
+            </MenuFlyoutItem>
+            <MenuFlyoutItem Text="Play / Pause Audio" Clicked="OnPlayPauseShortcutClicked">
+                <MenuFlyoutItem.KeyboardAccelerators>
+                    <KeyboardAccelerator Modifiers="Ctrl" Key="P" />
+                </MenuFlyoutItem.KeyboardAccelerators>
+            </MenuFlyoutItem>
+        </MenuBarItem>
+    </ContentPage.MenuBarItems>
+
+    <Grid RowDefinitions="Auto,*,Auto">
+        <!-- Top Desktop Header Bar -->
+        <Border Grid.Row="0"
+                BackgroundColor="{AppThemeBinding Light={StaticResource CardLight}, Dark={StaticResource CardDark}}"
+                Stroke="{AppThemeBinding Light={StaticResource BorderLight}, Dark={StaticResource BorderDark}}"
+                StrokeThickness="1"
+                Padding="14,8">
+            <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8">
+                <Label Text="InfiniteSky Music Organizer" FontSize="17" FontAttributes="Bold" VerticalTextAlignment="Center" />
+                <Button Grid.Column="1" Text="+ Folder" FontSize="12" Padding="10,6" Clicked="OnAddFolderMenuClicked" />
+                <Button Grid.Column="2" Text="🔑 Sources" FontSize="12" Padding="10,6" BackgroundColor="#475569" Clicked="OnSourcesMenuClicked" />
+                <Button Grid.Column="3" Text="⚙ Settings" FontSize="12" Padding="10,6" BackgroundColor="#475569" Clicked="OnSettingsMenuClicked" />
+            </Grid>
+        </Border>
+
+        <!-- Two-Pane Body -->
+        <Grid Grid.Row="1" ColumnDefinitions="360,*" ColumnSpacing="1">
+            <!-- LEFT PANE: Library List + Drop Zone -->
+            <Grid x:Name="LeftPaneGrid"
+                  Grid.Column="0"
+                  RowDefinitions="Auto,Auto,Auto,*,Auto"
+                  Padding="10"
+                  RowSpacing="6">
+                <SearchBar x:Name="DesktopSearchBar"
+                           Grid.Row="0"
+                           Placeholder="Search (Ctrl+F)…"
+                           Text="{Binding SearchQuery}" />
+
+                <Grid Grid.Row="1" ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="4">
+                    <Picker Grid.Column="0" ItemsSource="{Binding SourceFolderOptions}" SelectedItem="{Binding SelectedSourceFolder}" />
+                    <Button Grid.Column="1" Text="All" FontSize="11" Padding="8,4" Command="{Binding SelectFormatFilterCommand}" CommandParameter="All" />
+                    <Button Grid.Column="2" Text="MP3" FontSize="11" Padding="8,4" Command="{Binding SelectFormatFilterCommand}" CommandParameter="MP3" />
+                    <Button Grid.Column="3" Text="FLAC" FontSize="11" Padding="8,4" Command="{Binding SelectFormatFilterCommand}" CommandParameter="FLAC" />
+                </Grid>
+
+                <Grid Grid.Row="2" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
+                    <Label Text="Sort:" VerticalTextAlignment="Center" FontSize="12" FontAttributes="Bold" />
+                    <Picker Grid.Column="1" ItemsSource="{Binding SortDisplayOptions}" SelectedIndex="{Binding SelectedSortIndex}" />
+                    <Label Grid.Column="2" Text="{Binding FileCountText}" VerticalTextAlignment="Center" FontSize="11"
+                           TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                </Grid>
+
+                <CollectionView Grid.Row="3"
+                                ItemsSource="{Binding Tracks}"
+                                SelectionMode="Single"
+                                SelectionChanged="OnDesktopTrackSelectionChanged">
+                    <CollectionView.ItemTemplate>
+                        <DataTemplate x:DataType="models:TrackItem">
+                            <Border Style="{StaticResource CardBorder}"
+                                    Margin="0,3"
+                                    Padding="8"
+                                    Opacity="{Binding IsFolderAccessible, Converter={StaticResource AccessibleOpacity}}">
+                                <VerticalStackLayout Spacing="2">
+                                    <Label Text="{Binding FileName}" FontAttributes="Bold" FontSize="13" LineBreakMode="TailTruncation" />
+                                    <Label FontSize="11" LineBreakMode="TailTruncation"
+                                           TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}">
+                                        <Label.FormattedText>
+                                            <FormattedString>
+                                                <Span Text="{Binding Format, Converter={StaticResource FormatBadge}}" />
+                                                <Span Text=" • " />
+                                                <Span Text="{Binding BitrateKbps, StringFormat='{0} kbps'}" />
+                                                <Span Text=" • " />
+                                                <Span Text="{Binding Artists}" />
+                                            </FormattedString>
+                                        </Label.FormattedText>
+                                    </Label>
+                                </VerticalStackLayout>
+                            </Border>
+                        </DataTemplate>
+                    </CollectionView.ItemTemplate>
+                </CollectionView>
+
+                <!-- Drag & Drop Zone -->
+                <Border Grid.Row="4"
+                        Stroke="{StaticResource Primary}"
+                        StrokeDashArray="4,3"
+                        StrokeThickness="1.5"
+                        StrokeShape="RoundRectangle 10"
+                        Padding="10"
+                        BackgroundColor="{AppThemeBinding Light={StaticResource PrimaryContainerLight}, Dark={StaticResource PrimaryContainerDark}}">
+                    <Border.GestureRecognizers>
+                        <DropGestureRecognizer AllowDrop="True" Drop="OnFileDropped" />
+                    </Border.GestureRecognizers>
+                    <Label Text="Drop MP3 / FLAC file here to inspect &amp; edit"
+                           FontSize="12"
+                           HorizontalTextAlignment="Center" />
+                </Border>
+            </Grid>
+
+            <!-- RIGHT PANE: Details & Inline Edit Form -->
+            <Grid x:Name="RightPaneGrid"
+                  Grid.Column="1"
+                  RowDefinitions="Auto,Auto,*,Auto"
+                  Padding="14,10"
+                  RowSpacing="8">
+                <!-- Right Pane Header -->
+                <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                    <Label Text="File Details / Edit" FontSize="16" FontAttributes="Bold" VerticalTextAlignment="Center" />
+                    <Button Grid.Column="1" Text="Tag Online" FontSize="12" Padding="10,6" BackgroundColor="#475569"
+                            Command="{Binding ReSearchCommand}" />
+                    <Button Grid.Column="2" Text="Save (Ctrl+S)" FontSize="12" Padding="12,6"
+                            Command="{Binding SaveChangesCommand}" />
+                </Grid>
+
+                <!-- Sticky Audio Scrubber -->
+                <controls:AudioScrubberView Grid.Row="1"
+                                            PlaybackService="{Binding PlaybackService}"
+                                            FilePath="{Binding FilePath}" />
+
+                <!-- Right Pane Scrollable Form -->
+                <ScrollView Grid.Row="2">
+                    <VerticalStackLayout Spacing="10">
+                        <Label Text="Select a track from the left pane or drop an MP3/FLAC file to begin."
+                               IsVisible="{Binding FilePath, Converter={StaticResource StrNotEmpty}, ConverterParameter=invert}"
+                               FontSize="14"
+                               Margin="0,24,0,0"
+                               HorizontalTextAlignment="Center"
+                               TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+
+                        <VerticalStackLayout IsVisible="{Binding FilePath, Converter={StaticResource StrNotEmpty}}" Spacing="10">
+                            <Border Style="{StaticResource CardBorder}">
+                                <VerticalStackLayout Spacing="8">
+                                    <Label Text="EMBEDDED METADATA / EDIT FORM" Style="{StaticResource SectionHeaderLabel}" />
+
+                                    <Grid ColumnDefinitions="95,*,Auto" ColumnSpacing="6">
+                                        <Label Text="Title:" VerticalTextAlignment="Center" FontAttributes="Bold" />
+                                        <Entry Grid.Column="1" Text="{Binding TitleText}" />
+                                        <Button Grid.Column="2" Text="↺" WidthRequest="34" Padding="0" BackgroundColor="#475569"
+                                                IsVisible="{Binding IsTitleChanged}" Command="{Binding RevertFieldCommand}" CommandParameter="Title" />
+                                    </Grid>
+
+                                    <Grid ColumnDefinitions="95,*,Auto" ColumnSpacing="6">
+                                        <Label Text="Artists:" VerticalTextAlignment="Center" FontAttributes="Bold" />
+                                        <Entry Grid.Column="1" Text="{Binding ArtistsText}" />
+                                        <Button Grid.Column="2" Text="↺" WidthRequest="34" Padding="0" BackgroundColor="#475569"
+                                                IsVisible="{Binding IsArtistsChanged}" Command="{Binding RevertFieldCommand}" CommandParameter="Artists" />
+                                    </Grid>
+                                    <Label Text="{Binding ParsedArtistsPreview}" FontSize="12" TextColor="{StaticResource Primary}" Margin="101,0,0,0" />
+
+                                    <Grid ColumnDefinitions="95,*,Auto" ColumnSpacing="6">
+                                        <Label Text="Album:" VerticalTextAlignment="Center" FontAttributes="Bold" />
+                                        <Entry Grid.Column="1" Text="{Binding AlbumText}" />
+                                        <Button Grid.Column="2" Text="↺" WidthRequest="34" Padding="0" BackgroundColor="#475569"
+                                                IsVisible="{Binding IsAlbumChanged}" Command="{Binding RevertFieldCommand}" CommandParameter="Album" />
+                                    </Grid>
+
+                                    <Grid ColumnDefinitions="95,120,60,*" ColumnSpacing="6">
+                                        <Label Text="Year:" VerticalTextAlignment="Center" FontAttributes="Bold" />
+                                        <Entry Grid.Column="1" Text="{Binding YearText}" Keyboard="Numeric" />
+                                        <Label Grid.Column="2" Text="Genre:" VerticalTextAlignment="Center" FontAttributes="Bold" />
+                                        <Entry Grid.Column="3" Text="{Binding GenreText}" />
+                                    </Grid>
+
+                                    <Grid ColumnDefinitions="95,*" ColumnSpacing="6">
+                                        <Label Text="Album Artist:" VerticalTextAlignment="Center" FontAttributes="Bold" />
+                                        <Entry Grid.Column="1" Text="{Binding AlbumArtistText}" />
+                                    </Grid>
+
+                                    <Grid ColumnDefinitions="95,*,Auto,Auto" ColumnSpacing="6" Margin="0,4,0,0">
+                                        <Label Text="Lyrics:" VerticalTextAlignment="Center" FontAttributes="Bold" />
+                                        <Label Grid.Column="1" Text="{Binding LyricsStatusBadge}" VerticalTextAlignment="Center" TextColor="{StaticResource Primary}" />
+                                        <Button Grid.Column="2" Text="🔍 Search" FontSize="12" Padding="10,4" Command="{Binding OpenLyricsSearchCommand}" />
+                                        <Button Grid.Column="3" Text="⏱ Sync" FontSize="12" Padding="10,4" BackgroundColor="#475569"
+                                                IsVisible="{Binding IsSyncedLyrics}" Command="{Binding OpenLyricsSyncCommand}" />
+                                    </Grid>
+                                </VerticalStackLayout>
+                            </Border>
+                        </VerticalStackLayout>
+                    </VerticalStackLayout>
+                </ScrollView>
+
+                <!-- Bottom Destination + Filename Preview -->
+                <Border Grid.Row="3" Style="{StaticResource CardBorder}" Padding="10,8">
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                        <Button Grid.Column="0"
+                                Text="{Binding DestinationPillText}"
+                                FontSize="12"
+                                BackgroundColor="{AppThemeBinding Light={StaticResource PrimaryContainerLight}, Dark={StaticResource PrimaryContainerDark}}"
+                                TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}"
+                                Command="{Binding ChooseDestinationCommand}" />
+                        <Label Grid.Column="1"
+                               Text="{Binding LiveResultFileName}"
+                               VerticalTextAlignment="Center"
+                               FontSize="12"
+                               LineBreakMode="MiddleTruncation"
+                               TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                    </Grid>
+                </Border>
+            </Grid>
+        </Grid>
+
+        <!-- Keyboard Shortcuts Footer Bar -->
+        <Border Grid.Row="2"
+                BackgroundColor="{AppThemeBinding Light={StaticResource CardLight}, Dark={StaticResource CardDark}}"
+                Stroke="{AppThemeBinding Light={StaticResource BorderLight}, Dark={StaticResource BorderDark}}"
+                StrokeThickness="1"
+                Padding="14,6">
+            <Label Text="Shortcuts: Ctrl+F Search • Ctrl+S Save • Space Play/Pause"
+                   FontSize="11"
+                   TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+        </Border>
+    </Grid>
+</ContentPage>

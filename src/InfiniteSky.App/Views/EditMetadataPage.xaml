@@ -1,0 +1,383 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:vm="clr-namespace:InfiniteSky.App.ViewModels"
+             xmlns:controls="clr-namespace:InfiniteSky.App.Views.Controls"
+             xmlns:conv="clr-namespace:InfiniteSky.App.Converters"
+             x:Class="InfiniteSky.App.Views.EditMetadataPage"
+             x:DataType="vm:EditMetadataViewModel"
+             Title="Edit Metadata">
+
+    <ContentPage.Resources>
+        <ResourceDictionary>
+            <conv:InverseBoolConverter x:Key="InvBool" />
+            <conv:StringNotEmptyConverter x:Key="StrNotEmpty" />
+        </ResourceDictionary>
+    </ContentPage.Resources>
+
+    <ContentPage.ToolbarItems>
+        <ToolbarItem Text="Re-Search" Command="{Binding ReSearchCommand}" />
+    </ContentPage.ToolbarItems>
+
+    <Grid RowDefinitions="Auto,*,Auto">
+        <!-- Sticky Top Audio Scrubber -->
+        <controls:AudioScrubberView Grid.Row="0"
+                                    Margin="12,8,12,4"
+                                    PlaybackService="{Binding PlaybackService}"
+                                    FilePath="{Binding FilePath}" />
+
+        <!-- Scrollable Metadata Editor -->
+        <ScrollView Grid.Row="1">
+            <VerticalStackLayout Padding="12,6,12,16" Spacing="10">
+                <!-- ALBUM ART SECTION -->
+                <Grid ColumnDefinitions="*,Auto">
+                    <Label Text="{Binding ArtSectionHeader}" Style="{StaticResource SectionHeaderLabel}" VerticalTextAlignment="Center" />
+                    <Button Grid.Column="1" Text="+ Gallery" FontSize="12" Padding="10,4" Command="{Binding PickLocalArtCommand}" />
+                </Grid>
+
+                <Border Style="{StaticResource CardBorder}" Padding="10">
+                    <VerticalStackLayout Spacing="8">
+                        <CollectionView ItemsSource="{Binding ArtCandidates}"
+                                        ItemsLayout="HorizontalList"
+                                        HeightRequest="148"
+                                        SelectionMode="None">
+                            <CollectionView.EmptyView>
+                                <Label Text="No cover art yet. Tap + Gallery to pick a local image."
+                                       FontSize="12" VerticalTextAlignment="Center"
+                                       TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                            </CollectionView.EmptyView>
+                            <CollectionView.ItemTemplate>
+                                <DataTemplate x:DataType="vm:ArtCandidateDisplayItem">
+                                    <Border WidthRequest="116" Margin="0,0,8,0" Padding="6"
+                                            StrokeShape="RoundRectangle 10"
+                                            Stroke="{AppThemeBinding Light={StaticResource BorderLight}, Dark={StaticResource BorderDark}}"
+                                            StrokeThickness="1">
+                                        <Border.Triggers>
+                                            <DataTrigger TargetType="Border" Binding="{Binding IsSelected}" Value="True">
+                                                <Setter Property="Stroke" Value="{StaticResource Primary}" />
+                                                <Setter Property="StrokeThickness" Value="2" />
+                                            </DataTrigger>
+                                        </Border.Triggers>
+                                        <Border.GestureRecognizers>
+                                            <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:EditMetadataViewModel}}, Path=SelectArtCandidateCommand}"
+                                                                  CommandParameter="{Binding .}" />
+                                        </Border.GestureRecognizers>
+                                        <VerticalStackLayout Spacing="3">
+                                            <Grid HeightRequest="84">
+                                                <Image Source="{Binding ThumbnailImage}" Aspect="AspectFill" />
+                                                <Button Text="⤢"
+                                                        HorizontalOptions="End"
+                                                        VerticalOptions="Start"
+                                                        WidthRequest="26"
+                                                        HeightRequest="26"
+                                                        CornerRadius="13"
+                                                        Padding="0"
+                                                        FontSize="12"
+                                                        BackgroundColor="#AA0F172A"
+                                                        TextColor="White"
+                                                        Clicked="OnOpenLightboxClicked"
+                                                        CommandParameter="{Binding .}" />
+                                            </Grid>
+                                            <Label Text="{Binding DimensionsBadge}" FontSize="11" FontAttributes="Bold" LineBreakMode="TailTruncation" />
+                                            <Label Text="{Binding FormatSizeBadge}" FontSize="10"
+                                                   TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                                            <Label Text="{Binding SourceName}" FontSize="10" LineBreakMode="TailTruncation"
+                                                   TextColor="{StaticResource Primary}" />
+                                        </VerticalStackLayout>
+                                    </Border>
+                                </DataTemplate>
+                            </CollectionView.ItemTemplate>
+                        </CollectionView>
+
+                        <!-- 2 MB Auto-Resize Notice -->
+                        <Label IsVisible="{Binding ShowAutoResizeNotice}"
+                               Text="ℹ Exceeds 2 MB — will auto-resize to ≤1200 px width before saving."
+                               FontSize="12"
+                               TextColor="{StaticResource WarningAmber}" />
+
+                        <!-- Keep Existing / Remove Art -->
+                        <HorizontalStackLayout Spacing="16">
+                            <HorizontalStackLayout Spacing="4" VerticalOptions="Center">
+                                <CheckBox IsChecked="{Binding KeepExistingArt}" />
+                                <Label Text="Keep existing" VerticalTextAlignment="Center" FontSize="13" />
+                            </HorizontalStackLayout>
+                            <HorizontalStackLayout Spacing="4" VerticalOptions="Center">
+                                <CheckBox IsChecked="{Binding RemoveAlbumArt}" />
+                                <Label Text="Remove art" VerticalTextAlignment="Center" FontSize="13" />
+                            </HorizontalStackLayout>
+                        </HorizontalStackLayout>
+                    </VerticalStackLayout>
+                </Border>
+
+                <!-- ESSENTIAL FIELDS -->
+                <Label Text="ESSENTIAL FIELDS  (• = changed, ↺ = revert)" Style="{StaticResource SectionHeaderLabel}" />
+                <Border Style="{StaticResource CardBorder}">
+                    <VerticalStackLayout Spacing="10">
+                        <!-- Title -->
+                        <VerticalStackLayout Spacing="2">
+                            <HorizontalStackLayout Spacing="4">
+                                <Label Text="•" TextColor="{StaticResource Primary}" FontAttributes="Bold" IsVisible="{Binding IsTitleChanged}" />
+                                <Label Text="Title" FontAttributes="Bold" FontSize="13" />
+                            </HorizontalStackLayout>
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                                <Entry Grid.Column="0" Text="{Binding TitleText}" Placeholder="Track title" />
+                                <Button Grid.Column="1" Text="↺" WidthRequest="38" Padding="0" BackgroundColor="#475569"
+                                        IsVisible="{Binding IsTitleChanged}"
+                                        Command="{Binding RevertFieldCommand}" CommandParameter="Title" />
+                            </Grid>
+                        </VerticalStackLayout>
+
+                        <!-- Artists + Auto-Suggest + Parsed Preview -->
+                        <VerticalStackLayout Spacing="2">
+                            <HorizontalStackLayout Spacing="4">
+                                <Label Text="•" TextColor="{StaticResource Primary}" FontAttributes="Bold" IsVisible="{Binding IsArtistsChanged}" />
+                                <Label Text="Artists (separate with / , or ;)" FontAttributes="Bold" FontSize="13" />
+                            </HorizontalStackLayout>
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                                <Entry Grid.Column="0" Text="{Binding ArtistsText}" Placeholder="e.g. Queen / David Bowie" />
+                                <Button Grid.Column="1" Text="↺" WidthRequest="38" Padding="0" BackgroundColor="#475569"
+                                        IsVisible="{Binding IsArtistsChanged}"
+                                        Command="{Binding RevertFieldCommand}" CommandParameter="Artists" />
+                            </Grid>
+
+                            <!-- Artist Auto-Suggest Dropdown -->
+                            <Border IsVisible="{Binding ShowArtistSuggestions}"
+                                    Stroke="{StaticResource Primary}" StrokeThickness="1" StrokeShape="RoundRectangle 8" Padding="6">
+                                <VerticalStackLayout BindableLayout.ItemsSource="{Binding ArtistSuggestions}" Spacing="4">
+                                    <BindableLayout.ItemTemplate>
+                                        <DataTemplate x:DataType="x:String">
+                                            <Button Text="{Binding .}"
+                                                    HorizontalOptions="Fill"
+                                                    BackgroundColor="Transparent"
+                                                    TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}"
+                                                    Padding="8,4"
+                                                    FontSize="13"
+                                                    Command="{Binding Source={RelativeSource AncestorType={x:Type vm:EditMetadataViewModel}}, Path=AcceptArtistSuggestionCommand}"
+                                                    CommandParameter="{Binding .}" />
+                                        </DataTemplate>
+                                    </BindableLayout.ItemTemplate>
+                                </VerticalStackLayout>
+                            </Border>
+
+                            <Label Text="{Binding ParsedArtistsPreview}"
+                                   FontSize="12"
+                                   TextColor="{StaticResource Primary}" />
+                        </VerticalStackLayout>
+
+                        <!-- Album -->
+                        <VerticalStackLayout Spacing="2">
+                            <HorizontalStackLayout Spacing="4">
+                                <Label Text="•" TextColor="{StaticResource Primary}" FontAttributes="Bold" IsVisible="{Binding IsAlbumChanged}" />
+                                <Label Text="Album" FontAttributes="Bold" FontSize="13" />
+                            </HorizontalStackLayout>
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                                <Entry Grid.Column="0" Text="{Binding AlbumText}" Placeholder="Album name" />
+                                <Button Grid.Column="1" Text="↺" WidthRequest="38" Padding="0" BackgroundColor="#475569"
+                                        IsVisible="{Binding IsAlbumChanged}"
+                                        Command="{Binding RevertFieldCommand}" CommandParameter="Album" />
+                            </Grid>
+                        </VerticalStackLayout>
+
+                        <!-- Year -->
+                        <VerticalStackLayout Spacing="2">
+                            <HorizontalStackLayout Spacing="4">
+                                <Label Text="•" TextColor="{StaticResource Primary}" FontAttributes="Bold" IsVisible="{Binding IsYearChanged}" />
+                                <Label Text="Year" FontAttributes="Bold" FontSize="13" />
+                            </HorizontalStackLayout>
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                                <Entry Grid.Column="0" Text="{Binding YearText}" Keyboard="Numeric" Placeholder="e.g. 1982" />
+                                <Button Grid.Column="1" Text="↺" WidthRequest="38" Padding="0" BackgroundColor="#475569"
+                                        IsVisible="{Binding IsYearChanged}"
+                                        Command="{Binding RevertFieldCommand}" CommandParameter="Year" />
+                            </Grid>
+                        </VerticalStackLayout>
+
+                        <!-- Genre + Auto-Suggest -->
+                        <VerticalStackLayout Spacing="2">
+                            <HorizontalStackLayout Spacing="4">
+                                <Label Text="•" TextColor="{StaticResource Primary}" FontAttributes="Bold" IsVisible="{Binding IsGenreChanged}" />
+                                <Label Text="Genre (separate with / , or ;)" FontAttributes="Bold" FontSize="13" />
+                            </HorizontalStackLayout>
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                                <Entry Grid.Column="0" Text="{Binding GenreText}" Placeholder="e.g. Rock / Classic Rock" />
+                                <Button Grid.Column="1" Text="↺" WidthRequest="38" Padding="0" BackgroundColor="#475569"
+                                        IsVisible="{Binding IsGenreChanged}"
+                                        Command="{Binding RevertFieldCommand}" CommandParameter="Genre" />
+                            </Grid>
+
+                            <Border IsVisible="{Binding ShowGenreSuggestions}"
+                                    Stroke="{StaticResource Primary}" StrokeThickness="1" StrokeShape="RoundRectangle 8" Padding="6">
+                                <VerticalStackLayout BindableLayout.ItemsSource="{Binding GenreSuggestions}" Spacing="4">
+                                    <BindableLayout.ItemTemplate>
+                                        <DataTemplate x:DataType="x:String">
+                                            <Button Text="{Binding .}"
+                                                    HorizontalOptions="Fill"
+                                                    BackgroundColor="Transparent"
+                                                    TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}"
+                                                    Padding="8,4"
+                                                    FontSize="13"
+                                                    Command="{Binding Source={RelativeSource AncestorType={x:Type vm:EditMetadataViewModel}}, Path=AcceptGenreSuggestionCommand}"
+                                                    CommandParameter="{Binding .}" />
+                                        </DataTemplate>
+                                    </BindableLayout.ItemTemplate>
+                                </VerticalStackLayout>
+                            </Border>
+                        </VerticalStackLayout>
+                    </VerticalStackLayout>
+                </Border>
+
+                <!-- COLLAPSIBLE CREDITS & MORE -->
+                <Grid ColumnDefinitions="*,Auto" Margin="0,4,0,0">
+                    <Label Text="{Binding CreditsHeaderText}" Style="{StaticResource SectionHeaderLabel}" VerticalTextAlignment="Center" />
+                    <Button Grid.Column="1"
+                            Text="Toggle ▾"
+                            FontSize="12"
+                            Padding="10,4"
+                            BackgroundColor="#475569"
+                            Command="{Binding ToggleCreditsExpandedCommand}" />
+                </Grid>
+
+                <Border Style="{StaticResource CardBorder}" IsVisible="{Binding IsCreditsExpanded}">
+                    <VerticalStackLayout Spacing="10">
+                        <!-- Album Artist + Auto-Suggest -->
+                        <VerticalStackLayout Spacing="2">
+                            <HorizontalStackLayout Spacing="4">
+                                <Label Text="•" TextColor="{StaticResource Primary}" FontAttributes="Bold" IsVisible="{Binding IsAlbumArtistChanged}" />
+                                <Label Text="Album Artist" FontAttributes="Bold" FontSize="13" />
+                            </HorizontalStackLayout>
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                                <Entry Grid.Column="0" Text="{Binding AlbumArtistText}" Placeholder="Album artist" />
+                                <Button Grid.Column="1" Text="↺" WidthRequest="38" Padding="0" BackgroundColor="#475569"
+                                        IsVisible="{Binding IsAlbumArtistChanged}"
+                                        Command="{Binding RevertFieldCommand}" CommandParameter="AlbumArtist" />
+                            </Grid>
+                            <Border IsVisible="{Binding ShowAlbumArtistSuggestions}"
+                                    Stroke="{StaticResource Primary}" StrokeThickness="1" StrokeShape="RoundRectangle 8" Padding="6">
+                                <VerticalStackLayout BindableLayout.ItemsSource="{Binding AlbumArtistSuggestions}" Spacing="4">
+                                    <BindableLayout.ItemTemplate>
+                                        <DataTemplate x:DataType="x:String">
+                                            <Button Text="{Binding .}"
+                                                    HorizontalOptions="Fill"
+                                                    BackgroundColor="Transparent"
+                                                    TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}"
+                                                    Padding="8,4"
+                                                    FontSize="13"
+                                                    Command="{Binding Source={RelativeSource AncestorType={x:Type vm:EditMetadataViewModel}}, Path=AcceptAlbumArtistSuggestionCommand}"
+                                                    CommandParameter="{Binding .}" />
+                                        </DataTemplate>
+                                    </BindableLayout.ItemTemplate>
+                                </VerticalStackLayout>
+                            </Border>
+                        </VerticalStackLayout>
+
+                        <!-- Track Number / Total -->
+                        <VerticalStackLayout Spacing="2">
+                            <HorizontalStackLayout Spacing="4">
+                                <Label Text="•" TextColor="{StaticResource Primary}" FontAttributes="Bold" IsVisible="{Binding IsTrackChanged}" />
+                                <Label Text="Track # / Total" FontAttributes="Bold" FontSize="13" />
+                            </HorizontalStackLayout>
+                            <Grid ColumnDefinitions="*,Auto,*,Auto" ColumnSpacing="6">
+                                <Entry Grid.Column="0" Text="{Binding TrackNumberText}" Keyboard="Numeric" Placeholder="Track #" />
+                                <Label Grid.Column="1" Text="/" VerticalTextAlignment="Center" />
+                                <Entry Grid.Column="2" Text="{Binding TrackTotalText}" Keyboard="Numeric" Placeholder="Total" />
+                                <Button Grid.Column="3" Text="↺" WidthRequest="38" Padding="0" BackgroundColor="#475569"
+                                        IsVisible="{Binding IsTrackChanged}"
+                                        Command="{Binding RevertFieldCommand}" CommandParameter="Track" />
+                            </Grid>
+                        </VerticalStackLayout>
+
+                        <!-- Lyricist -->
+                        <VerticalStackLayout Spacing="2">
+                            <HorizontalStackLayout Spacing="4">
+                                <Label Text="•" TextColor="{StaticResource Primary}" FontAttributes="Bold" IsVisible="{Binding IsLyricistChanged}" />
+                                <Label Text="Lyricist" FontAttributes="Bold" FontSize="13" />
+                            </HorizontalStackLayout>
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                                <Entry Grid.Column="0" Text="{Binding LyricistText}" Placeholder="Lyricist" />
+                                <Button Grid.Column="1" Text="↺" WidthRequest="38" Padding="0" BackgroundColor="#475569"
+                                        IsVisible="{Binding IsLyricistChanged}"
+                                        Command="{Binding RevertFieldCommand}" CommandParameter="Lyricist" />
+                            </Grid>
+                        </VerticalStackLayout>
+
+                        <!-- Composer -->
+                        <VerticalStackLayout Spacing="2">
+                            <HorizontalStackLayout Spacing="4">
+                                <Label Text="•" TextColor="{StaticResource Primary}" FontAttributes="Bold" IsVisible="{Binding IsComposerChanged}" />
+                                <Label Text="Composer" FontAttributes="Bold" FontSize="13" />
+                            </HorizontalStackLayout>
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                                <Entry Grid.Column="0" Text="{Binding ComposerText}" Placeholder="Composer" />
+                                <Button Grid.Column="1" Text="↺" WidthRequest="38" Padding="0" BackgroundColor="#475569"
+                                        IsVisible="{Binding IsComposerChanged}"
+                                        Command="{Binding RevertFieldCommand}" CommandParameter="Composer" />
+                            </Grid>
+                        </VerticalStackLayout>
+
+                        <!-- Comments -->
+                        <VerticalStackLayout Spacing="2">
+                            <HorizontalStackLayout Spacing="4">
+                                <Label Text="•" TextColor="{StaticResource Primary}" FontAttributes="Bold" IsVisible="{Binding IsCommentsChanged}" />
+                                <Label Text="Comments" FontAttributes="Bold" FontSize="13" />
+                            </HorizontalStackLayout>
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                                <Entry Grid.Column="0" Text="{Binding CommentsText}" Placeholder="Comments" />
+                                <Button Grid.Column="1" Text="↺" WidthRequest="38" Padding="0" BackgroundColor="#475569"
+                                        IsVisible="{Binding IsCommentsChanged}"
+                                        Command="{Binding RevertFieldCommand}" CommandParameter="Comments" />
+                            </Grid>
+                        </VerticalStackLayout>
+                    </VerticalStackLayout>
+                </Border>
+
+                <!-- LYRICS SECTION -->
+                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                    <Label Text="LYRICS" Style="{StaticResource SectionHeaderLabel}" />
+                    <Label Grid.Column="1" Text="{Binding LyricsStatusBadge}" FontSize="12" FontAttributes="Bold"
+                           TextColor="{StaticResource Primary}" VerticalTextAlignment="Center" Margin="0,12,0,4" />
+                </Grid>
+
+                <Border Style="{StaticResource CardBorder}">
+                    <VerticalStackLayout Spacing="8">
+                        <HorizontalStackLayout Spacing="8">
+                            <Button Text="🔍 Search / Choose" FontSize="12" Padding="10,6" Command="{Binding OpenLyricsSearchCommand}" />
+                            <Button Text="⏱ Sync" FontSize="12" Padding="10,6" BackgroundColor="#475569"
+                                    IsVisible="{Binding IsSyncedLyrics}"
+                                    Command="{Binding OpenLyricsSyncCommand}" />
+                        </HorizontalStackLayout>
+                        <Label Text="{Binding LyricsPreviewSnippet}"
+                               FontSize="12"
+                               TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                    </VerticalStackLayout>
+                </Border>
+            </VerticalStackLayout>
+        </ScrollView>
+
+        <!-- STICKY BOTTOM SAVE & DESTINATION BAR (auto-hides when Android soft keyboard is open) -->
+        <Border Grid.Row="2"
+                IsVisible="{Binding IsBottomBarVisible}"
+                BackgroundColor="{AppThemeBinding Light={StaticResource CardLight}, Dark={StaticResource CardDark}}"
+                Stroke="{AppThemeBinding Light={StaticResource BorderLight}, Dark={StaticResource BorderDark}}"
+                StrokeThickness="1"
+                Padding="12,10">
+            <VerticalStackLayout Spacing="6">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                    <Button Grid.Column="0"
+                            Text="{Binding DestinationPillText}"
+                            BackgroundColor="{AppThemeBinding Light={StaticResource PrimaryContainerLight}, Dark={StaticResource PrimaryContainerDark}}"
+                            TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}"
+                            FontSize="13"
+                            Command="{Binding ChooseDestinationCommand}" />
+                    <Button Grid.Column="1"
+                            Text="Save Changes"
+                            FontAttributes="Bold"
+                            Command="{Binding SaveChangesCommand}" />
+                </Grid>
+                <Label Text="{Binding LiveResultFileName}"
+                       FontSize="12"
+                       LineBreakMode="MiddleTruncation"
+                       TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+            </VerticalStackLayout>
+        </Border>
+    </Grid>
+</ContentPage>
