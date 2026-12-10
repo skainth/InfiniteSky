@@ -1,0 +1,469 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:vm="clr-namespace:InfiniteSky.App.ViewModels.Lyrics"
+             x:Class="InfiniteSky.App.Views.Lyrics.LyricsSearchPage"
+             x:DataType="vm:LyricsSearchViewModel"
+             Title="Lyrics">
+
+    <ContentPage.ToolbarItems>
+        <ToolbarItem Text="Use Lyrics" Command="{Binding UseLyricsCommand}" />
+    </ContentPage.ToolbarItems>
+
+    <ContentPage.Resources>
+        <!-- Reusable Candidate Card Template -->
+        <DataTemplate x:Key="CandidateCardTemplate" x:DataType="vm:LyricCandidateItem">
+            <Border Style="{StaticResource CardBorder}" Margin="0,0,0,10">
+                <Border.Triggers>
+                    <DataTrigger TargetType="Border" Binding="{Binding IsSelected}" Value="True">
+                        <Setter Property="Stroke"
+                                Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+                        <Setter Property="StrokeThickness" Value="2" />
+                    </DataTrigger>
+                </Border.Triggers>
+                <Border.GestureRecognizers>
+                    <TapGestureRecognizer
+                        Command="{Binding Source={RelativeSource AncestorType={x:Type vm:LyricsSearchViewModel}}, Path=SelectCandidateCommand}"
+                        CommandParameter="{Binding .}" />
+                </Border.GestureRecognizers>
+
+                <VerticalStackLayout Spacing="6">
+                    <!-- Top Header Row: Radio + Type Badge + Partial Badge + Provider + Duration -->
+                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                        <Label Grid.Column="0"
+                               Text="{Binding RadioGlyph}"
+                               FontSize="16"
+                               VerticalOptions="Center"
+                               TextColor="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+
+                        <HorizontalStackLayout Grid.Column="1" Spacing="6" VerticalOptions="Center">
+                            <Border StrokeShape="RoundRectangle 6"
+                                    StrokeThickness="0"
+                                    Padding="6,2"
+                                    BackgroundColor="{AppThemeBinding Light={StaticResource PrimaryContainerLight}, Dark={StaticResource PrimaryContainerDark}}">
+                                <Label Text="{Binding TypeBadgeText}"
+                                       FontSize="11"
+                                       FontAttributes="Bold"
+                                       TextColor="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+                            </Border>
+
+                            <Border IsVisible="{Binding IsPartial}"
+                                    StrokeShape="RoundRectangle 6"
+                                    StrokeThickness="0"
+                                    Padding="6,2"
+                                    BackgroundColor="{StaticResource WarningAmber}">
+                                <Label Text="Partial"
+                                       FontSize="11"
+                                       FontAttributes="Bold"
+                                       TextColor="{StaticResource White}" />
+                            </Border>
+
+                            <Label Text="{Binding ProviderName}"
+                                   FontSize="13"
+                                   FontAttributes="Bold"
+                                   VerticalOptions="Center" />
+                        </HorizontalStackLayout>
+
+                        <!-- Duration Tolerance Badge -->
+                        <Label Grid.Column="2"
+                               Text="{Binding DurationDisplay}"
+                               FontSize="12"
+                               FontAttributes="Bold"
+                               FontFamily="Monospace"
+                               VerticalOptions="Center"
+                               TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}">
+                            <Label.Triggers>
+                                <DataTrigger TargetType="Label" Binding="{Binding IsGoodDuration}" Value="True">
+                                    <Setter Property="TextColor" Value="{StaticResource SuccessGreen}" />
+                                </DataTrigger>
+                                <DataTrigger TargetType="Label" Binding="{Binding IsWarningDuration}" Value="True">
+                                    <Setter Property="TextColor" Value="{StaticResource WarningAmber}" />
+                                </DataTrigger>
+                                <DataTrigger TargetType="Label" Binding="{Binding IsMismatchDuration}" Value="True">
+                                    <Setter Property="TextColor" Value="{StaticResource DangerRed}" />
+                                </DataTrigger>
+                            </Label.Triggers>
+                        </Label>
+                    </Grid>
+
+                    <!-- Best Match Badge -->
+                    <Label Text="★ Best match (pre-selected)"
+                           IsVisible="{Binding IsBestMatch}"
+                           FontSize="12"
+                           FontAttributes="Bold"
+                           TextColor="{StaticResource SuccessGreen}" />
+
+                    <!-- Track & Artist Subtitle -->
+                    <Label Text="{Binding TrackSubtitle}"
+                           FontSize="13"
+                           FontAttributes="Bold"
+                           LineBreakMode="TailTruncation" />
+
+                    <!-- Also Found On (Deduplicated providers) -->
+                    <Label Text="{Binding AlsoFoundOnText}"
+                           IsVisible="{Binding HasAlsoFoundOn}"
+                           FontSize="12"
+                           TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+
+                    <!-- Duration Warning / Mismatch Note -->
+                    <Label Text="{Binding DurationDeltaNote}"
+                           IsVisible="{Binding HasDurationWarningNote}"
+                           FontSize="12"
+                           TextColor="{StaticResource WarningAmber}">
+                        <Label.Triggers>
+                            <DataTrigger TargetType="Label" Binding="{Binding IsMismatchDuration}" Value="True">
+                                <Setter Property="TextColor" Value="{StaticResource DangerRed}" />
+                                <Setter Property="FontAttributes" Value="Bold" />
+                            </DataTrigger>
+                        </Label.Triggers>
+                    </Label>
+
+                    <!-- 2-Line Snippet Preview -->
+                    <Label Text="{Binding PreviewSnippet}"
+                           FontSize="12"
+                           FontFamily="Monospace"
+                           MaxLines="2"
+                           LineBreakMode="TailTruncation"
+                           TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+
+                    <!-- Action Buttons: Preview & Adjust Sync -->
+                    <HorizontalStackLayout HorizontalOptions="End" Spacing="8" Margin="0,4,0,0">
+                        <Button Text="Preview"
+                                FontSize="12"
+                                Padding="12,5"
+                                Command="{Binding Source={RelativeSource AncestorType={x:Type vm:LyricsSearchViewModel}}, Path=PreviewCandidateCommand}"
+                                CommandParameter="{Binding .}"
+                                BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceLight}, Dark={StaticResource SurfaceDark}}"
+                                TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}"
+                                BorderColor="{AppThemeBinding Light={StaticResource BorderLight}, Dark={StaticResource BorderDark}}"
+                                BorderWidth="1" />
+                        <Button Text="⏱ Sync"
+                                FontSize="12"
+                                Padding="12,5"
+                                IsVisible="{Binding IsTimeSynced}"
+                                Command="{Binding Source={RelativeSource AncestorType={x:Type vm:LyricsSearchViewModel}}, Path=AdjustSyncForCandidateCommand}"
+                                CommandParameter="{Binding .}" />
+                    </HorizontalStackLayout>
+                </VerticalStackLayout>
+            </Border>
+        </DataTemplate>
+    </ContentPage.Resources>
+
+    <Grid RowDefinitions="Auto,Auto,*" RowSpacing="0">
+
+        <!-- Sticky Top Audio Scrubber -->
+        <Border Grid.Row="0"
+                BackgroundColor="{AppThemeBinding Light={StaticResource CardLight}, Dark={StaticResource CardDark}}"
+                Stroke="{AppThemeBinding Light={StaticResource BorderLight}, Dark={StaticResource BorderDark}}"
+                StrokeThickness="0,0,0,1"
+                Padding="12,8">
+            <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="8" VerticalOptions="Center">
+                <Button Grid.Column="0"
+                        Text="{Binding PlayPauseGlyph}"
+                        Command="{Binding TogglePlayPauseCommand}"
+                        WidthRequest="40"
+                        HeightRequest="36"
+                        Padding="0"
+                        CornerRadius="18" />
+                <Label Grid.Column="1"
+                       Text="{Binding FormattedPosition}"
+                       FontSize="12"
+                       FontFamily="Monospace"
+                       VerticalOptions="Center"
+                       TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                <Slider Grid.Column="2"
+                        x:Name="StickyScrubber"
+                        Minimum="0"
+                        Maximum="{Binding PlaybackDurationSeconds}"
+                        Value="{Binding PlaybackPositionSeconds, Mode=OneWay}"
+                        DragCompleted="OnScrubberDragCompleted"
+                        VerticalOptions="Center"
+                        MinimumTrackColor="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+                <Label Grid.Column="3"
+                       Text="{Binding FormattedDuration}"
+                       FontSize="12"
+                       FontFamily="Monospace"
+                       VerticalOptions="Center"
+                       TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+            </Grid>
+        </Border>
+
+        <!-- Segmented Tab Header: Search & Select | Edit Text -->
+        <Grid Grid.Row="1"
+              ColumnDefinitions="*,*"
+              ColumnSpacing="8"
+              Padding="16,10,16,8">
+            <Button Grid.Column="0"
+                    Text="{Binding SearchTabTitle}"
+                    Command="{Binding SelectSearchTabCommand}"
+                    FontSize="13"
+                    FontAttributes="Bold"
+                    Padding="10,8"
+                    BackgroundColor="{AppThemeBinding Light={StaticResource CardLight}, Dark={StaticResource CardDark}}"
+                    TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}"
+                    BorderColor="{AppThemeBinding Light={StaticResource BorderLight}, Dark={StaticResource BorderDark}}"
+                    BorderWidth="1">
+                <Button.Triggers>
+                    <DataTrigger TargetType="Button" Binding="{Binding IsSearchTabSelected}" Value="True">
+                        <Setter Property="BackgroundColor"
+                                Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+                        <Setter Property="TextColor" Value="{StaticResource White}" />
+                        <Setter Property="BorderWidth" Value="0" />
+                    </DataTrigger>
+                </Button.Triggers>
+            </Button>
+
+            <Button Grid.Column="1"
+                    Text="Edit Text"
+                    Command="{Binding SelectEditTabCommand}"
+                    FontSize="13"
+                    FontAttributes="Bold"
+                    Padding="10,8"
+                    BackgroundColor="{AppThemeBinding Light={StaticResource CardLight}, Dark={StaticResource CardDark}}"
+                    TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}"
+                    BorderColor="{AppThemeBinding Light={StaticResource BorderLight}, Dark={StaticResource BorderDark}}"
+                    BorderWidth="1">
+                <Button.Triggers>
+                    <DataTrigger TargetType="Button" Binding="{Binding IsEditTabSelected}" Value="True">
+                        <Setter Property="BackgroundColor"
+                                Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+                        <Setter Property="TextColor" Value="{StaticResource White}" />
+                        <Setter Property="BorderWidth" Value="0" />
+                    </DataTrigger>
+                </Button.Triggers>
+            </Button>
+        </Grid>
+
+        <!-- Tab 1: Search & Select Content -->
+        <ScrollView Grid.Row="2" IsVisible="{Binding IsSearchTabSelected}">
+            <VerticalStackLayout Padding="16,4,16,24" Spacing="10">
+
+                <!-- Custom Search Query Bar -->
+                <Border Style="{StaticResource CardBorder}" Padding="10">
+                    <VerticalStackLayout Spacing="8">
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                            <Entry Grid.Column="0"
+                                   Text="{Binding SearchQueryText, Mode=TwoWay}"
+                                   Placeholder="Title - Artist"
+                                   ReturnType="Search"
+                                   ReturnCommand="{Binding SearchCommand}" />
+                            <Button Grid.Column="1"
+                                    Text="🔍"
+                                    Command="{Binding SearchCommand}"
+                                    Padding="12,8" />
+                        </Grid>
+
+                        <Label Text="{Binding MetadataSummaryText}"
+                               FontSize="12"
+                               TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+
+                        <Grid ColumnDefinitions="*,Auto" VerticalOptions="Center">
+                            <Label Grid.Column="0"
+                                   Text="{Binding CacheStatusText}"
+                                   IsVisible="{Binding HasCacheStatus}"
+                                   FontSize="12"
+                                   VerticalOptions="Center"
+                                   TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                            <Button Grid.Column="1"
+                                    Text="↻ Refresh"
+                                    Command="{Binding RefreshCommand}"
+                                    FontSize="12"
+                                    Padding="10,4"
+                                    BackgroundColor="Transparent"
+                                    TextColor="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+                        </Grid>
+
+                        <Label Text="{Binding QueriedSourcesText}"
+                               FontSize="12"
+                               TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+
+                        <Label Text="{Binding SkippedNoticesText}"
+                               IsVisible="{Binding HasSkippedNotices}"
+                               FontSize="11"
+                               TextColor="{StaticResource WarningAmber}" />
+                    </VerticalStackLayout>
+                </Border>
+
+                <!-- Loading Spinner -->
+                <HorizontalStackLayout IsVisible="{Binding IsSearching}"
+                                       HorizontalOptions="Center"
+                                       Spacing="10"
+                                       Padding="0,12">
+                    <ActivityIndicator IsRunning="{Binding IsSearching}"
+                                       Color="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+                    <Label Text="Searching lyrics providers..." VerticalOptions="Center" />
+                </HorizontalStackLayout>
+
+                <!-- Error Banner -->
+                <Border IsVisible="{Binding HasError}"
+                        StrokeShape="RoundRectangle 10"
+                        Stroke="{StaticResource DangerRed}"
+                        StrokeThickness="1"
+                        Padding="12">
+                    <Label Text="{Binding ErrorMessage}" TextColor="{StaticResource DangerRed}" FontSize="13" />
+                </Border>
+
+                <!-- Empty State -->
+                <Border IsVisible="{Binding HasNoResults}" Style="{StaticResource CardBorder}">
+                    <VerticalStackLayout Spacing="4" HorizontalOptions="Center" Padding="8">
+                        <Label Text="No online lyrics found" FontAttributes="Bold" HorizontalTextAlignment="Center" />
+                        <Label Text="Try editing the query above or switch to Edit Text to paste lyrics manually."
+                               FontSize="12"
+                               HorizontalTextAlignment="Center"
+                               TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                    </VerticalStackLayout>
+                </Border>
+
+                <!-- Group 1: Time-Synced Lyrics (ALWAYS FIRST) -->
+                <VerticalStackLayout IsVisible="{Binding HasTimeSyncedCandidates}" Spacing="4">
+                    <Label Text="{Binding TimeSyncedHeader}" Style="{StaticResource SectionHeaderLabel}" />
+                    <VerticalStackLayout BindableLayout.ItemsSource="{Binding TimeSyncedCandidates}"
+                                         BindableLayout.ItemTemplate="{StaticResource CandidateCardTemplate}" />
+                </VerticalStackLayout>
+
+                <!-- Group 2: Regular Lyrics (ALWAYS BELOW) -->
+                <VerticalStackLayout IsVisible="{Binding HasRegularCandidates}" Spacing="4">
+                    <Label Text="{Binding RegularHeader}" Style="{StaticResource SectionHeaderLabel}" />
+                    <VerticalStackLayout BindableLayout.ItemsSource="{Binding RegularCandidates}"
+                                         BindableLayout.ItemTemplate="{StaticResource CandidateCardTemplate}" />
+                </VerticalStackLayout>
+
+                <!-- Keep Existing Embedded Lyrics Option -->
+                <Border IsVisible="{Binding HasExistingLyrics}" Style="{StaticResource CardBorder}">
+                    <Border.Triggers>
+                        <DataTrigger TargetType="Border" Binding="{Binding IsKeepExistingSelected}" Value="True">
+                            <Setter Property="Stroke"
+                                    Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+                            <Setter Property="StrokeThickness" Value="2" />
+                        </DataTrigger>
+                    </Border.Triggers>
+                    <Border.GestureRecognizers>
+                        <TapGestureRecognizer Command="{Binding SelectKeepExistingCommand}" />
+                    </Border.GestureRecognizers>
+                    <HorizontalStackLayout Spacing="10" VerticalOptions="Center">
+                        <Label Text="{Binding KeepExistingRadioGlyph}"
+                               FontSize="16"
+                               VerticalOptions="Center"
+                               TextColor="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+                        <Label Text="Keep Existing Embedded Lyrics"
+                               FontSize="14"
+                               FontAttributes="Bold"
+                               VerticalOptions="Center" />
+                    </HorizontalStackLayout>
+                </Border>
+
+            </VerticalStackLayout>
+        </ScrollView>
+
+        <!-- Tab 2: Edit Selected Lyrics Content -->
+        <Grid Grid.Row="2"
+              IsVisible="{Binding IsEditTabSelected}"
+              RowDefinitions="Auto,*,Auto,Auto"
+              Padding="16,4,16,16"
+              RowSpacing="10">
+
+            <!-- Metadata Controls Row: Type, Source, Language Picker, Adjust Sync, Clear All -->
+            <Border Grid.Row="0" Style="{StaticResource CardBorder}" Padding="12">
+                <VerticalStackLayout Spacing="8">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                        <HorizontalStackLayout Grid.Column="0" Spacing="8" VerticalOptions="Center">
+                            <Label Text="Type:"
+                                   FontSize="12"
+                                   VerticalOptions="Center"
+                                   TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                            <Border StrokeShape="RoundRectangle 6"
+                                    StrokeThickness="0"
+                                    Padding="8,3"
+                                    BackgroundColor="{AppThemeBinding Light={StaticResource PrimaryContainerLight}, Dark={StaticResource PrimaryContainerDark}}">
+                                <Label Text="{Binding EditedTypeBadgeText}"
+                                       FontSize="12"
+                                       FontAttributes="Bold"
+                                       TextColor="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+                            </Border>
+                        </HorizontalStackLayout>
+
+                        <Button Grid.Column="1"
+                                Text="⏱ Adjust Sync"
+                                IsVisible="{Binding IsEditedLyricsTimeSynced}"
+                                Command="{Binding AdjustSyncCommand}"
+                                FontSize="12"
+                                Padding="12,6" />
+                    </Grid>
+
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                        <HorizontalStackLayout Grid.Column="0" Spacing="6" VerticalOptions="Center">
+                            <Label Text="Source:"
+                                   FontSize="12"
+                                   TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                            <Label Text="{Binding SelectedSourceName}" FontSize="13" FontAttributes="Bold" />
+                        </HorizontalStackLayout>
+
+                        <Button Grid.Column="1"
+                                Text="Clear All"
+                                Command="{Binding ClearAllCommand}"
+                                FontSize="12"
+                                Padding="10,4"
+                                BackgroundColor="Transparent"
+                                TextColor="{StaticResource DangerRed}" />
+                    </Grid>
+
+                    <!-- ISO 639-2 Language Picker -->
+                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8" VerticalOptions="Center">
+                        <Label Grid.Column="0"
+                               Text="Language:"
+                               FontSize="12"
+                               VerticalOptions="Center"
+                               TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                        <Picker Grid.Column="1"
+                                Title="Select language (ISO 639-2)"
+                                ItemsSource="{Binding AvailableLanguages}"
+                                SelectedItem="{Binding SelectedLanguage, Mode=TwoWay}"
+                                ItemDisplayBinding="{Binding PickerLabel}"
+                                FontSize="13" />
+                        <Label Grid.Column="2"
+                               Text="{Binding LanguageHintText}"
+                               FontSize="11"
+                               VerticalOptions="Center"
+                               TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                    </Grid>
+                </VerticalStackLayout>
+            </Border>
+
+            <!-- Full Lyrics Text Editor -->
+            <Border Grid.Row="1" Style="{StaticResource CardBorder}" Padding="8">
+                <Editor Text="{Binding EditableLyricsText, Mode=TwoWay}"
+                        Placeholder="Paste or edit lyrics here (LRC [mm:ss.xx] timestamps supported)..."
+                        FontFamily="Monospace"
+                        FontSize="13"
+                        AutoSize="Disabled"
+                        VerticalOptions="Fill"
+                        HorizontalOptions="Fill" />
+            </Border>
+
+            <!-- Stale Lyric Replacement Notice -->
+            <Border Grid.Row="2"
+                    IsVisible="{Binding HasExistingLyricTags}"
+                    StrokeShape="RoundRectangle 8"
+                    StrokeThickness="0"
+                    BackgroundColor="{AppThemeBinding Light={StaticResource PrimaryContainerLight}, Dark={StaticResource PrimaryContainerDark}}"
+                    Padding="10,6">
+                <Label FontSize="12"
+                       TextColor="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}">
+                    <Label.FormattedText>
+                        <FormattedString>
+                            <Span Text="ℹ " FontAttributes="Bold" />
+                            <Span Text="{Binding StaleLyricNotice}" />
+                        </FormattedString>
+                    </Label.FormattedText>
+                </Label>
+            </Border>
+
+            <!-- Confirm Action -->
+            <Button Grid.Row="3"
+                    Text="Use These Lyrics"
+                    FontAttributes="Bold"
+                    Command="{Binding UseLyricsCommand}" />
+        </Grid>
+
+    </Grid>
+</ContentPage>
