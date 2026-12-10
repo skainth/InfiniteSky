@@ -46,6 +46,15 @@
                     <Label Text="{Binding TitleDisplay}" FontSize="20" FontAttributes="Bold" HorizontalTextAlignment="Center" />
                     <Label Text="{Binding ArtistsDisplay}" FontSize="14" HorizontalTextAlignment="Center"
                            TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                    <Border HorizontalOptions="Center"
+                            StrokeShape="RoundRectangle 12"
+                            StrokeThickness="1"
+                            Stroke="{AppThemeBinding Light={StaticResource BorderLight}, Dark={StaticResource BorderDark}}"
+                            BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceLight}, Dark={StaticResource SurfaceDark}}"
+                            Padding="10,3">
+                        <Label Text="{Binding EmbeddedArtSummary}" FontSize="11"
+                               TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                    </Border>
 
                     <controls:AudioScrubberView PlaybackService="{Binding PlaybackService}"
                                                 FilePath="{Binding FilePath}" />

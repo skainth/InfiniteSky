@@ -115,6 +115,12 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
 
     // Album art state
     [ObservableProperty] private ArtCandidateDisplayItem? _selectedArtCandidate;
+    [ObservableProperty] private ImageSource? _selectedArtImage;
+    [ObservableProperty] private bool _hasSelectedArt;
+    [ObservableProperty] private string _selectedArtBadgeText = "No embedded album art";
+    [ObservableProperty] private string _headerAlbumYearText = string.Empty;
+    [ObservableProperty] private string _headerFormatBadge = string.Empty;
+    [ObservableProperty] private string _headerTechSummary = string.Empty;
     [ObservableProperty] private bool _keepExistingArt = true;
     [ObservableProperty] private bool _removeAlbumArt;
     [ObservableProperty] private bool _showAutoResizeNotice;
@@ -278,8 +284,14 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
                 var item = new ArtCandidateDisplayItem(embeddedCandidate) { IsSelected = true };
                 ArtCandidates.Add(item);
                 SelectedArtCandidate = item;
+                ShowAutoResizeNotice = embeddedCandidate.NeedsAutoResize;
+            }
+            else
+            {
+                ShowAutoResizeNotice = false;
             }
 
+            RefreshSelectedArtPreview();
             UpdateLyricsDisplay();
             await _playbackService.LoadAsync(path);
         }
@@ -331,8 +343,19 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
         if (value)
         {
             RemoveAlbumArt = false;
-            ShowAutoResizeNotice = false;
+            var embedded = ArtCandidates.FirstOrDefault(c => c.Candidate.IsExistingEmbedded);
+            if (embedded != null)
+            {
+                foreach (var c in ArtCandidates) c.IsSelected = ReferenceEquals(c, embedded);
+                SelectedArtCandidate = embedded;
+                ShowAutoResizeNotice = embedded.Candidate.NeedsAutoResize;
+            }
+            else
+            {
+                ShowAutoResizeNotice = false;
+            }
         }
+        RefreshSelectedArtPreview();
         RecomputeDiffAndPreviews();
     }
 
@@ -345,6 +368,7 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
             foreach (var item in ArtCandidates) item.IsSelected = false;
             ShowAutoResizeNotice = false;
         }
+        RefreshSelectedArtPreview();
         RecomputeDiffAndPreviews();
     }
 
@@ -460,7 +484,59 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
         KeepExistingArt = item.Candidate.IsExistingEmbedded;
         RemoveAlbumArt = false;
         ShowAutoResizeNotice = item.Candidate.NeedsAutoResize;
+        RefreshSelectedArtPreview();
         RecomputeDiffAndPreviews();
+    }
+
+    [RelayCommand]
+    public void ClearAlbumArt()
+    {
+        RemoveAlbumArt = true;
+    }
+
+    [RelayCommand]
+    public async Task OpenSelectedArtLightboxAsync()
+    {
+        var page = Shell.Current?.CurrentPage;
+        if (page == null || ArtCandidates.Count == 0)
+            return;
+
+        var candidates = ArtCandidates.Select(c => c.Candidate).ToList();
+        var startIndex = SelectedArtCandidate != null ? ArtCandidates.IndexOf(SelectedArtCandidate) : 0;
+        if (startIndex < 0) startIndex = 0;
+
+        var lightbox = new Views.Controls.AlbumArtLightboxPage(
+            candidates,
+            startIndex,
+            selected =>
+            {
+                MainThread.BeginInvokeOnMainThread(() =>
+                {
+                    var match = ArtCandidates.FirstOrDefault(a => ReferenceEquals(a.Candidate, selected));
+                    if (match != null)
+                        SelectArtCandidate(match);
+                });
+            });
+
+        await page.Navigation.PushModalAsync(lightbox);
+    }
+
+    private void RefreshSelectedArtPreview()
+    {
+        if (RemoveAlbumArt || SelectedArtCandidate == null)
+        {
+            SelectedArtImage = null;
+            HasSelectedArt = false;
+            SelectedArtBadgeText = RemoveAlbumArt ? "Album art will be removed on save" : "No embedded album art";
+            return;
+        }
+
+        var cand = SelectedArtCandidate.Candidate;
+        SelectedArtImage = SelectedArtCandidate.ThumbnailImage;
+        HasSelectedArt = SelectedArtImage != null;
+        var dims = cand.DimensionsBadge;
+        var sizeFmt = SelectedArtCandidate.FormatSizeBadge;
+        SelectedArtBadgeText = string.IsNullOrWhiteSpace(sizeFmt) ? dims : $"{dims} • {sizeFmt}";
     }
 
     [RelayCommand]
@@ -884,6 +960,18 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
         ParsedArtistsPreview = parsedArtists.Count > 0
             ? "Will save as: " + string.Join(" • ", parsedArtists.Select(a => $"[{a}]"))
             : "Will save as: (none)";
+
+        var albumDisplay = string.IsNullOrWhiteSpace(AlbumText) ? "(No album)" : AlbumText.Trim();
+        HeaderAlbumYearText = string.IsNullOrWhiteSpace(YearText) ? albumDisplay : $"{albumDisplay} ({YearText.Trim()})";
+        var tech = _originalMetadata.TechDetails;
+        HeaderFormatBadge = tech.Format == AudioFormat.Flac ? "FLAC" : tech.Format == AudioFormat.Mp3 ? "MP3" : OriginalExtension.TrimStart('.').ToUpperInvariant();
+        var techParts = new List<string>();
+        if (!string.IsNullOrWhiteSpace(HeaderFormatBadge)) techParts.Add(HeaderFormatBadge);
+        if (tech.BitrateKbps > 0) techParts.Add($"{tech.BitrateKbps} kbps");
+        if (tech.SampleRateHz > 0) techParts.Add($"{tech.SampleRateHz / 1000.0:0.#} kHz");
+        if (tech.BitDepth.HasValue) techParts.Add($"{tech.BitDepth.Value}-bit");
+        if (tech.Channels > 0) techParts.Add(tech.ChannelsLabel);
+        HeaderTechSummary = string.Join(" • ", techParts);
 
         var origArtists = _tagService.FormatMultiValueField(_originalMetadata.Artists, _settings.TagSeparator);
         var origAlbumArtists = _tagService.FormatMultiValueField(_originalMetadata.AlbumArtists, _settings.TagSeparator);

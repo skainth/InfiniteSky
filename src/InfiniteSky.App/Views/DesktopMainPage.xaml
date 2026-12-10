@@ -13,6 +13,7 @@
             <conv:AudioFormatBadgeConverter x:Key="FormatBadge" />
             <conv:BoolToOpacityConverter x:Key="AccessibleOpacity" TrueOpacity="1.0" FalseOpacity="0.45" />
             <conv:StringNotEmptyConverter x:Key="StrNotEmpty" />
+            <conv:InverseBoolConverter x:Key="InvBool" />
         </ResourceDictionary>
     </ContentPage.Resources>
 
@@ -161,6 +162,93 @@
                                TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
 
                         <VerticalStackLayout IsVisible="{Binding FilePath, Converter={StaticResource StrNotEmpty}}" Spacing="10">
+                            <!-- Selected File Album Art + Track Header Card -->
+                            <Border Style="{StaticResource CardBorder}" Padding="12">
+                                <Grid ColumnDefinitions="112,*" ColumnSpacing="14">
+                                    <!-- Clickable Album Art Thumbnail with Expand Badge -->
+                                    <Grid Grid.Column="0" WidthRequest="112" HeightRequest="112" VerticalOptions="Start">
+                                        <Border StrokeShape="RoundRectangle 10"
+                                                Stroke="{AppThemeBinding Light={StaticResource BorderLight}, Dark={StaticResource BorderDark}}"
+                                                StrokeThickness="1"
+                                                BackgroundColor="{AppThemeBinding Light={StaticResource PrimaryContainerLight}, Dark={StaticResource PrimaryContainerDark}}">
+                                            <Grid>
+                                                <VerticalStackLayout VerticalOptions="Center" HorizontalOptions="Center" Spacing="2"
+                                                                     IsVisible="{Binding HasSelectedArt, Converter={StaticResource InvBool}}">
+                                                    <Label Text="♪" FontSize="36" HorizontalTextAlignment="Center"
+                                                           TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                                                    <Label Text="No Art" FontSize="11" HorizontalTextAlignment="Center"
+                                                           TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                                                </VerticalStackLayout>
+                                                <Image Source="{Binding SelectedArtImage}"
+                                                       Aspect="AspectFill"
+                                                       IsVisible="{Binding HasSelectedArt}" />
+                                                <Border HorizontalOptions="End"
+                                                        VerticalOptions="Start"
+                                                        Margin="4"
+                                                        Padding="5,2"
+                                                        StrokeThickness="0"
+                                                        StrokeShape="RoundRectangle 6"
+                                                        BackgroundColor="#AA000000"
+                                                        IsVisible="{Binding HasSelectedArt}">
+                                                    <Label Text="⤢" FontSize="11" TextColor="White" />
+                                                </Border>
+                                            </Grid>
+                                            <Border.GestureRecognizers>
+                                                <TapGestureRecognizer Command="{Binding OpenSelectedArtLightboxCommand}" />
+                                            </Border.GestureRecognizers>
+                                        </Border>
+                                    </Grid>
+
+                                    <!-- Track Summary, Tech Specs & Art Controls -->
+                                    <VerticalStackLayout Grid.Column="1" Spacing="4" VerticalOptions="Center">
+                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                            <Label Text="{Binding TitleText}" FontSize="16" FontAttributes="Bold" LineBreakMode="TailTruncation" />
+                                            <Border Grid.Column="1" StrokeShape="RoundRectangle 6" StrokeThickness="1" Padding="7,2"
+                                                    Stroke="{AppThemeBinding Light={StaticResource BorderLight}, Dark={StaticResource BorderDark}}"
+                                                    BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceLight}, Dark={StaticResource SurfaceDark}}">
+                                                <Label Text="{Binding HeaderFormatBadge}" FontSize="11" FontAttributes="Bold" />
+                                            </Border>
+                                        </Grid>
+
+                                        <Label Text="{Binding ArtistsText}" FontSize="13" LineBreakMode="TailTruncation"
+                                               TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                                        <Label Text="{Binding HeaderAlbumYearText}" FontSize="12" LineBreakMode="TailTruncation"
+                                               TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                                        <Label Text="{Binding HeaderTechSummary}" FontSize="11" FontFamily="Monospace" LineBreakMode="TailTruncation"
+                                               TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+
+                                        <!-- Art Dimensions Badge + Actions -->
+                                        <FlexLayout Wrap="Wrap" AlignItems="Center" Margin="0,4,0,0">
+                                            <Border StrokeShape="RoundRectangle 6" StrokeThickness="1" Padding="7,3" Margin="0,0,6,4"
+                                                    Stroke="{AppThemeBinding Light={StaticResource BorderLight}, Dark={StaticResource BorderDark}}"
+                                                    BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceLight}, Dark={StaticResource SurfaceDark}}">
+                                                <Label Text="{Binding SelectedArtBadgeText}" FontSize="11" />
+                                            </Border>
+                                            <Button Text="Inspect ⤢" FontSize="11" Padding="8,4" Margin="0,0,6,4"
+                                                    IsVisible="{Binding HasSelectedArt}"
+                                                    BackgroundColor="#475569"
+                                                    Command="{Binding OpenSelectedArtLightboxCommand}" />
+                                            <Button Text="Change Art" FontSize="11" Padding="8,4" Margin="0,0,6,4"
+                                                    BackgroundColor="#475569"
+                                                    Command="{Binding PickLocalArtCommand}" />
+                                            <Button Text="Remove" FontSize="11" Padding="8,4" Margin="0,0,0,4"
+                                                    IsVisible="{Binding HasSelectedArt}"
+                                                    BackgroundColor="Transparent"
+                                                    BorderWidth="1"
+                                                    BorderColor="{AppThemeBinding Light={StaticResource BorderLight}, Dark={StaticResource BorderDark}}"
+                                                    TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}"
+                                                    Command="{Binding ClearAlbumArtCommand}" />
+                                        </FlexLayout>
+
+                                        <!-- 2 MB Auto-Resize Notice -->
+                                        <Label Text="ℹ Exceeds 2 MB — will auto-resize to ≤1200 px before saving."
+                                               IsVisible="{Binding ShowAutoResizeNotice}"
+                                               FontSize="11"
+                                               TextColor="{StaticResource WarningAmber}" />
+                                    </VerticalStackLayout>
+                                </Grid>
+                            </Border>
+
                             <Border Style="{StaticResource CardBorder}">
                                 <VerticalStackLayout Spacing="8">
                                     <Label Text="EMBEDDED METADATA / EDIT FORM" Style="{StaticResource SectionHeaderLabel}" />
