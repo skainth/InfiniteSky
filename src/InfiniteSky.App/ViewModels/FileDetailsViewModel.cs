@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using InfiniteSky.App.Services;
 using InfiniteSky.Core.Interfaces;
 using InfiniteSky.Core.Models;
 
@@ -22,6 +23,7 @@ public partial class FileDetailsViewModel : ObservableObject, IQueryAttributable
     private readonly ITagService _tagService;
     private readonly IAudioPlaybackService _playbackService;
     private readonly ILrcParser _lrcParser;
+    private readonly ArtworkVisualService _artworkVisuals;
 
     private LrcDocument? _lrcDocument;
     private int _lastActiveLineIndex = -1;
@@ -37,6 +39,9 @@ public partial class FileDetailsViewModel : ObservableObject, IQueryAttributable
     [ObservableProperty] private ImageSource? _albumArtImage;
     [ObservableProperty] private bool _hasAlbumArt;
     [ObservableProperty] private string _albumArtSummary = "None";
+    [ObservableProperty] private Color _headerTintBackground = Color.FromArgb("#FFFFFF");
+    [ObservableProperty] private Color _headerTintBorder = Color.FromArgb("#E2E8F0");
+    [ObservableProperty] private Color _artworkAccentColor = Color.FromArgb("#6366F1");
 
     [ObservableProperty] private string _titleDisplay = string.Empty;
     [ObservableProperty] private string _artistsDisplay = string.Empty;
@@ -69,13 +74,25 @@ public partial class FileDetailsViewModel : ObservableObject, IQueryAttributable
     public FileDetailsViewModel(
         ITagService tagService,
         IAudioPlaybackService playbackService,
-        ILrcParser lrcParser)
+        ILrcParser lrcParser,
+        ArtworkVisualService artworkVisuals)
     {
         _tagService = tagService;
         _playbackService = playbackService;
         _lrcParser = lrcParser;
+        _artworkVisuals = artworkVisuals;
 
         _playbackService.PositionChanged += OnPlaybackPositionChanged;
+        ApplyArtworkTint(null);
+    }
+
+    private void ApplyArtworkTint(byte[]? imageBytes)
+    {
+        var isDark = Application.Current?.RequestedTheme == AppTheme.Dark;
+        var palette = _artworkVisuals.ExtractTintPalette(imageBytes, isDark);
+        ArtworkAccentColor = palette.AccentColor;
+        HeaderTintBackground = palette.CardTintBackground;
+        HeaderTintBorder = palette.CardTintBorder;
     }
 
     public void ApplyQueryAttributes(IDictionary<string, object> query)
@@ -123,12 +140,14 @@ public partial class FileDetailsViewModel : ObservableObject, IQueryAttributable
                 AlbumArtSummary = art.Width > 0 && art.Height > 0
                     ? $"{art.Width}×{art.Height} px • {fmt} • {sizeText}"
                     : $"{fmt} • {sizeText}";
+                ApplyArtworkTint(artBytes);
             }
             else
             {
                 HasAlbumArt = false;
                 AlbumArtImage = null;
                 AlbumArtSummary = "No embedded art";
+                ApplyArtworkTint(null);
             }
 
             HasLyrics = !string.IsNullOrWhiteSpace(meta.Lyrics);

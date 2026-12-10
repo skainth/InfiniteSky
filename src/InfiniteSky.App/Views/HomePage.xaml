@@ -13,6 +13,7 @@
             <conv:BoolToOpacityConverter x:Key="AccessibleOpacity" TrueOpacity="1.0" FalseOpacity="0.45" />
             <conv:AudioFormatBadgeConverter x:Key="FormatBadge" />
             <conv:StringNotEmptyConverter x:Key="StrNotEmpty" />
+            <conv:InverseBoolConverter x:Key="InvBool" />
         </ResourceDictionary>
     </ContentPage.Resources>
 
@@ -115,17 +116,26 @@
                             </Border.GestureRecognizers>
 
                             <Grid ColumnDefinitions="44,*,Auto,Auto" ColumnSpacing="10" VerticalOptions="Center">
-                                <!-- Format / Art Icon Badge -->
+                                <!-- 44x44 Cached Album Art Thumbnail with Gradient Fallback -->
                                 <Border Grid.Column="0"
                                         WidthRequest="44"
                                         HeightRequest="44"
-                                        StrokeShape="RoundRectangle 8"
-                                        StrokeThickness="0"
-                                        BackgroundColor="{AppThemeBinding Light={StaticResource PrimaryContainerLight}, Dark={StaticResource PrimaryContainerDark}}">
-                                    <Label Text="♪" FontSize="20" HorizontalTextAlignment="Center" VerticalTextAlignment="Center" />
+                                        StrokeShape="RoundRectangle 9"
+                                        StrokeThickness="0">
+                                    <Border.Background>
+                                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                            <GradientStop Color="#4F46E5" Offset="0.0" />
+                                            <GradientStop Color="#7C3AED" Offset="1.0" />
+                                        </LinearGradientBrush>
+                                    </Border.Background>
+                                    <Grid>
+                                        <Label Text="♪" FontSize="20" TextColor="#E0E7FF" HorizontalTextAlignment="Center" VerticalTextAlignment="Center"
+                                               IsVisible="{Binding HasThumbnail, Converter={StaticResource InvBool}}" />
+                                        <Image Source="{Binding ThumbnailPath}" Aspect="AspectFill" IsVisible="{Binding HasThumbnail}" />
+                                    </Grid>
                                 </Border>
 
-                                <!-- Track Details -->
+                                <!-- Track Details & Completeness Pills -->
                                 <VerticalStackLayout Grid.Column="1" Spacing="2" VerticalOptions="Center">
                                     <Label Text="{Binding FileName}"
                                            FontAttributes="Bold"
@@ -144,10 +154,28 @@
                                             </FormattedString>
                                         </Label.FormattedText>
                                     </Label>
-                                    <Label Text="{Binding FolderPath}"
-                                           FontSize="11"
-                                           LineBreakMode="HeadTruncation"
-                                           TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                                    <HorizontalStackLayout Spacing="4" Margin="0,2,0,0">
+                                        <Border IsVisible="{Binding HasEmbeddedArt}"
+                                                StrokeShape="RoundRectangle 5" StrokeThickness="0"
+                                                BackgroundColor="#2216A34A" Padding="5,1">
+                                            <Label Text="Art ✓" FontSize="10" FontAttributes="Bold" TextColor="{StaticResource SuccessGreen}" />
+                                        </Border>
+                                        <Border IsVisible="{Binding HasSyncedLyrics}"
+                                                StrokeShape="RoundRectangle 5" StrokeThickness="0"
+                                                BackgroundColor="#246366F1" Padding="5,1">
+                                            <Label Text="Synced ♪" FontSize="10" FontAttributes="Bold" TextColor="{StaticResource Primary}" />
+                                        </Border>
+                                        <Border IsVisible="{Binding HasRegularLyricsOnly}"
+                                                StrokeShape="RoundRectangle 5" StrokeThickness="0"
+                                                BackgroundColor="#2064748B" Padding="5,1">
+                                            <Label Text="Lyrics" FontSize="10" TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                                        </Border>
+                                        <Border IsVisible="{Binding NeedsTagging}"
+                                                StrokeShape="RoundRectangle 5" StrokeThickness="0"
+                                                BackgroundColor="#26D97706" Padding="5,1">
+                                            <Label Text="Needs Tags" FontSize="10" FontAttributes="Bold" TextColor="{StaticResource WarningAmber}" />
+                                        </Border>
+                                    </HorizontalStackLayout>
                                 </VerticalStackLayout>
 
                                 <!-- Quick Tag button -->

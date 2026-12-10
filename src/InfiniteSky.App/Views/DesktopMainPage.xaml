@@ -90,25 +90,97 @@
                                 SelectionChanged="OnDesktopTrackSelectionChanged">
                     <CollectionView.ItemTemplate>
                         <DataTemplate x:DataType="models:TrackItem">
-                            <Border Style="{StaticResource CardBorder}"
-                                    Margin="0,3"
+                            <Border Margin="0,3"
                                     Padding="8"
+                                    StrokeShape="RoundRectangle 10"
+                                    StrokeThickness="1"
+                                    Stroke="{AppThemeBinding Light={StaticResource BorderLight}, Dark={StaticResource BorderDark}}"
+                                    BackgroundColor="{AppThemeBinding Light={StaticResource CardLight}, Dark={StaticResource CardDark}}"
                                     Opacity="{Binding IsFolderAccessible, Converter={StaticResource AccessibleOpacity}}">
-                                <VerticalStackLayout Spacing="2">
-                                    <Label Text="{Binding FileName}" FontAttributes="Bold" FontSize="13" LineBreakMode="TailTruncation" />
-                                    <Label FontSize="11" LineBreakMode="TailTruncation"
-                                           TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}">
-                                        <Label.FormattedText>
-                                            <FormattedString>
-                                                <Span Text="{Binding Format, Converter={StaticResource FormatBadge}}" />
-                                                <Span Text=" • " />
-                                                <Span Text="{Binding BitrateKbps, StringFormat='{0} kbps'}" />
-                                                <Span Text=" • " />
-                                                <Span Text="{Binding Artists}" />
-                                            </FormattedString>
-                                        </Label.FormattedText>
-                                    </Label>
-                                </VerticalStackLayout>
+                                <VisualStateManager.VisualStateGroups>
+                                    <VisualStateGroup Name="CommonStates">
+                                        <VisualState Name="Normal" />
+                                        <VisualState Name="PointerOver">
+                                            <VisualState.Setters>
+                                                <Setter Property="Stroke" Value="{StaticResource Primary}" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                        <VisualState Name="Selected">
+                                            <VisualState.Setters>
+                                                <Setter Property="Stroke" Value="{StaticResource Primary}" />
+                                                <Setter Property="StrokeThickness" Value="1.5" />
+                                                <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource PrimaryContainerLight}, Dark={StaticResource PrimaryContainerDark}}" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                    </VisualStateGroup>
+                                </VisualStateManager.VisualStateGroups>
+
+                                <Grid ColumnDefinitions="42,*" ColumnSpacing="10" VerticalOptions="Center">
+                                    <!-- 42x42 Cached Album Art Thumbnail with Gradient Fallback -->
+                                    <Border Grid.Column="0"
+                                            WidthRequest="42"
+                                            HeightRequest="42"
+                                            StrokeShape="RoundRectangle 8"
+                                            StrokeThickness="0">
+                                        <Border.Background>
+                                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                                <GradientStop Color="#4F46E5" Offset="0.0" />
+                                                <GradientStop Color="#7C3AED" Offset="1.0" />
+                                            </LinearGradientBrush>
+                                        </Border.Background>
+                                        <Grid>
+                                            <Label Text="♪"
+                                                   FontSize="18"
+                                                   TextColor="#E0E7FF"
+                                                   HorizontalTextAlignment="Center"
+                                                   VerticalTextAlignment="Center"
+                                                   IsVisible="{Binding HasThumbnail, Converter={StaticResource InvBool}}" />
+                                            <Image Source="{Binding ThumbnailPath}"
+                                                   Aspect="AspectFill"
+                                                   IsVisible="{Binding HasThumbnail}" />
+                                        </Grid>
+                                    </Border>
+
+                                    <!-- Track Title, Subtitle & Completeness Pills -->
+                                    <VerticalStackLayout Grid.Column="1" Spacing="2" VerticalOptions="Center">
+                                        <Label Text="{Binding FileName}" FontAttributes="Bold" FontSize="13" LineBreakMode="TailTruncation" />
+                                        <Label FontSize="11" LineBreakMode="TailTruncation"
+                                               TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}">
+                                            <Label.FormattedText>
+                                                <FormattedString>
+                                                    <Span Text="{Binding Format, Converter={StaticResource FormatBadge}}" />
+                                                    <Span Text=" • " />
+                                                    <Span Text="{Binding BitrateKbps, StringFormat='{0} kbps'}" />
+                                                    <Span Text=" • " />
+                                                    <Span Text="{Binding Artists}" />
+                                                </FormattedString>
+                                            </Label.FormattedText>
+                                        </Label>
+                                        <!-- Metadata Completeness Pills -->
+                                        <HorizontalStackLayout Spacing="4" Margin="0,2,0,0">
+                                            <Border IsVisible="{Binding HasEmbeddedArt}"
+                                                    StrokeShape="RoundRectangle 5" StrokeThickness="0"
+                                                    BackgroundColor="#2216A34A" Padding="5,1">
+                                                <Label Text="Art ✓" FontSize="10" FontAttributes="Bold" TextColor="{StaticResource SuccessGreen}" />
+                                            </Border>
+                                            <Border IsVisible="{Binding HasSyncedLyrics}"
+                                                    StrokeShape="RoundRectangle 5" StrokeThickness="0"
+                                                    BackgroundColor="#246366F1" Padding="5,1">
+                                                <Label Text="Synced ♪" FontSize="10" FontAttributes="Bold" TextColor="{StaticResource Primary}" />
+                                            </Border>
+                                            <Border IsVisible="{Binding HasRegularLyricsOnly}"
+                                                    StrokeShape="RoundRectangle 5" StrokeThickness="0"
+                                                    BackgroundColor="#2064748B" Padding="5,1">
+                                                <Label Text="Lyrics" FontSize="10" TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                                            </Border>
+                                            <Border IsVisible="{Binding NeedsTagging}"
+                                                    StrokeShape="RoundRectangle 5" StrokeThickness="0"
+                                                    BackgroundColor="#26D97706" Padding="5,1">
+                                                <Label Text="Needs Tags" FontSize="10" FontAttributes="Bold" TextColor="{StaticResource WarningAmber}" />
+                                            </Border>
+                                        </HorizontalStackLayout>
+                                    </VerticalStackLayout>
+                                </Grid>
                             </Border>
                         </DataTemplate>
                     </CollectionView.ItemTemplate>
@@ -140,16 +212,17 @@
                 <!-- Right Pane Header -->
                 <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
                     <Label Text="File Details / Edit" FontSize="16" FontAttributes="Bold" VerticalTextAlignment="Center" />
-                    <Button Grid.Column="1" Text="Tag Online" FontSize="12" Padding="10,6" BackgroundColor="#475569"
+                    <Button Grid.Column="1" Text="Tag Online" FontSize="12" Style="{StaticResource SecondaryButton}"
                             Command="{Binding ReSearchCommand}" />
-                    <Button Grid.Column="2" Text="Save (Ctrl+S)" FontSize="12" Padding="12,6"
+                    <Button Grid.Column="2" Text="Save (Ctrl+S)" FontSize="12" Padding="14,6"
                             Command="{Binding SaveChangesCommand}" />
                 </Grid>
 
-                <!-- Sticky Audio Scrubber -->
+                <!-- Sticky Audio Scrubber (Subtle Artwork Accent Tint) -->
                 <controls:AudioScrubberView Grid.Row="1"
                                             PlaybackService="{Binding PlaybackService}"
-                                            FilePath="{Binding FilePath}" />
+                                            FilePath="{Binding FilePath}"
+                                            AccentColor="{Binding ArtworkAccentColor}" />
 
                 <!-- Right Pane Scrollable Form -->
                 <ScrollView Grid.Row="2">
@@ -162,8 +235,11 @@
                                TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
 
                         <VerticalStackLayout IsVisible="{Binding FilePath, Converter={StaticResource StrNotEmpty}}" Spacing="10">
-                            <!-- Selected File Album Art + Track Header Card -->
-                            <Border Style="{StaticResource CardBorder}" Padding="12">
+                            <!-- Selected File Album Art + Track Header Card (Artwork-Tinted Backdrop) -->
+                            <Border Style="{StaticResource CardBorder}"
+                                    Padding="14"
+                                    BackgroundColor="{Binding HeaderTintBackground}"
+                                    Stroke="{Binding HeaderTintBorder}">
                                 <Grid ColumnDefinitions="112,*" ColumnSpacing="14">
                                     <!-- Clickable Album Art Thumbnail with Expand Badge -->
                                     <Grid Grid.Column="0" WidthRequest="112" HeightRequest="112" VerticalOptions="Start">

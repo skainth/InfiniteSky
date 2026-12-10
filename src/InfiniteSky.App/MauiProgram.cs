@@ -77,6 +77,7 @@ public static class MauiProgram
     private static void RegisterPlatformServices(IServiceCollection services)
     {
         services.AddSingleton<IAudioPlaybackService, MediaElementPlaybackService>();
+        services.AddSingleton<ArtworkVisualService>();
 
 #if ANDROID
         services.AddSingleton<IPlatformFolderService, Platforms.Android.AndroidPlatformFolderService>();

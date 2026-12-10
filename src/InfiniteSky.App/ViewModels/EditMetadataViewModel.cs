@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using InfiniteSky.App.Services;
 using InfiniteSky.Core.Interfaces;
 using InfiniteSky.Core.Models;
 
@@ -53,6 +54,7 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
     private readonly IImageResizeService _imageResizeService;
     private readonly IPlatformFolderService _platformFolderService;
     private readonly IAudioPlaybackService _playbackService;
+    private readonly ArtworkVisualService _artworkVisuals;
     private readonly IReadOnlyList<IAlbumArtProvider> _artProviders;
 
     private AppSettings _settings = new();
@@ -121,6 +123,9 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
     [ObservableProperty] private string _headerAlbumYearText = string.Empty;
     [ObservableProperty] private string _headerFormatBadge = string.Empty;
     [ObservableProperty] private string _headerTechSummary = string.Empty;
+    [ObservableProperty] private Color _headerTintBackground = Color.FromArgb("#FFFFFF");
+    [ObservableProperty] private Color _headerTintBorder = Color.FromArgb("#E2E8F0");
+    [ObservableProperty] private Color _artworkAccentColor = Color.FromArgb("#6366F1");
     [ObservableProperty] private bool _keepExistingArt = true;
     [ObservableProperty] private bool _removeAlbumArt;
     [ObservableProperty] private bool _showAutoResizeNotice;
@@ -155,6 +160,7 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
         IImageResizeService imageResizeService,
         IPlatformFolderService platformFolderService,
         IAudioPlaybackService playbackService,
+        ArtworkVisualService artworkVisuals,
         IEnumerable<IAlbumArtProvider> artProviders)
     {
         _tagService = tagService;
@@ -166,7 +172,9 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
         _imageResizeService = imageResizeService;
         _platformFolderService = platformFolderService;
         _playbackService = playbackService;
+        _artworkVisuals = artworkVisuals;
         _artProviders = artProviders.ToList();
+        ApplyArtworkTint(null);
     }
 
     public void ApplyQueryAttributes(IDictionary<string, object> query)
@@ -528,6 +536,7 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
             SelectedArtImage = null;
             HasSelectedArt = false;
             SelectedArtBadgeText = RemoveAlbumArt ? "Album art will be removed on save" : "No embedded album art";
+            ApplyArtworkTint(null);
             return;
         }
 
@@ -537,6 +546,16 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
         var dims = cand.DimensionsBadge;
         var sizeFmt = SelectedArtCandidate.FormatSizeBadge;
         SelectedArtBadgeText = string.IsNullOrWhiteSpace(sizeFmt) ? dims : $"{dims} • {sizeFmt}";
+        ApplyArtworkTint(cand.LoadedBytes);
+    }
+
+    private void ApplyArtworkTint(byte[]? imageBytes)
+    {
+        var isDark = Application.Current?.RequestedTheme == AppTheme.Dark;
+        var palette = _artworkVisuals.ExtractTintPalette(imageBytes, isDark);
+        ArtworkAccentColor = palette.AccentColor;
+        HeaderTintBackground = palette.CardTintBackground;
+        HeaderTintBorder = palette.CardTintBorder;
     }
 
     [RelayCommand]

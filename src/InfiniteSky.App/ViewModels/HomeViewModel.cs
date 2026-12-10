@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using InfiniteSky.App.Services;
 using InfiniteSky.Core.Interfaces;
 using InfiniteSky.Core.Models;
 
@@ -11,8 +12,10 @@ public partial class HomeViewModel : ObservableObject
     private readonly ILibraryScanner _scanner;
     private readonly ISettingsService _settingsService;
     private readonly IPlatformFolderService _platformFolderService;
+    private readonly ArtworkVisualService _artworkVisuals;
 
     private AppSettings _settings = new();
+    private CancellationTokenSource? _thumbCts;
 
     public ObservableCollection<TrackItem> Tracks { get; } = new();
     public ObservableCollection<SourceFolderConfig> AccessLostFolders { get; } = new();
@@ -42,11 +45,13 @@ public partial class HomeViewModel : ObservableObject
     public HomeViewModel(
         ILibraryScanner scanner,
         ISettingsService settingsService,
-        IPlatformFolderService platformFolderService)
+        IPlatformFolderService platformFolderService,
+        ArtworkVisualService artworkVisuals)
     {
         _scanner = scanner;
         _settingsService = settingsService;
         _platformFolderService = platformFolderService;
+        _artworkVisuals = artworkVisuals;
     }
 
     public TrackSortOrder CurrentSortOrder => SelectedSortIndex switch
@@ -367,5 +372,29 @@ public partial class HomeViewModel : ObservableObject
         }
 
         FileCountText = Tracks.Count == 1 ? "1 file found" : $"{Tracks.Count} files found";
+        StartThumbnailHydration(Tracks.ToList());
+    }
+
+    private void StartThumbnailHydration(List<TrackItem> snapshot)
+    {
+        _thumbCts?.Cancel();
+        _thumbCts?.Dispose();
+        _thumbCts = new CancellationTokenSource();
+        var ct = _thumbCts.Token;
+
+        _ = Task.Run(async () =>
+        {
+            foreach (var track in snapshot)
+            {
+                if (ct.IsCancellationRequested) break;
+                if (!track.HasEmbeddedArt || track.HasThumbnail) continue;
+
+                var thumbPath = await _artworkVisuals.GetOrCreateThumbnailAsync(track, ct);
+                if (!string.IsNullOrWhiteSpace(thumbPath) && !ct.IsCancellationRequested)
+                {
+                    MainThread.BeginInvokeOnMainThread(() => track.ThumbnailPath = thumbPath);
+                }
+            }
+        }, ct);
     }
 }

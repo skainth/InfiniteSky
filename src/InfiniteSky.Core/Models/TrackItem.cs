@@ -1,3 +1,5 @@
+using System.ComponentModel;
+
 namespace InfiniteSky.Core.Models;
 
 public enum AudioFormat
@@ -17,8 +19,12 @@ public enum TrackSortOrder
     DateModifiedNewest = 5
 }
 
-public class TrackItem
+public class TrackItem : INotifyPropertyChanged
 {
+    private string? _thumbnailPath;
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+
     public long Id { get; set; }
     public string FilePath { get; set; } = string.Empty;
     public string FileName { get; set; } = string.Empty;
@@ -45,4 +51,21 @@ public class TrackItem
     // Runtime UI state (not persisted)
     public bool IsFolderAccessible { get; set; } = true;
     public bool IsReadOnly { get; set; }
+
+    public string? ThumbnailPath
+    {
+        get => _thumbnailPath;
+        set
+        {
+            if (string.Equals(_thumbnailPath, value, StringComparison.Ordinal))
+                return;
+            _thumbnailPath = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ThumbnailPath)));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HasThumbnail)));
+        }
+    }
+
+    public bool HasThumbnail => !string.IsNullOrWhiteSpace(_thumbnailPath);
+    public bool NeedsTagging => string.IsNullOrWhiteSpace(Title) || string.IsNullOrWhiteSpace(Artists);
+    public bool HasRegularLyricsOnly => HasLyrics && !HasSyncedLyrics;
 }

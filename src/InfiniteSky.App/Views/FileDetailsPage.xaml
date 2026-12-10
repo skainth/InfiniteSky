@@ -22,15 +22,23 @@
 
     <ScrollView>
         <VerticalStackLayout Padding="14" Spacing="12">
-            <!-- Header: Album Art + Title/Artists + Audio Scrubber -->
-            <Border Style="{StaticResource CardBorder}" Padding="14">
+            <!-- Header: Album Art + Title/Artists + Audio Scrubber (Artwork-Tinted Backdrop) -->
+            <Border Style="{StaticResource CardBorder}"
+                    Padding="14"
+                    BackgroundColor="{Binding HeaderTintBackground}"
+                    Stroke="{Binding HeaderTintBorder}">
                 <VerticalStackLayout Spacing="10" HorizontalOptions="Fill">
                     <Grid HorizontalOptions="Center" WidthRequest="180" HeightRequest="180">
-                        <Border StrokeShape="RoundRectangle 12"
-                                BackgroundColor="{AppThemeBinding Light={StaticResource PrimaryContainerLight}, Dark={StaticResource PrimaryContainerDark}}"
+                        <Border StrokeShape="RoundRectangle 14"
                                 StrokeThickness="0">
+                            <Border.Background>
+                                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                    <GradientStop Color="#4F46E5" Offset="0.0" />
+                                    <GradientStop Color="#7C3AED" Offset="1.0" />
+                                </LinearGradientBrush>
+                            </Border.Background>
                             <Grid>
-                                <Label Text="♪" FontSize="56" HorizontalTextAlignment="Center" VerticalTextAlignment="Center"
+                                <Label Text="♪" FontSize="56" TextColor="#E0E7FF" HorizontalTextAlignment="Center" VerticalTextAlignment="Center"
                                        IsVisible="{Binding HasAlbumArt, Converter={StaticResource InvBool}}" />
                                 <Image Source="{Binding AlbumArtImage}"
                                        Aspect="AspectFill"
@@ -52,12 +60,13 @@
                             Stroke="{AppThemeBinding Light={StaticResource BorderLight}, Dark={StaticResource BorderDark}}"
                             BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceLight}, Dark={StaticResource SurfaceDark}}"
                             Padding="10,3">
-                        <Label Text="{Binding EmbeddedArtSummary}" FontSize="11"
+                        <Label Text="{Binding AlbumArtSummary}" FontSize="11"
                                TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
                     </Border>
 
                     <controls:AudioScrubberView PlaybackService="{Binding PlaybackService}"
-                                                FilePath="{Binding FilePath}" />
+                                                FilePath="{Binding FilePath}"
+                                                AccentColor="{Binding ArtworkAccentColor}" />
                 </VerticalStackLayout>
             </Border>
 

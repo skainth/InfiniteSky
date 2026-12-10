@@ -25,6 +25,20 @@ public partial class AudioScrubberView : ContentView
             defaultValue: null,
             propertyChanged: OnFilePathChanged);
 
+    public static readonly BindableProperty AccentColorProperty =
+        BindableProperty.Create(
+            nameof(AccentColor),
+            typeof(Color),
+            typeof(AudioScrubberView),
+            defaultValue: null,
+            propertyChanged: OnAccentColorChanged);
+
+    public Color? AccentColor
+    {
+        get => (Color?)GetValue(AccentColorProperty);
+        set => SetValue(AccentColorProperty, value);
+    }
+
     public IAudioPlaybackService? PlaybackService
     {
         get => (IAudioPlaybackService?)GetValue(PlaybackServiceProperty);
@@ -83,6 +97,19 @@ public partial class AudioScrubberView : ContentView
             view.PlaybackService != null)
         {
             _ = view.PlaybackService.LoadAsync(path);
+        }
+    }
+
+    private static void OnAccentColorChanged(BindableObject bindable, object oldValue, object newValue)
+    {
+        if (bindable is AudioScrubberView view && newValue is Color accent)
+        {
+            MainThread.BeginInvokeOnMainThread(() =>
+            {
+                view.PlayPauseButton.BackgroundColor = accent;
+                view.SeekSlider.MinimumTrackColor = accent;
+                view.SeekSlider.ThumbColor = accent;
+            });
         }
     }
 
