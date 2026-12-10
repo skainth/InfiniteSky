@@ -187,17 +187,22 @@
                 </CollectionView>
 
                 <!-- Drag & Drop Zone -->
-                <Border Grid.Row="4"
+                <Border x:Name="DropZoneBorder"
+                        Grid.Row="4"
                         Stroke="{StaticResource Primary}"
                         StrokeDashArray="4,3"
                         StrokeThickness="1.5"
                         StrokeShape="RoundRectangle 10"
-                        Padding="10"
+                        Padding="12"
                         BackgroundColor="{AppThemeBinding Light={StaticResource PrimaryContainerLight}, Dark={StaticResource PrimaryContainerDark}}">
                     <Border.GestureRecognizers>
-                        <DropGestureRecognizer AllowDrop="True" Drop="OnFileDropped" />
+                        <DropGestureRecognizer AllowDrop="True"
+                                               DragOver="OnFileDragOver"
+                                               DragLeave="OnFileDragLeave"
+                                               Drop="OnFileDropped" />
                     </Border.GestureRecognizers>
-                    <Label Text="Drop MP3 / FLAC file here to inspect &amp; edit"
+                    <Label x:Name="DropZoneLabel"
+                           Text="Drop MP3 / FLAC file here to inspect &amp; edit"
                            FontSize="12"
                            HorizontalTextAlignment="Center" />
                 </Border>
@@ -212,7 +217,7 @@
                 <!-- Right Pane Header -->
                 <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
                     <Label Text="File Details / Edit" FontSize="16" FontAttributes="Bold" VerticalTextAlignment="Center" />
-                    <Button Grid.Column="1" Text="Tag Online" FontSize="12" Style="{StaticResource SecondaryButton}"
+                    <Button Grid.Column="1" Text="Search Tags" FontSize="12" Style="{StaticResource SecondaryButton}"
                             Command="{Binding ReSearchCommand}" />
                     <Button Grid.Column="2" Text="Save (Ctrl+S)" FontSize="12" Padding="14,6"
                             Command="{Binding SaveChangesCommand}" />
@@ -220,13 +225,15 @@
 
                 <!-- Sticky Audio Scrubber (Subtle Artwork Accent Tint) -->
                 <controls:AudioScrubberView Grid.Row="1"
+                                            MaximumWidthRequest="840"
+                                            HorizontalOptions="Start"
                                             PlaybackService="{Binding PlaybackService}"
                                             FilePath="{Binding FilePath}"
                                             AccentColor="{Binding ArtworkAccentColor}" />
 
                 <!-- Right Pane Scrollable Form -->
                 <ScrollView Grid.Row="2">
-                    <VerticalStackLayout Spacing="10">
+                    <VerticalStackLayout Spacing="10" MaximumWidthRequest="840" HorizontalOptions="Start" Padding="0,0,12,12">
                         <Label Text="Select a track from the left pane or drop an MP3/FLAC file to begin."
                                IsVisible="{Binding FilePath, Converter={StaticResource StrNotEmpty}, ConverterParameter=invert}"
                                FontSize="14"
@@ -329,46 +336,46 @@
                                 <VerticalStackLayout Spacing="8">
                                     <Label Text="EMBEDDED METADATA / EDIT FORM" Style="{StaticResource SectionHeaderLabel}" />
 
-                                    <Grid ColumnDefinitions="95,*,Auto" ColumnSpacing="6">
+                                    <Grid ColumnDefinitions="95,*,Auto" ColumnSpacing="8">
                                         <Label Text="Title:" VerticalTextAlignment="Center" FontAttributes="Bold" />
-                                        <Entry Grid.Column="1" Text="{Binding TitleText}" />
-                                        <Button Grid.Column="2" Text="↺" WidthRequest="34" Padding="0" BackgroundColor="#475569"
+                                        <Entry Grid.Column="1" Text="{Binding TitleText}" MaximumWidthRequest="520" HorizontalOptions="Fill" />
+                                        <Button Grid.Column="2" Text="↺" WidthRequest="34" Padding="0" Style="{StaticResource SecondaryButton}"
                                                 IsVisible="{Binding IsTitleChanged}" Command="{Binding RevertFieldCommand}" CommandParameter="Title" />
                                     </Grid>
 
-                                    <Grid ColumnDefinitions="95,*,Auto" ColumnSpacing="6">
+                                    <Grid ColumnDefinitions="95,*,Auto" ColumnSpacing="8">
                                         <Label Text="Artists:" VerticalTextAlignment="Center" FontAttributes="Bold" />
-                                        <Entry Grid.Column="1" Text="{Binding ArtistsText}" />
-                                        <Button Grid.Column="2" Text="↺" WidthRequest="34" Padding="0" BackgroundColor="#475569"
+                                        <Entry Grid.Column="1" Text="{Binding ArtistsText}" MaximumWidthRequest="520" HorizontalOptions="Fill" />
+                                        <Button Grid.Column="2" Text="↺" WidthRequest="34" Padding="0" Style="{StaticResource SecondaryButton}"
                                                 IsVisible="{Binding IsArtistsChanged}" Command="{Binding RevertFieldCommand}" CommandParameter="Artists" />
                                     </Grid>
-                                    <Label Text="{Binding ParsedArtistsPreview}" FontSize="12" TextColor="{StaticResource Primary}" Margin="101,0,0,0" />
+                                    <Label Text="{Binding ParsedArtistsPreview}" FontSize="12" TextColor="{StaticResource Primary}" Margin="103,0,0,0" />
 
-                                    <Grid ColumnDefinitions="95,*,Auto" ColumnSpacing="6">
+                                    <Grid ColumnDefinitions="95,*,Auto" ColumnSpacing="8">
                                         <Label Text="Album:" VerticalTextAlignment="Center" FontAttributes="Bold" />
-                                        <Entry Grid.Column="1" Text="{Binding AlbumText}" />
-                                        <Button Grid.Column="2" Text="↺" WidthRequest="34" Padding="0" BackgroundColor="#475569"
+                                        <Entry Grid.Column="1" Text="{Binding AlbumText}" MaximumWidthRequest="520" HorizontalOptions="Fill" />
+                                        <Button Grid.Column="2" Text="↺" WidthRequest="34" Padding="0" Style="{StaticResource SecondaryButton}"
                                                 IsVisible="{Binding IsAlbumChanged}" Command="{Binding RevertFieldCommand}" CommandParameter="Album" />
                                     </Grid>
 
-                                    <Grid ColumnDefinitions="95,120,60,*" ColumnSpacing="6">
+                                    <Grid ColumnDefinitions="95,96,60,260,*" ColumnSpacing="8">
                                         <Label Text="Year:" VerticalTextAlignment="Center" FontAttributes="Bold" />
-                                        <Entry Grid.Column="1" Text="{Binding YearText}" Keyboard="Numeric" />
+                                        <Entry Grid.Column="1" Text="{Binding YearText}" Keyboard="Numeric" WidthRequest="96" HorizontalOptions="Start" />
                                         <Label Grid.Column="2" Text="Genre:" VerticalTextAlignment="Center" FontAttributes="Bold" />
-                                        <Entry Grid.Column="3" Text="{Binding GenreText}" />
+                                        <Entry Grid.Column="3" Text="{Binding GenreText}" WidthRequest="260" HorizontalOptions="Start" />
                                     </Grid>
 
-                                    <Grid ColumnDefinitions="95,*,Auto,Auto" ColumnSpacing="6" Margin="0,4,0,0">
+                                    <Grid ColumnDefinitions="95,Auto,Auto,Auto,*" ColumnSpacing="8" Margin="0,4,0,0">
                                         <Label Text="Lyrics:" VerticalTextAlignment="Center" FontAttributes="Bold" />
-                                        <Label Grid.Column="1" Text="{Binding LyricsStatusBadge}" VerticalTextAlignment="Center" TextColor="{StaticResource Primary}" />
-                                        <Button Grid.Column="2" Text="🔍 Search" FontSize="12" Padding="10,4" Command="{Binding OpenLyricsSearchCommand}" />
-                                        <Button Grid.Column="3" Text="⏱ Sync" FontSize="12" Padding="10,4" Style="{StaticResource SecondaryButton}"
+                                        <Label Grid.Column="1" Text="{Binding LyricsStatusBadge}" VerticalTextAlignment="Center" TextColor="{StaticResource Primary}" Margin="0,0,8,0" />
+                                        <Button Grid.Column="2" Text="🔍 Search" FontSize="12" Padding="12,5" HorizontalOptions="Start" Command="{Binding OpenLyricsSearchCommand}" />
+                                        <Button Grid.Column="3" Text="⏱ Sync" FontSize="12" Padding="12,5" HorizontalOptions="Start" Style="{StaticResource SecondaryButton}"
                                                 IsVisible="{Binding IsSyncedLyrics}" Command="{Binding OpenLyricsSyncCommand}" />
                                     </Grid>
                                 </VerticalStackLayout>
                             </Border>
 
-                            <!-- Collapsible CREDITS & MORE Card (Mirrors Android Screen 4) -->
+                            <!-- Collapsible CREDITS & MORE Card (Expanded by default) -->
                             <Border Style="{StaticResource CardBorder}">
                                 <VerticalStackLayout Spacing="8">
                                     <Grid ColumnDefinitions="*,Auto">
@@ -385,39 +392,39 @@
                                     </Grid>
 
                                     <VerticalStackLayout IsVisible="{Binding IsCreditsExpanded}" Spacing="8" Margin="0,4,0,0">
-                                        <Grid ColumnDefinitions="95,*,Auto" ColumnSpacing="6">
+                                        <Grid ColumnDefinitions="95,*,Auto" ColumnSpacing="8">
                                             <Label Text="Album Artist:" VerticalTextAlignment="Center" FontAttributes="Bold" />
-                                            <Entry Grid.Column="1" Text="{Binding AlbumArtistText}" />
+                                            <Entry Grid.Column="1" Text="{Binding AlbumArtistText}" MaximumWidthRequest="520" HorizontalOptions="Fill" />
                                             <Button Grid.Column="2" Text="↺" WidthRequest="34" Padding="0" Style="{StaticResource SecondaryButton}"
                                                     IsVisible="{Binding IsAlbumArtistChanged}" Command="{Binding RevertFieldCommand}" CommandParameter="AlbumArtist" />
                                         </Grid>
 
-                                        <Grid ColumnDefinitions="95,80,Auto,80,*,Auto" ColumnSpacing="6">
+                                        <Grid ColumnDefinitions="95,72,Auto,72,*,Auto" ColumnSpacing="8">
                                             <Label Text="Track:" VerticalTextAlignment="Center" FontAttributes="Bold" />
-                                            <Entry Grid.Column="1" Text="{Binding TrackNumberText}" Keyboard="Numeric" Placeholder="#" />
+                                            <Entry Grid.Column="1" Text="{Binding TrackNumberText}" Keyboard="Numeric" Placeholder="#" WidthRequest="72" HorizontalOptions="Start" />
                                             <Label Grid.Column="2" Text="/" VerticalTextAlignment="Center" />
-                                            <Entry Grid.Column="3" Text="{Binding TrackTotalText}" Keyboard="Numeric" Placeholder="Total" />
+                                            <Entry Grid.Column="3" Text="{Binding TrackTotalText}" Keyboard="Numeric" Placeholder="Total" WidthRequest="72" HorizontalOptions="Start" />
                                             <Button Grid.Column="5" Text="↺" WidthRequest="34" Padding="0" Style="{StaticResource SecondaryButton}"
                                                     IsVisible="{Binding IsTrackChanged}" Command="{Binding RevertFieldCommand}" CommandParameter="Track" />
                                         </Grid>
 
-                                        <Grid ColumnDefinitions="95,*,Auto" ColumnSpacing="6">
+                                        <Grid ColumnDefinitions="95,*,Auto" ColumnSpacing="8">
                                             <Label Text="Lyricist:" VerticalTextAlignment="Center" FontAttributes="Bold" />
-                                            <Entry Grid.Column="1" Text="{Binding LyricistText}" />
+                                            <Entry Grid.Column="1" Text="{Binding LyricistText}" MaximumWidthRequest="520" HorizontalOptions="Fill" />
                                             <Button Grid.Column="2" Text="↺" WidthRequest="34" Padding="0" Style="{StaticResource SecondaryButton}"
                                                     IsVisible="{Binding IsLyricistChanged}" Command="{Binding RevertFieldCommand}" CommandParameter="Lyricist" />
                                         </Grid>
 
-                                        <Grid ColumnDefinitions="95,*,Auto" ColumnSpacing="6">
+                                        <Grid ColumnDefinitions="95,*,Auto" ColumnSpacing="8">
                                             <Label Text="Composer:" VerticalTextAlignment="Center" FontAttributes="Bold" />
-                                            <Entry Grid.Column="1" Text="{Binding ComposerText}" />
+                                            <Entry Grid.Column="1" Text="{Binding ComposerText}" MaximumWidthRequest="520" HorizontalOptions="Fill" />
                                             <Button Grid.Column="2" Text="↺" WidthRequest="34" Padding="0" Style="{StaticResource SecondaryButton}"
                                                     IsVisible="{Binding IsComposerChanged}" Command="{Binding RevertFieldCommand}" CommandParameter="Composer" />
                                         </Grid>
 
-                                        <Grid ColumnDefinitions="95,*,Auto" ColumnSpacing="6">
+                                        <Grid ColumnDefinitions="95,*,Auto" ColumnSpacing="8">
                                             <Label Text="Comments:" VerticalTextAlignment="Start" Margin="0,8,0,0" FontAttributes="Bold" />
-                                            <Editor Grid.Column="1" Text="{Binding CommentsText}" AutoSize="TextChanges" MinimumHeightRequest="56" />
+                                            <Editor Grid.Column="1" Text="{Binding CommentsText}" MaximumWidthRequest="520" HorizontalOptions="Fill" AutoSize="TextChanges" MinimumHeightRequest="56" />
                                             <Button Grid.Column="2" Text="↺" WidthRequest="34" VerticalOptions="Start" Padding="0" Style="{StaticResource SecondaryButton}"
                                                     IsVisible="{Binding IsCommentsChanged}" Command="{Binding RevertFieldCommand}" CommandParameter="Comments" />
                                         </Grid>

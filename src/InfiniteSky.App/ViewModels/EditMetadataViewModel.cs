@@ -93,7 +93,7 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
     [ObservableProperty] private string _lyricistText = string.Empty;
     [ObservableProperty] private string _composerText = string.Empty;
     [ObservableProperty] private string _commentsText = string.Empty;
-    [ObservableProperty] private bool _isCreditsExpanded;
+    [ObservableProperty] private bool _isCreditsExpanded = true;
     [ObservableProperty] private int _creditsChangedCount;
     [ObservableProperty] private string _creditsHeaderText = "CREDITS & MORE";
 
@@ -325,7 +325,7 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
         }
 
         RecomputeDiffAndPreviews();
-        IsCreditsExpanded = CreditsChangedCount > 0;
+        IsCreditsExpanded = true;
 
         // Fetch online album art in background if providers exist
         _ = FetchOnlineAlbumArtAsync();

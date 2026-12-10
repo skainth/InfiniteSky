@@ -8,7 +8,7 @@
              Title="Settings &amp; Folders">
 
     <ScrollView>
-        <VerticalStackLayout Padding="14" Spacing="10">
+        <VerticalStackLayout Padding="16" Spacing="10" MaximumWidthRequest="760" HorizontalOptions="Center">
             <!-- SOURCE FOLDERS -->
             <Label Text="SOURCE FOLDERS (SCAN FOR MP3 / FLAC)" Style="{StaticResource SectionHeaderLabel}" />
             <Border Style="{StaticResource CardBorder}">
@@ -26,7 +26,7 @@
                             </DataTemplate>
                         </BindableLayout.ItemTemplate>
                     </VerticalStackLayout>
-                    <Button Text="+ Add Source Folder" Command="{Binding AddSourceFolderCommand}" />
+                    <Button Text="+ Add Source Folder" HorizontalOptions="Start" MinimumWidthRequest="180" Command="{Binding AddSourceFolderCommand}" />
                 </VerticalStackLayout>
             </Border>
 
@@ -56,7 +56,7 @@
                             </DataTemplate>
                         </BindableLayout.ItemTemplate>
                     </VerticalStackLayout>
-                    <Button Text="+ Add Destination Folder" Command="{Binding AddDestinationFolderCommand}" />
+                    <Button Text="+ Add Destination Folder" HorizontalOptions="Start" MinimumWidthRequest="180" Command="{Binding AddDestinationFolderCommand}" />
                 </VerticalStackLayout>
             </Border>
 
@@ -87,7 +87,7 @@
                             </DataTemplate>
                         </BindableLayout.ItemTemplate>
                     </VerticalStackLayout>
-                    <Button Text="+ Add Smart Rule" Command="{Binding AddSmartRuleCommand}" />
+                    <Button Text="+ Add Smart Rule" HorizontalOptions="Start" MinimumWidthRequest="180" Command="{Binding AddSmartRuleCommand}" />
                 </VerticalStackLayout>
             </Border>
 
@@ -122,11 +122,11 @@
             <Label Text="ONLINE SOURCES &amp; MULTI-DEVICE" Style="{StaticResource SectionHeaderLabel}" />
             <Border Style="{StaticResource CardBorder}">
                 <VerticalStackLayout Spacing="8">
-                    <Button Text="🔑 Sources &amp; API Keys" Command="{Binding OpenSourcesCommand}" />
-                    <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
-                        <Button Grid.Column="0" Text="Export Settings JSON" BackgroundColor="#475569" Command="{Binding ExportSettingsCommand}" />
-                        <Button Grid.Column="1" Text="Import Settings JSON" BackgroundColor="#475569" Command="{Binding ImportSettingsCommand}" />
-                    </Grid>
+                    <Button Text="🔑 Sources &amp; API Keys" HorizontalOptions="Start" MinimumWidthRequest="200" Command="{Binding OpenSourcesCommand}" />
+                    <HorizontalStackLayout Spacing="8">
+                        <Button Text="Export Settings JSON" Style="{StaticResource SecondaryButton}" Command="{Binding ExportSettingsCommand}" />
+                        <Button Text="Import Settings JSON" Style="{StaticResource SecondaryButton}" Command="{Binding ImportSettingsCommand}" />
+                    </HorizontalStackLayout>
                 </VerticalStackLayout>
             </Border>
         </VerticalStackLayout>

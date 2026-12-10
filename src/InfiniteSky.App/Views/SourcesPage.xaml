@@ -16,7 +16,7 @@
     </ContentPage.Resources>
 
     <ScrollView>
-        <VerticalStackLayout Padding="14" Spacing="10">
+        <VerticalStackLayout Padding="16" Spacing="10" MaximumWidthRequest="760" HorizontalOptions="Center">
             <!-- FINGERPRINTING & METADATA -->
             <Label Text="FINGERPRINTING &amp; METADATA" Style="{StaticResource SectionHeaderLabel}" />
             <VerticalStackLayout BindableLayout.ItemsSource="{Binding MetadataProviders}" Spacing="8">
