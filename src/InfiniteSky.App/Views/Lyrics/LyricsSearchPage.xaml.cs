@@ -50,6 +50,12 @@ public partial class LyricsSearchPage : ContentPage
 
     private async void OnOpenSyncPageRequested(object? sender, LyricsSyncRequest request)
     {
+        // Ensure any open LyricsPreviewModal is popped before pushing LyricsSyncPage
+        while (Navigation.ModalStack.Count > 0)
+        {
+            await Navigation.PopModalAsync(animated: false);
+        }
+
         var syncPage = ResolveSyncPage();
         if (syncPage != null)
         {

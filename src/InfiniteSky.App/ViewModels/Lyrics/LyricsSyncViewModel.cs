@@ -78,6 +78,11 @@ public partial class LyricsSyncViewModel : ObservableObject, IQueryAttributable
     [ObservableProperty]
     private string _customOffsetText = "0";
 
+    partial void OnCustomOffsetTextChanged(string value)
+    {
+        ApplyCustomOffsetText(value);
+    }
+
     [ObservableProperty]
     private bool _hasFoldedOffsetNotice;
 

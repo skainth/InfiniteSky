@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using InfiniteSky.App.ViewModels.Lyrics;
 
 namespace InfiniteSky.App.Views.Lyrics;
@@ -6,7 +7,10 @@ public partial class LyricsSyncPage : ContentPage
 {
     private readonly LyricsSyncViewModel _viewModel;
     private bool _isProgrammaticScroll;
-    private bool _isUpdatingSlider;
+    private bool _isUpdatingOffsetSlider;
+    private bool _isDraggingOffsetSlider;
+    private bool _isUpdatingScrubber;
+    private bool _isDraggingScrubber;
 
     public LyricsSyncPage(LyricsSyncViewModel viewModel)
     {
@@ -14,6 +18,7 @@ public partial class LyricsSyncPage : ContentPage
         _viewModel = viewModel;
         BindingContext = _viewModel;
 
+        _viewModel.PropertyChanged += OnViewModelPropertyChanged;
         _viewModel.ScrollToActiveLineRequested += OnScrollToActiveLineRequested;
         _viewModel.NavigationCloseRequested += OnNavigationCloseRequested;
     }
@@ -21,18 +26,94 @@ public partial class LyricsSyncPage : ContentPage
     public void Initialize(LyricsSyncRequest request)
     {
         _viewModel.Initialize(request);
+        SyncSlidersFromViewModel();
     }
 
     protected override void OnAppearing()
     {
         base.OnAppearing();
         _viewModel.OnAppearing();
+        SyncSlidersFromViewModel();
     }
 
     protected override void OnDisappearing()
     {
         base.OnDisappearing();
         _viewModel.OnDisappearing();
+    }
+
+    private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(LyricsSyncViewModel.SliderValue))
+        {
+            if (!_isDraggingOffsetSlider)
+            {
+                MainThread.BeginInvokeOnMainThread(() =>
+                {
+                    _isUpdatingOffsetSlider = true;
+                    try
+                    {
+                        var target = Math.Clamp(_viewModel.SliderValue, OffsetSlider.Minimum, OffsetSlider.Maximum);
+                        if (Math.Abs(OffsetSlider.Value - target) > 0.5)
+                            OffsetSlider.Value = target;
+                    }
+                    finally
+                    {
+                        _isUpdatingOffsetSlider = false;
+                    }
+                });
+            }
+        }
+        else if (e.PropertyName == nameof(LyricsSyncViewModel.PlaybackPositionSeconds) ||
+                 e.PropertyName == nameof(LyricsSyncViewModel.PlaybackDurationSeconds))
+        {
+            if (!_isDraggingScrubber)
+            {
+                MainThread.BeginInvokeOnMainThread(() =>
+                {
+                    _isUpdatingScrubber = true;
+                    try
+                    {
+                        var max = Math.Max(1.0, _viewModel.PlaybackDurationSeconds);
+                        if (Math.Abs(TopScrubber.Maximum - max) > 0.5)
+                            TopScrubber.Maximum = max;
+                        TopScrubber.Value = Math.Clamp(_viewModel.PlaybackPositionSeconds, 0, max);
+                    }
+                    finally
+                    {
+                        _isUpdatingScrubber = false;
+                    }
+                });
+            }
+        }
+    }
+
+    private void SyncSlidersFromViewModel()
+    {
+        MainThread.BeginInvokeOnMainThread(() =>
+        {
+            _isUpdatingOffsetSlider = true;
+            try
+            {
+                OffsetSlider.Value = Math.Clamp(_viewModel.SliderValue, OffsetSlider.Minimum, OffsetSlider.Maximum);
+            }
+            finally
+            {
+                _isUpdatingOffsetSlider = false;
+            }
+
+            _isUpdatingScrubber = true;
+            try
+            {
+                var max = Math.Max(1.0, _viewModel.PlaybackDurationSeconds);
+                TopScrubber.Maximum = max;
+                TopScrubber.Value = Math.Clamp(_viewModel.PlaybackPositionSeconds, 0, max);
+            }
+            finally
+            {
+                _isUpdatingScrubber = false;
+            }
+        });
     }
 
     private void OnScrollToActiveLineRequested(object? sender, int index)
@@ -63,53 +144,71 @@ public partial class LyricsSyncPage : ContentPage
         }
     }
 
+    private void OnScrubberDragStarted(object? sender, EventArgs e)
+    {
+        _isDraggingScrubber = true;
+    }
+
     private async void OnScrubberDragCompleted(object? sender, EventArgs e)
     {
+        _isDraggingScrubber = false;
         await _viewModel.SeekToSecondsAsync(TopScrubber.Value);
+    }
+
+    private async void OnScrubberValueChanged(object? sender, ValueChangedEventArgs e)
+    {
+        if (_isUpdatingScrubber || _isDraggingScrubber) return;
+        if (Math.Abs(e.NewValue - _viewModel.PlaybackPositionSeconds) >= 0.75)
+        {
+            await _viewModel.SeekToSecondsAsync(e.NewValue);
+        }
+    }
+
+    private void OnOffsetSliderDragStarted(object? sender, EventArgs e)
+    {
+        _isDraggingOffsetSlider = true;
     }
 
     private void OnOffsetSliderValueChanged(object? sender, ValueChangedEventArgs e)
     {
-        if (_isUpdatingSlider) return;
+        if (_isUpdatingOffsetSlider) return;
 
         double snapped = Math.Round(e.NewValue / LyricsSyncViewModel.SliderTickMs) * LyricsSyncViewModel.SliderTickMs;
-        if (Math.Abs(snapped - _viewModel.OffsetMs) >= LyricsSyncViewModel.SliderTickMs ||
-            Math.Abs(snapped - _viewModel.SliderValue) >= 1)
+        snapped = Math.Clamp(snapped, LyricsSyncViewModel.SliderMinMs, LyricsSyncViewModel.SliderMaxMs);
+
+        if ((int)snapped != _viewModel.OffsetMs)
         {
-            _isUpdatingSlider = true;
+            _isUpdatingOffsetSlider = true;
             try
             {
                 _viewModel.ApplySliderValueFromUser(snapped);
-                if (Math.Abs(OffsetSlider.Value - snapped) > 0.5)
+                if (!_isDraggingOffsetSlider && Math.Abs(OffsetSlider.Value - snapped) > 0.5)
                 {
                     OffsetSlider.Value = snapped;
                 }
             }
             finally
             {
-                _isUpdatingSlider = false;
+                _isUpdatingOffsetSlider = false;
             }
         }
     }
 
     private void OnOffsetSliderDragCompleted(object? sender, EventArgs e)
     {
-        _isUpdatingSlider = true;
+        _isDraggingOffsetSlider = false;
+        _isUpdatingOffsetSlider = true;
         try
         {
             double snapped = Math.Round(OffsetSlider.Value / LyricsSyncViewModel.SliderTickMs) * LyricsSyncViewModel.SliderTickMs;
+            snapped = Math.Clamp(snapped, LyricsSyncViewModel.SliderMinMs, LyricsSyncViewModel.SliderMaxMs);
             OffsetSlider.Value = snapped;
             _viewModel.ApplySliderValueFromUser(snapped);
         }
         finally
         {
-            _isUpdatingSlider = false;
+            _isUpdatingOffsetSlider = false;
         }
-    }
-
-    private void OnCustomOffsetTextChanged(object? sender, TextChangedEventArgs e)
-    {
-        _viewModel.ApplyCustomOffsetText(e.NewTextValue);
     }
 
     private void OnCustomOffsetCompleted(object? sender, EventArgs e)

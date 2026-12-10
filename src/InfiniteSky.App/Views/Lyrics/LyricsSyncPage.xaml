@@ -24,8 +24,9 @@
                         x:Name="TopScrubber"
                         Minimum="0"
                         Maximum="{Binding PlaybackDurationSeconds}"
-                        Value="{Binding PlaybackPositionSeconds, Mode=OneWay}"
+                        DragStarted="OnScrubberDragStarted"
                         DragCompleted="OnScrubberDragCompleted"
+                        ValueChanged="OnScrubberValueChanged"
                         MinimumTrackColor="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
                 <Label Grid.Column="1"
                        Text="{Binding FormattedPosition}"
@@ -244,13 +245,12 @@
                             Padding="8,0">
                         <Entry x:Name="CustomOffsetEntry"
                                Text="{Binding CustomOffsetText, Mode=TwoWay}"
-                               Keyboard="Numeric"
+                               Keyboard="Default"
                                HorizontalTextAlignment="Center"
                                Placeholder="0"
                                FontFamily="Monospace"
                                FontSize="15"
                                FontAttributes="Bold"
-                               TextChanged="OnCustomOffsetTextChanged"
                                Completed="OnCustomOffsetCompleted" />
                     </Border>
                     <Label Grid.Column="2"
@@ -309,7 +309,8 @@
                     <Slider x:Name="OffsetSlider"
                             Minimum="-3000"
                             Maximum="3000"
-                            Value="{Binding SliderValue, Mode=OneWay}"
+                            Value="0"
+                            DragStarted="OnOffsetSliderDragStarted"
                             ValueChanged="OnOffsetSliderValueChanged"
                             DragCompleted="OnOffsetSliderDragCompleted"
                             MinimumTrackColor="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
