@@ -1,0 +1,1031 @@
+using System.Text.RegularExpressions;
+using InfiniteSky.Core.Interfaces;
+using InfiniteSky.Core.Models;
+using TagLib;
+using TagLib.Id3v2;
+using TagLib.Ogg;
+
+namespace InfiniteSky.Core.Services.Scanner;
+
+/// <summary>
+/// Recursively scans configured source folders for .mp3 and .flac files, maintains an
+/// incremental SQLite index with preserved DateAddedUtc, powers fast search/sort queries,
+/// and populates the local artist &amp; genre auto-suggest cache.
+/// </summary>
+public class LibraryScannerService : ILibraryScanner
+{
+    private const string ArtistCategory = "artist";
+    private const string GenreCategory = "genre";
+
+    private static readonly char[] MultiValueSeparators = ['/', ',', ';'];
+    private static readonly Regex LrcTimestampRegex = new(
+        @"\[\d{1,2}:\d{2}(?:\.\d{1,3})?\]",
+        RegexOptions.Compiled);
+
+    private readonly LibraryDatabase _database;
+    private readonly ISettingsService _settingsService;
+    private readonly ITagService? _tagService;
+    private readonly IPlatformFolderService? _platformFolderService;
+
+    public LibraryScannerService(
+        LibraryDatabase database,
+        ISettingsService settingsService,
+        ITagService? tagService = null,
+        IPlatformFolderService? platformFolderService = null)
+    {
+        _database = database ?? throw new ArgumentNullException(nameof(database));
+        _settingsService = settingsService ?? throw new ArgumentNullException(nameof(settingsService));
+        _tagService = tagService;
+        _platformFolderService = platformFolderService;
+    }
+
+    public async Task<ScanProgress> ScanAllFoldersAsync(
+        IProgress<ScanProgress>? progress = null,
+        CancellationToken ct = default)
+    {
+        var settings = await _settingsService.LoadAsync(ct).ConfigureAwait(false);
+        var aggregate = new ScanProgress();
+        var folderStatusChanged = false;
+
+        foreach (var folder in settings.SourceFolders)
+        {
+            ct.ThrowIfCancellationRequested();
+
+            var prevAccessible = folder.IsAccessible;
+            var prevCanRead = folder.CanRead;
+            var prevCanWrite = folder.CanWrite;
+
+            var folderProgress = new Progress<ScanProgress>(p =>
+            {
+                progress?.Report(new ScanProgress
+                {
+                    ScannedFiles = aggregate.ScannedFiles + p.ScannedFiles,
+                    AddedFiles = aggregate.AddedFiles + p.AddedFiles,
+                    UpdatedFiles = aggregate.UpdatedFiles + p.UpdatedFiles,
+                    SkippedUnchangedFiles = aggregate.SkippedUnchangedFiles + p.SkippedUnchangedFiles,
+                    RemovedFiles = aggregate.RemovedFiles + p.RemovedFiles,
+                    CurrentFolder = p.CurrentFolder
+                });
+            });
+
+            var result = await ScanFolderAsync(folder, folderProgress, ct).ConfigureAwait(false);
+
+            aggregate.ScannedFiles += result.ScannedFiles;
+            aggregate.AddedFiles += result.AddedFiles;
+            aggregate.UpdatedFiles += result.UpdatedFiles;
+            aggregate.SkippedUnchangedFiles += result.SkippedUnchangedFiles;
+            aggregate.RemovedFiles += result.RemovedFiles;
+            aggregate.CurrentFolder = result.CurrentFolder;
+
+            if (prevAccessible != folder.IsAccessible ||
+                prevCanRead != folder.CanRead ||
+                prevCanWrite != folder.CanWrite)
+            {
+                folderStatusChanged = true;
+            }
+        }
+
+        if (folderStatusChanged)
+        {
+            await _settingsService.SaveAsync(settings, ct).ConfigureAwait(false);
+        }
+
+        progress?.Report(CloneProgress(aggregate));
+        return aggregate;
+    }
+
+    public async Task<ScanProgress> ScanFolderAsync(
+        SourceFolderConfig folder,
+        IProgress<ScanProgress>? progress = null,
+        CancellationToken ct = default)
+    {
+        if (folder == null)
+            throw new ArgumentNullException(nameof(folder));
+
+        var state = new ScanProgress { CurrentFolder = folder.Path };
+
+        if (string.IsNullOrWhiteSpace(folder.Path))
+        {
+            folder.IsAccessible = false;
+            folder.CanRead = false;
+            return state;
+        }
+
+        var normalizedRoot = NormalizePath(folder.Path);
+
+        // Verify folder accessibility without deleting existing rows if inaccessible (PRD FR-10.5).
+        var isAccessible = await CheckFolderAccessibilityAsync(folder, normalizedRoot, ct).ConfigureAwait(false);
+        if (!isAccessible)
+        {
+            folder.IsAccessible = false;
+            folder.CanRead = false;
+            progress?.Report(CloneProgress(state));
+            return state;
+        }
+
+        folder.IsAccessible = true;
+        folder.CanRead = true;
+
+        var conn = await _database.GetConnectionAsync(ct).ConfigureAwait(false);
+        var pathComparer = GetPathComparer();
+
+        var existingForFolder = await LoadTracksForSourceFolderAsync(conn, normalizedRoot, pathComparer)
+            .ConfigureAwait(false);
+
+        var isFirstScanOfFolder = existingForFolder.Count == 0;
+        var existingByPath = new Dictionary<string, TrackRecord>(pathComparer);
+        foreach (var rec in existingForFolder)
+        {
+            existingByPath[NormalizePath(rec.FilePath)] = rec;
+        }
+
+        var seenPaths = new HashSet<string>(pathComparer);
+        var toInsert = new List<TrackRecord>();
+        var toUpdate = new List<TrackRecord>();
+        var discoveredArtists = new List<string>();
+        var discoveredGenres = new List<string>();
+
+        var useWindowsCreationTime = IsWindowsPlatform();
+
+        foreach (var filePath in EnumerateAudioFilesRecursive(normalizedRoot, ct))
+        {
+            ct.ThrowIfCancellationRequested();
+
+            var normalizedFilePath = NormalizePath(filePath);
+            seenPaths.Add(normalizedFilePath);
+
+            FileInfo fileInfo;
+            try
+            {
+                fileInfo = new FileInfo(normalizedFilePath);
+                if (!fileInfo.Exists)
+                    continue;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                continue;
+            }
+
+            var fileSize = fileInfo.Length;
+            var lastModifiedUtc = EnsureUtc(fileInfo.LastWriteTimeUtc);
+
+            if (existingByPath.TryGetValue(normalizedFilePath, out var existing))
+            {
+                if (existing.FileSizeBytes == fileSize &&
+                    Math.Abs((EnsureUtc(existing.LastModifiedUtc) - lastModifiedUtc).TotalMilliseconds) < 10)
+                {
+                    state.SkippedUnchangedFiles++;
+                    state.ScannedFiles++;
+                    ReportThrottled(progress, state);
+                    continue;
+                }
+
+                // File modified: re-read summary tags and preserve original DateAddedUtc.
+                var summary = await ReadSummaryTagsAsync(normalizedFilePath, ct).ConfigureAwait(false);
+                ApplySummaryToRecord(existing, normalizedFilePath, normalizedRoot, fileSize, lastModifiedUtc, summary);
+                toUpdate.Add(existing);
+                discoveredArtists.AddRange(summary.ArtistTokens);
+                discoveredGenres.AddRange(summary.GenreTokens);
+
+                state.UpdatedFiles++;
+                state.ScannedFiles++;
+                ReportThrottled(progress, state);
+            }
+            else
+            {
+                var summary = await ReadSummaryTagsAsync(normalizedFilePath, ct).ConfigureAwait(false);
+                var dateAddedUtc = ComputeDateAddedUtc(fileInfo, isFirstScanOfFolder, useWindowsCreationTime);
+
+                var record = new TrackRecord
+                {
+                    DateAddedUtc = dateAddedUtc
+                };
+                ApplySummaryToRecord(record, normalizedFilePath, normalizedRoot, fileSize, lastModifiedUtc, summary);
+                toInsert.Add(record);
+                discoveredArtists.AddRange(summary.ArtistTokens);
+                discoveredGenres.AddRange(summary.GenreTokens);
+
+                state.AddedFiles++;
+                state.ScannedFiles++;
+                ReportThrottled(progress, state);
+            }
+        }
+
+        // Identify files that were removed externally from this accessible folder.
+        var toDelete = existingForFolder
+            .Where(r => !seenPaths.Contains(NormalizePath(r.FilePath)))
+            .ToList();
+        state.RemovedFiles = toDelete.Count;
+
+        if (toInsert.Count > 0 || toUpdate.Count > 0 || toDelete.Count > 0)
+        {
+            await conn.RunInTransactionAsync(syncConn =>
+            {
+                foreach (var del in toDelete)
+                {
+                    syncConn.Delete(del);
+                }
+
+                foreach (var upd in toUpdate)
+                {
+                    syncConn.Update(upd);
+                }
+
+                foreach (var ins in toInsert)
+                {
+                    // Guard against overlapping source folders where the same FilePath may already exist.
+                    var duplicate = syncConn.Table<TrackRecord>()
+                        .FirstOrDefault(t => t.FilePath == ins.FilePath);
+                    if (duplicate != null)
+                    {
+                        ins.Id = duplicate.Id;
+                        ins.DateAddedUtc = duplicate.DateAddedUtc;
+                        syncConn.Update(ins);
+                    }
+                    else
+                    {
+                        syncConn.Insert(ins);
+                    }
+                }
+            }).ConfigureAwait(false);
+        }
+
+        if (discoveredArtists.Count > 0 || discoveredGenres.Count > 0)
+        {
+            await AddSuggestionsAsync(discoveredArtists, discoveredGenres, ct).ConfigureAwait(false);
+        }
+
+        progress?.Report(CloneProgress(state));
+        return state;
+    }
+
+    public async Task<List<TrackItem>> QueryTracksAsync(
+        string? searchQuery = null,
+        string? sourceFolderFilter = null,
+        AudioFormat? formatFilter = null,
+        TrackSortOrder sortOrder = TrackSortOrder.DateAddedNewest,
+        CancellationToken ct = default)
+    {
+        var conn = await _database.GetConnectionAsync(ct).ConfigureAwait(false);
+        var settings = await _settingsService.LoadAsync(ct).ConfigureAwait(false);
+
+        var pathComparer = GetPathComparer();
+        var folderMap = new Dictionary<string, SourceFolderConfig>(pathComparer);
+        foreach (var sf in settings.SourceFolders)
+        {
+            if (!string.IsNullOrWhiteSpace(sf.Path))
+            {
+                folderMap[NormalizePath(sf.Path)] = sf;
+            }
+        }
+
+        var query = conn.Table<TrackRecord>();
+
+        if (formatFilter.HasValue && formatFilter.Value != AudioFormat.Unknown)
+        {
+            var formatInt = (int)formatFilter.Value;
+            query = query.Where(t => t.Format == formatInt);
+        }
+
+        var records = await query.ToListAsync().ConfigureAwait(false);
+        ct.ThrowIfCancellationRequested();
+
+        IEnumerable<TrackRecord> filtered = records;
+
+        if (!string.IsNullOrWhiteSpace(sourceFolderFilter))
+        {
+            var normalizedFilter = NormalizePath(sourceFolderFilter);
+            filtered = filtered.Where(r =>
+                pathComparer.Equals(NormalizePath(r.SourceFolderPath), normalizedFilter));
+        }
+
+        if (!string.IsNullOrWhiteSpace(searchQuery))
+        {
+            var needle = searchQuery.Trim();
+            filtered = filtered.Where(r =>
+                r.FileName.Contains(needle, StringComparison.OrdinalIgnoreCase) ||
+                r.Title.Contains(needle, StringComparison.OrdinalIgnoreCase) ||
+                r.Artists.Contains(needle, StringComparison.OrdinalIgnoreCase) ||
+                r.Album.Contains(needle, StringComparison.OrdinalIgnoreCase) ||
+                r.Genre.Contains(needle, StringComparison.OrdinalIgnoreCase));
+        }
+
+        var sorted = sortOrder switch
+        {
+            TrackSortOrder.DateAddedOldest => filtered
+                .OrderBy(r => r.DateAddedUtc)
+                .ThenBy(r => r.FileName, StringComparer.OrdinalIgnoreCase),
+            TrackSortOrder.FileNameAsc => filtered
+                .OrderBy(r => r.FileName, StringComparer.OrdinalIgnoreCase),
+            TrackSortOrder.TitleAsc => filtered
+                .OrderBy(r => string.IsNullOrEmpty(r.Title) ? r.FileName : r.Title, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(r => r.FileName, StringComparer.OrdinalIgnoreCase),
+            TrackSortOrder.ArtistAsc => filtered
+                .OrderBy(r => string.IsNullOrEmpty(r.Artists) ? r.FileName : r.Artists, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(r => r.Title, StringComparer.OrdinalIgnoreCase),
+            TrackSortOrder.DateModifiedNewest => filtered
+                .OrderByDescending(r => r.LastModifiedUtc)
+                .ThenBy(r => r.FileName, StringComparer.OrdinalIgnoreCase),
+            _ => filtered
+                .OrderByDescending(r => r.DateAddedUtc)
+                .ThenBy(r => r.FileName, StringComparer.OrdinalIgnoreCase)
+        };
+
+        var items = new List<TrackItem>();
+        foreach (var rec in sorted)
+        {
+            var (isAccessible, isReadOnly) = ResolveFolderFlags(rec.SourceFolderPath, folderMap);
+            items.Add(rec.ToTrackItem(isAccessible, isReadOnly));
+        }
+
+        return items;
+    }
+
+    public async Task<TrackItem?> GetTrackByPathAsync(string filePath, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(filePath))
+            return null;
+
+        var conn = await _database.GetConnectionAsync(ct).ConfigureAwait(false);
+        var normalized = NormalizePath(filePath);
+        var record = await FindTrackRecordByPathAsync(conn, normalized).ConfigureAwait(false);
+        if (record == null)
+            return null;
+
+        var settings = await _settingsService.LoadAsync(ct).ConfigureAwait(false);
+        var pathComparer = GetPathComparer();
+        var folderMap = new Dictionary<string, SourceFolderConfig>(pathComparer);
+        foreach (var sf in settings.SourceFolders)
+        {
+            if (!string.IsNullOrWhiteSpace(sf.Path))
+            {
+                folderMap[NormalizePath(sf.Path)] = sf;
+            }
+        }
+
+        var (isAccessible, isReadOnly) = ResolveFolderFlags(record.SourceFolderPath, folderMap);
+        return record.ToTrackItem(isAccessible, isReadOnly);
+    }
+
+    public async Task UpdateTrackAfterAppWriteAsync(
+        string oldFilePath,
+        string newFilePath,
+        TrackMetadata writtenMetadata,
+        CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(newFilePath))
+            throw new ArgumentException("New file path must not be empty.", nameof(newFilePath));
+        if (writtenMetadata == null)
+            throw new ArgumentNullException(nameof(writtenMetadata));
+
+        var conn = await _database.GetConnectionAsync(ct).ConfigureAwait(false);
+        var settings = await _settingsService.LoadAsync(ct).ConfigureAwait(false);
+
+        var normalizedOld = string.IsNullOrWhiteSpace(oldFilePath) ? string.Empty : NormalizePath(oldFilePath);
+        var normalizedNew = NormalizePath(newFilePath);
+        var pathComparer = GetPathComparer();
+
+        TrackRecord? existing = null;
+        if (!string.IsNullOrEmpty(normalizedOld))
+        {
+            existing = await FindTrackRecordByPathAsync(conn, normalizedOld).ConfigureAwait(false);
+        }
+
+        var existingAtNew = pathComparer.Equals(normalizedOld, normalizedNew)
+            ? existing
+            : await FindTrackRecordByPathAsync(conn, normalizedNew).ConfigureAwait(false);
+
+        // Preserve original DateAddedUtc across in-app renames and moves (PRD FR-1.5).
+        var preservedDateAddedUtc = existing != null
+            ? EnsureUtc(existing.DateAddedUtc)
+            : existingAtNew != null
+                ? EnsureUtc(existingAtNew.DateAddedUtc)
+                : DateTime.UtcNow;
+
+        long fileSizeBytes = writtenMetadata.TechDetails.FileSizeBytes;
+        DateTime lastModifiedUtc = writtenMetadata.TechDetails.LastModifiedUtc != default
+            ? EnsureUtc(writtenMetadata.TechDetails.LastModifiedUtc)
+            : DateTime.UtcNow;
+
+        try
+        {
+            var fi = new FileInfo(normalizedNew);
+            if (fi.Exists)
+            {
+                fileSizeBytes = fi.Length;
+                lastModifiedUtc = EnsureUtc(fi.LastWriteTimeUtc);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Fall back to TechDetails values if file stat fails.
+        }
+
+        var sourceFolderPath = ResolveOwningSourceFolder(
+            normalizedNew,
+            settings.SourceFolders,
+            existing?.SourceFolderPath ?? Path.GetDirectoryName(normalizedNew) ?? string.Empty);
+
+        var targetRecord = existing ?? existingAtNew ?? new TrackRecord();
+        targetRecord.FilePath = normalizedNew;
+        targetRecord.FileName = Path.GetFileName(normalizedNew);
+        targetRecord.FolderPath = Path.GetDirectoryName(normalizedNew) ?? string.Empty;
+        targetRecord.SourceFolderPath = sourceFolderPath;
+        targetRecord.Format = (int)DetectAudioFormat(normalizedNew, writtenMetadata.TechDetails.Format);
+        targetRecord.FileSizeBytes = fileSizeBytes;
+        targetRecord.LastModifiedUtc = lastModifiedUtc;
+        targetRecord.DateAddedUtc = preservedDateAddedUtc;
+        targetRecord.Title = writtenMetadata.Title ?? string.Empty;
+        targetRecord.Artists = string.Join(", ", SplitAndCleanTokens(writtenMetadata.Artists));
+        targetRecord.Album = writtenMetadata.Album ?? string.Empty;
+        targetRecord.Genre = string.Join(", ", SplitAndCleanTokens(writtenMetadata.Genres));
+        targetRecord.BitrateKbps = writtenMetadata.TechDetails.BitrateKbps > 0
+            ? writtenMetadata.TechDetails.BitrateKbps
+            : targetRecord.BitrateKbps;
+        targetRecord.DurationSeconds = writtenMetadata.TechDetails.Duration.TotalSeconds > 0
+            ? writtenMetadata.TechDetails.Duration.TotalSeconds
+            : targetRecord.DurationSeconds;
+        targetRecord.HasEmbeddedArt = !writtenMetadata.RemoveAlbumArt &&
+                                      writtenMetadata.AlbumArt != null &&
+                                      writtenMetadata.AlbumArt.Bytes.Length > 0;
+        targetRecord.HasLyrics = !string.IsNullOrWhiteSpace(writtenMetadata.Lyrics);
+        targetRecord.HasSyncedLyrics = targetRecord.HasLyrics &&
+                                       (writtenMetadata.IsSyncedLyrics || LrcTimestampRegex.IsMatch(writtenMetadata.Lyrics!));
+        targetRecord.MusicBrainzRecordingId = writtenMetadata.MusicBrainzRecordingId;
+        targetRecord.AcoustId = writtenMetadata.AcoustId;
+
+        await conn.RunInTransactionAsync(syncConn =>
+        {
+            // If overwriting a different existing row at newFilePath, remove it first to satisfy UNIQUE(FilePath).
+            if (existingAtNew != null && existing != null && existingAtNew.Id != existing.Id)
+            {
+                syncConn.Delete(existingAtNew);
+            }
+
+            if (targetRecord.Id > 0)
+            {
+                syncConn.Update(targetRecord);
+            }
+            else
+            {
+                syncConn.Insert(targetRecord);
+            }
+        }).ConfigureAwait(false);
+
+        // Immediately add newly saved artists, album artists, and genres to auto-suggest cache (PRD FR-5.3).
+        var allArtists = writtenMetadata.Artists.Concat(writtenMetadata.AlbumArtists);
+        await AddSuggestionsAsync(allArtists, writtenMetadata.Genres, ct).ConfigureAwait(false);
+    }
+
+    public Task<List<string>> SuggestArtistsAsync(string activeToken, int limit = 15, CancellationToken ct = default)
+    {
+        return SuggestByCategoryAsync(ArtistCategory, activeToken, limit, ct);
+    }
+
+    public Task<List<string>> SuggestGenresAsync(string activeToken, int limit = 15, CancellationToken ct = default)
+    {
+        return SuggestByCategoryAsync(GenreCategory, activeToken, limit, ct);
+    }
+
+    public async Task AddSuggestionsAsync(
+        IEnumerable<string> artists,
+        IEnumerable<string> genres,
+        CancellationToken ct = default)
+    {
+        var artistTokens = SplitAndCleanTokens(artists);
+        var genreTokens = SplitAndCleanTokens(genres);
+
+        if (artistTokens.Count == 0 && genreTokens.Count == 0)
+            return;
+
+        var conn = await _database.GetConnectionAsync(ct).ConfigureAwait(false);
+        var now = DateTime.UtcNow;
+
+        await conn.RunInTransactionAsync(syncConn =>
+        {
+            UpsertSuggestionBatch(syncConn, ArtistCategory, artistTokens, now);
+            UpsertSuggestionBatch(syncConn, GenreCategory, genreTokens, now);
+        }).ConfigureAwait(false);
+    }
+
+    private async Task<List<string>> SuggestByCategoryAsync(
+        string category,
+        string activeToken,
+        int limit,
+        CancellationToken ct)
+    {
+        if (limit <= 0)
+            return new List<string>();
+
+        var conn = await _database.GetConnectionAsync(ct).ConfigureAwait(false);
+        var segment = ExtractActiveSegment(activeToken);
+        var normalizedSegment = segment.ToLowerInvariant();
+
+        var records = await conn.Table<SuggestionRecord>()
+            .Where(s => s.Category == category)
+            .ToListAsync()
+            .ConfigureAwait(false);
+
+        ct.ThrowIfCancellationRequested();
+
+        if (string.IsNullOrEmpty(normalizedSegment))
+        {
+            return records
+                .OrderByDescending(r => r.UsageCount)
+                .ThenBy(r => r.Value, StringComparer.OrdinalIgnoreCase)
+                .Take(limit)
+                .Select(r => r.Value)
+                .ToList();
+        }
+
+        return records
+            .Where(r => r.NormalizedValue.Contains(normalizedSegment, StringComparison.Ordinal))
+            .OrderByDescending(r => r.NormalizedValue.StartsWith(normalizedSegment, StringComparison.Ordinal))
+            .ThenByDescending(r => r.UsageCount)
+            .ThenBy(r => r.Value, StringComparer.OrdinalIgnoreCase)
+            .Take(limit)
+            .Select(r => r.Value)
+            .ToList();
+    }
+
+    private static void UpsertSuggestionBatch(
+        SQLite.SQLiteConnection syncConn,
+        string category,
+        List<string> tokens,
+        DateTime nowUtc)
+    {
+        if (tokens.Count == 0)
+            return;
+
+        // Deduplicate within this batch while counting occurrences.
+        var counts = new Dictionary<string, (string Display, int Count)>(StringComparer.OrdinalIgnoreCase);
+        foreach (var token in tokens)
+        {
+            var normalized = token.ToLowerInvariant();
+            if (counts.TryGetValue(normalized, out var existing))
+            {
+                counts[normalized] = (existing.Display, existing.Count + 1);
+            }
+            else
+            {
+                counts[normalized] = (token, 1);
+            }
+        }
+
+        foreach (var kvp in counts)
+        {
+            var normalized = kvp.Key;
+            var uniqueKey = $"{category}:{normalized}";
+            var record = syncConn.Table<SuggestionRecord>()
+                .FirstOrDefault(s => s.UniqueKey == uniqueKey);
+
+            if (record != null)
+            {
+                record.UsageCount += kvp.Value.Count;
+                record.LastUsedUtc = nowUtc;
+                syncConn.Update(record);
+            }
+            else
+            {
+                syncConn.Insert(new SuggestionRecord
+                {
+                    UniqueKey = uniqueKey,
+                    Category = category,
+                    Value = kvp.Value.Display,
+                    NormalizedValue = normalized,
+                    UsageCount = kvp.Value.Count,
+                    LastUsedUtc = nowUtc
+                });
+            }
+        }
+    }
+
+    private async Task<bool> CheckFolderAccessibilityAsync(
+        SourceFolderConfig folder,
+        string normalizedRoot,
+        CancellationToken ct)
+    {
+        if (_platformFolderService != null)
+        {
+            try
+            {
+                var access = await _platformFolderService.CheckFolderAccessAsync(normalizedRoot, ct)
+                    .ConfigureAwait(false);
+                folder.CanWrite = access.CanWrite;
+                return access.Exists && access.CanRead;
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        try
+        {
+            if (!Directory.Exists(normalizedRoot))
+                return false;
+
+            // Verify we can actually enumerate entries (catches revoked permissions).
+            using var enumerator = Directory.EnumerateFileSystemEntries(normalizedRoot).GetEnumerator();
+            _ = enumerator.MoveNext();
+            return true;
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or DirectoryNotFoundException or IOException)
+        {
+            return false;
+        }
+    }
+
+    private static IEnumerable<string> EnumerateAudioFilesRecursive(string rootPath, CancellationToken ct)
+    {
+        var pending = new Stack<string>();
+        pending.Push(rootPath);
+
+        while (pending.Count > 0)
+        {
+            ct.ThrowIfCancellationRequested();
+            var currentDir = pending.Pop();
+
+            IEnumerable<string> files;
+            try
+            {
+                files = Directory.EnumerateFiles(currentDir);
+            }
+            catch (Exception ex) when (ex is UnauthorizedAccessException or DirectoryNotFoundException or IOException)
+            {
+                continue;
+            }
+
+            foreach (var file in files)
+            {
+                ct.ThrowIfCancellationRequested();
+                if (IsSupportedAudioExtension(file))
+                {
+                    yield return file;
+                }
+            }
+
+            IEnumerable<string> subDirs;
+            try
+            {
+                subDirs = Directory.EnumerateDirectories(currentDir);
+            }
+            catch (Exception ex) when (ex is UnauthorizedAccessException or DirectoryNotFoundException or IOException)
+            {
+                continue;
+            }
+
+            foreach (var subDir in subDirs)
+            {
+                pending.Push(subDir);
+            }
+        }
+    }
+
+    private async Task<TagSummary> ReadSummaryTagsAsync(string filePath, CancellationToken ct)
+    {
+        if (_tagService != null)
+        {
+            try
+            {
+                var metadata = await _tagService.ReadMetadataAsync(filePath, ct).ConfigureAwait(false);
+                var artistTokens = SplitAndCleanTokens(metadata.Artists.Concat(metadata.AlbumArtists));
+                var genreTokens = SplitAndCleanTokens(metadata.Genres);
+
+                return new TagSummary
+                {
+                    Title = metadata.Title ?? string.Empty,
+                    ArtistsDisplay = string.Join(", ", SplitAndCleanTokens(metadata.Artists)),
+                    Album = metadata.Album ?? string.Empty,
+                    GenreDisplay = string.Join(", ", genreTokens),
+                    BitrateKbps = metadata.TechDetails.BitrateKbps,
+                    DurationSeconds = metadata.TechDetails.Duration.TotalSeconds,
+                    HasEmbeddedArt = metadata.AlbumArt != null && metadata.AlbumArt.Bytes.Length > 0,
+                    HasLyrics = !string.IsNullOrWhiteSpace(metadata.Lyrics),
+                    HasSyncedLyrics = !string.IsNullOrWhiteSpace(metadata.Lyrics) &&
+                                      (metadata.IsSyncedLyrics || LrcTimestampRegex.IsMatch(metadata.Lyrics)),
+                    MusicBrainzRecordingId = metadata.MusicBrainzRecordingId,
+                    AcoustId = metadata.AcoustId,
+                    ArtistTokens = artistTokens,
+                    GenreTokens = genreTokens
+                };
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch
+            {
+                // Fall back to direct TagLibSharp read or filename-only summary.
+            }
+        }
+
+        return ReadSummaryWithTagLib(filePath);
+    }
+
+    private static TagSummary ReadSummaryWithTagLib(string filePath)
+    {
+        try
+        {
+            using var tlFile = TagLib.File.Create(filePath);
+            var tag = tlFile.Tag;
+
+            var artists = SplitAndCleanTokens(tag.Performers ?? Array.Empty<string>());
+            var albumArtists = SplitAndCleanTokens(tag.AlbumArtists ?? Array.Empty<string>());
+            var genres = SplitAndCleanTokens(tag.Genres ?? Array.Empty<string>());
+
+            var lyrics = tag.Lyrics;
+            var hasLyrics = !string.IsNullOrWhiteSpace(lyrics);
+            var hasSyncedLyrics = hasLyrics && LrcTimestampRegex.IsMatch(lyrics!);
+
+            string? acoustId = null;
+            if (tlFile.GetTag(TagTypes.Xiph) is XiphComment xiph)
+            {
+                acoustId = xiph.GetFirstField("ACOUSTID_ID");
+            }
+            else if (tlFile.GetTag(TagTypes.Id3v2) is TagLib.Id3v2.Tag id3v2)
+            {
+                var frame = UserTextInformationFrame.Get(id3v2, "Acoustid Id", false)
+                            ?? UserTextInformationFrame.Get(id3v2, "ACOUSTID_ID", false);
+                acoustId = frame?.Text?.FirstOrDefault();
+            }
+
+            return new TagSummary
+            {
+                Title = tag.Title ?? string.Empty,
+                ArtistsDisplay = string.Join(", ", artists),
+                Album = tag.Album ?? string.Empty,
+                GenreDisplay = string.Join(", ", genres),
+                BitrateKbps = tlFile.Properties?.AudioBitrate ?? 0,
+                DurationSeconds = tlFile.Properties?.Duration.TotalSeconds ?? 0,
+                HasEmbeddedArt = tag.Pictures != null && tag.Pictures.Length > 0,
+                HasLyrics = hasLyrics,
+                HasSyncedLyrics = hasSyncedLyrics,
+                MusicBrainzRecordingId = string.IsNullOrWhiteSpace(tag.MusicBrainzTrackId)
+                    ? null
+                    : tag.MusicBrainzTrackId,
+                AcoustId = string.IsNullOrWhiteSpace(acoustId) ? null : acoustId,
+                ArtistTokens = artists.Concat(albumArtists).Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
+                GenreTokens = genres
+            };
+        }
+        catch
+        {
+            return new TagSummary();
+        }
+    }
+
+    private static void ApplySummaryToRecord(
+        TrackRecord record,
+        string normalizedFilePath,
+        string normalizedSourceFolder,
+        long fileSizeBytes,
+        DateTime lastModifiedUtc,
+        TagSummary summary)
+    {
+        record.FilePath = normalizedFilePath;
+        record.FileName = Path.GetFileName(normalizedFilePath);
+        record.FolderPath = Path.GetDirectoryName(normalizedFilePath) ?? string.Empty;
+        record.SourceFolderPath = normalizedSourceFolder;
+        record.Format = (int)DetectAudioFormat(normalizedFilePath, AudioFormat.Unknown);
+        record.FileSizeBytes = fileSizeBytes;
+        record.LastModifiedUtc = lastModifiedUtc;
+        record.Title = summary.Title;
+        record.Artists = summary.ArtistsDisplay;
+        record.Album = summary.Album;
+        record.Genre = summary.GenreDisplay;
+        record.BitrateKbps = summary.BitrateKbps;
+        record.DurationSeconds = summary.DurationSeconds;
+        record.HasEmbeddedArt = summary.HasEmbeddedArt;
+        record.HasLyrics = summary.HasLyrics;
+        record.HasSyncedLyrics = summary.HasSyncedLyrics;
+        record.MusicBrainzRecordingId = summary.MusicBrainzRecordingId;
+        record.AcoustId = summary.AcoustId;
+    }
+
+    private static DateTime ComputeDateAddedUtc(
+        FileInfo fileInfo,
+        bool isFirstScanOfFolder,
+        bool useWindowsCreationTime)
+    {
+        if (!isFirstScanOfFolder)
+            return DateTime.UtcNow;
+
+        if (useWindowsCreationTime)
+        {
+            var created = EnsureUtc(fileInfo.CreationTimeUtc);
+            if (created.Year >= 1980)
+                return created;
+        }
+
+        return EnsureUtc(fileInfo.LastWriteTimeUtc);
+    }
+
+    private async Task<List<TrackRecord>> LoadTracksForSourceFolderAsync(
+        SQLite.SQLiteAsyncConnection conn,
+        string normalizedRoot,
+        StringComparer pathComparer)
+    {
+        var all = await conn.Table<TrackRecord>().ToListAsync().ConfigureAwait(false);
+        return all.Where(r => pathComparer.Equals(NormalizePath(r.SourceFolderPath), normalizedRoot)).ToList();
+    }
+
+    private async Task<TrackRecord?> FindTrackRecordByPathAsync(
+        SQLite.SQLiteAsyncConnection conn,
+        string normalizedPath)
+    {
+        var exact = await conn.Table<TrackRecord>()
+            .FirstOrDefaultAsync(t => t.FilePath == normalizedPath)
+            .ConfigureAwait(false);
+        if (exact != null || !IsWindowsPlatform())
+            return exact;
+
+        var all = await conn.Table<TrackRecord>().ToListAsync().ConfigureAwait(false);
+        return all.FirstOrDefault(t =>
+            string.Equals(NormalizePath(t.FilePath), normalizedPath, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private string ResolveOwningSourceFolder(
+        string normalizedFilePath,
+        List<SourceFolderConfig> sourceFolders,
+        string fallbackSourceFolder)
+    {
+        var comparison = IsWindowsPlatform()
+            ? StringComparison.OrdinalIgnoreCase
+            : StringComparison.Ordinal;
+
+        string? bestMatch = null;
+        foreach (var sf in sourceFolders)
+        {
+            if (string.IsNullOrWhiteSpace(sf.Path))
+                continue;
+
+            var normalizedSf = NormalizePath(sf.Path);
+            var prefix = normalizedSf.EndsWith(Path.DirectorySeparatorChar)
+                ? normalizedSf
+                : normalizedSf + Path.DirectorySeparatorChar;
+
+            if (normalizedFilePath.StartsWith(prefix, comparison))
+            {
+                if (bestMatch == null || normalizedSf.Length > bestMatch.Length)
+                {
+                    bestMatch = normalizedSf;
+                }
+            }
+        }
+
+        return bestMatch ?? NormalizePath(fallbackSourceFolder);
+    }
+
+    private static (bool IsAccessible, bool IsReadOnly) ResolveFolderFlags(
+        string sourceFolderPath,
+        Dictionary<string, SourceFolderConfig> folderMap)
+    {
+        if (!string.IsNullOrWhiteSpace(sourceFolderPath) &&
+            folderMap.TryGetValue(NormalizePath(sourceFolderPath), out var sf))
+        {
+            return (sf.IsAccessible, !sf.CanWrite);
+        }
+
+        return (true, false);
+    }
+
+    private bool IsWindowsPlatform()
+    {
+        if (_platformFolderService != null)
+            return _platformFolderService.IsWindows;
+
+        return OperatingSystem.IsWindows();
+    }
+
+    private StringComparer GetPathComparer()
+    {
+        return IsWindowsPlatform() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+    }
+
+    private static string NormalizePath(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+            return string.Empty;
+
+        try
+        {
+            var full = Path.GetFullPath(path);
+            if (full.Length > 3)
+            {
+                full = full.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            }
+
+            return full;
+        }
+        catch
+        {
+            return path.Trim();
+        }
+    }
+
+    private static bool IsSupportedAudioExtension(string filePath)
+    {
+        var ext = Path.GetExtension(filePath);
+        return ext.Equals(".mp3", StringComparison.OrdinalIgnoreCase) ||
+               ext.Equals(".flac", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static AudioFormat DetectAudioFormat(string filePath, AudioFormat fallback)
+    {
+        var ext = Path.GetExtension(filePath);
+        if (ext.Equals(".mp3", StringComparison.OrdinalIgnoreCase))
+            return AudioFormat.Mp3;
+        if (ext.Equals(".flac", StringComparison.OrdinalIgnoreCase))
+            return AudioFormat.Flac;
+        return fallback;
+    }
+
+    private static List<string> SplitAndCleanTokens(IEnumerable<string>? rawValues)
+    {
+        var results = new List<string>();
+        if (rawValues == null)
+            return results;
+
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var raw in rawValues)
+        {
+            if (string.IsNullOrWhiteSpace(raw))
+                continue;
+
+            var parts = raw.Split(MultiValueSeparators, StringSplitOptions.RemoveEmptyEntries);
+            foreach (var part in parts)
+            {
+                var trimmed = part.Trim();
+                if (!string.IsNullOrEmpty(trimmed) && seen.Add(trimmed))
+                {
+                    results.Add(trimmed);
+                }
+            }
+        }
+
+        return results;
+    }
+
+    private static string ExtractActiveSegment(string? input)
+    {
+        if (string.IsNullOrWhiteSpace(input))
+            return string.Empty;
+
+        var lastSepIndex = input.LastIndexOfAny(MultiValueSeparators);
+        var segment = lastSepIndex >= 0 ? input[(lastSepIndex + 1)..] : input;
+        return segment.Trim();
+    }
+
+    private static DateTime EnsureUtc(DateTime dt)
+    {
+        return dt.Kind switch
+        {
+            DateTimeKind.Utc => dt,
+            DateTimeKind.Local => dt.ToUniversalTime(),
+            _ => DateTime.SpecifyKind(dt, DateTimeKind.Utc)
+        };
+    }
+
+    private static void ReportThrottled(IProgress<ScanProgress>? progress, ScanProgress state)
+    {
+        if (progress != null && state.ScannedFiles % 25 == 0)
+        {
+            progress.Report(CloneProgress(state));
+        }
+    }
+
+    private static ScanProgress CloneProgress(ScanProgress p)
+    {
+        return new ScanProgress
+        {
+            ScannedFiles = p.ScannedFiles,
+            AddedFiles = p.AddedFiles,
+            UpdatedFiles = p.UpdatedFiles,
+            SkippedUnchangedFiles = p.SkippedUnchangedFiles,
+            RemovedFiles = p.RemovedFiles,
+            CurrentFolder = p.CurrentFolder
+        };
+    }
+
+    private sealed class TagSummary
+    {
+        public string Title { get; set; } = string.Empty;
+        public string ArtistsDisplay { get; set; } = string.Empty;
+        public string Album { get; set; } = string.Empty;
+        public string GenreDisplay { get; set; } = string.Empty;
+        public int BitrateKbps { get; set; }
+        public double DurationSeconds { get; set; }
+        public bool HasEmbeddedArt { get; set; }
+        public bool HasLyrics { get; set; }
+        public bool HasSyncedLyrics { get; set; }
+        public string? MusicBrainzRecordingId { get; set; }
+        public string? AcoustId { get; set; }
+        public List<string> ArtistTokens { get; set; } = new();
+        public List<string> GenreTokens { get; set; } = new();
+    }
+}
