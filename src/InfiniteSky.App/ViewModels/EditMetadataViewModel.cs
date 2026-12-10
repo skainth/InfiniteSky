@@ -68,6 +68,12 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
 
     public IAudioPlaybackService PlaybackService => _playbackService;
 
+    /// <summary>
+    /// Raised after a file is saved so an inline host (such as DesktopMainPage) can refresh
+    /// the library list and keep the saved track selected.
+    /// </summary>
+    public event EventHandler<string>? FileSaved;
+
     public ObservableCollection<ArtCandidateDisplayItem> ArtCandidates { get; } = new();
     public ObservableCollection<string> ArtistSuggestions { get; } = new();
     public ObservableCollection<string> AlbumArtistSuggestions { get; } = new();
@@ -902,11 +908,15 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
                         "OK");
                 }
 
-                if (Shell.Current != null)
+                HomeViewModel.PendingSelectedFilePath = result.FinalFilePath;
+                FileSaved?.Invoke(this, result.FinalFilePath);
+
+                // Navigate back to Home screen with the recently edited file pre-selected (FR-6.5)
+                if (Shell.Current != null && page is not Views.DesktopMainPage)
                 {
-                    await Shell.Current.GoToAsync("FileDetailsPage", new Dictionary<string, object>
+                    await Shell.Current.GoToAsync("//MainPage", new Dictionary<string, object>
                     {
-                        ["FilePath"] = result.FinalFilePath
+                        ["SelectedFilePath"] = result.FinalFilePath
                     });
                 }
             }

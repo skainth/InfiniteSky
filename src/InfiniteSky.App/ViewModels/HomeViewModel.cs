@@ -7,8 +7,15 @@ using InfiniteSky.Core.Models;
 
 namespace InfiniteSky.App.ViewModels;
 
-public partial class HomeViewModel : ObservableObject
+public partial class HomeViewModel : ObservableObject, IQueryAttributable
 {
+    /// <summary>
+    /// Tracks the file path most recently saved so Home / DesktopMainPage can pre-select
+    /// and scroll it into view upon returning to //MainPage.
+    /// </summary>
+    public static string? PendingSelectedFilePath { get; set; }
+
+    public event EventHandler<TrackItem>? ScrollToTrackRequested;
     private readonly ILibraryScanner _scanner;
     private readonly ISettingsService _settingsService;
     private readonly IPlatformFolderService _platformFolderService;
@@ -74,6 +81,23 @@ public partial class HomeViewModel : ObservableObject
         _settings.LastSortOrder = CurrentSortOrder;
         _ = _settingsService.SaveAsync(_settings);
         _ = QueryTracksAsync();
+    }
+
+    public void ApplyQueryAttributes(IDictionary<string, object> query)
+    {
+        if (query.TryGetValue("SelectedFilePath", out var pathObj) &&
+            pathObj is string filePath &&
+            !string.IsNullOrWhiteSpace(filePath))
+        {
+            PendingSelectedFilePath = filePath;
+        }
+    }
+
+    public async Task<TrackItem?> RefreshAndSelectTrackAsync(string filePath)
+    {
+        PendingSelectedFilePath = filePath;
+        await QueryTracksAsync();
+        return SelectedTrack;
     }
 
     [RelayCommand]
@@ -373,6 +397,19 @@ public partial class HomeViewModel : ObservableObject
 
         FileCountText = Tracks.Count == 1 ? "1 file found" : $"{Tracks.Count} files found";
         StartThumbnailHydration(Tracks.ToList());
+
+        if (!string.IsNullOrWhiteSpace(PendingSelectedFilePath))
+        {
+            var targetPath = PendingSelectedFilePath;
+            PendingSelectedFilePath = null;
+            var match = Tracks.FirstOrDefault(t =>
+                string.Equals(t.FilePath, targetPath, StringComparison.OrdinalIgnoreCase));
+            if (match != null)
+            {
+                SelectedTrack = match;
+                ScrollToTrackRequested?.Invoke(this, match);
+            }
+        }
     }
 
     private void StartThumbnailHydration(List<TrackItem> snapshot)

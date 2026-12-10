@@ -20,7 +20,7 @@ flowchart LR
     LyricSelect -->|Use Lyrics| Edit
     Edit -->|Save & Confirm| SaveDialog{"Collision / External Change Check"}
     SaveDialog -->|No conflict / Resolved| Done["Saved, Renamed & Optional Move"]
-    Done --> Details
+    Done --> Home
 ```
 
 ---
@@ -609,5 +609,5 @@ flowchart LR
 
 1. **Sticky Audio Scrubber:** Pinned to the top of the Edit screen so playback and time-synced lyrics verification remain accessible while scrolling.
 2. **Artists Input Style (v1 vs. v2):** Plain text input box in v1 (multiple artists separated by `/`, `,`, or `;`, with helper text and a Parsed Preview line). Interactive artist chips deferred to v2.
-3. **Post-Save Navigation:** After saving (and renaming/moving) a file, navigate to and stay on the updated **File Details** screen so the user can immediately verify all written tags, filename, and location. *(Returning to the file list can be added as an option in future iterations.)*
+3. **Post-Save Navigation:** After saving (and renaming/moving) a file, navigate back to the **Home** screen with the recently edited file pre-selected and scrolled into view so the user can immediately see its updated filename, tags, and artwork in context.
 4. **Source & Destination Folder Overlap:** Allowed — a preconfigured destination folder can also be configured as a source folder so users can browse and re-edit already organized tracks.

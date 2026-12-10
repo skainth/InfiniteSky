@@ -16,12 +16,38 @@ public partial class DesktopMainPage : ContentPage
 
         LeftPaneGrid.BindingContext = _homeViewModel;
         RightPaneGrid.BindingContext = _editViewModel;
+
+        _homeViewModel.ScrollToTrackRequested += OnScrollToTrackRequested;
+        _editViewModel.FileSaved += OnInlineFileSaved;
+    }
+
+    private void OnScrollToTrackRequested(object? sender, TrackItem track)
+    {
+        MainThread.BeginInvokeOnMainThread(() =>
+        {
+            try
+            {
+                DesktopTracksCollection.ScrollTo(track, position: ScrollToPosition.Center, animate: true);
+            }
+            catch { }
+        });
+    }
+
+    private async void OnInlineFileSaved(object? sender, string savedFilePath)
+    {
+        var selected = await _homeViewModel.RefreshAndSelectTrackAsync(savedFilePath);
+        await _editViewModel.LoadFileAsync(selected?.FilePath ?? savedFilePath);
     }
 
     protected override async void OnAppearing()
     {
         base.OnAppearing();
+        var pendingPath = HomeViewModel.PendingSelectedFilePath;
         await _homeViewModel.InitializeAsync();
+        if (!string.IsNullOrWhiteSpace(pendingPath) && File.Exists(pendingPath))
+        {
+            await _editViewModel.LoadFileAsync(pendingPath);
+        }
 
 #if WINDOWS
         AttachWindowsKeyboardHandler();

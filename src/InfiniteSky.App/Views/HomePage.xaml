@@ -94,8 +94,10 @@
         <RefreshView Grid.Row="4"
                      IsRefreshing="{Binding IsRefreshing}"
                      Command="{Binding RefreshCommand}">
-            <CollectionView ItemsSource="{Binding Tracks}"
-                            SelectionMode="None">
+            <CollectionView x:Name="HomeTracksCollection"
+                            ItemsSource="{Binding Tracks}"
+                            SelectionMode="Single"
+                            SelectedItem="{Binding SelectedTrack, Mode=TwoWay}">
                 <CollectionView.EmptyView>
                     <VerticalStackLayout VerticalOptions="Center" HorizontalOptions="Center" Spacing="10" Padding="24">
                         <Label Text="No MP3 or FLAC files found" FontSize="16" FontAttributes="Bold" HorizontalTextAlignment="Center" />
@@ -110,6 +112,18 @@
                                 Margin="0,4"
                                 Padding="10"
                                 Opacity="{Binding IsFolderAccessible, Converter={StaticResource AccessibleOpacity}}">
+                            <VisualStateManager.VisualStateGroups>
+                                <VisualStateGroup Name="CommonStates">
+                                    <VisualState Name="Normal" />
+                                    <VisualState Name="Selected">
+                                        <VisualState.Setters>
+                                            <Setter Property="Stroke" Value="{StaticResource Primary}" />
+                                            <Setter Property="StrokeThickness" Value="2" />
+                                            <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource PrimaryContainerLight}, Dark={StaticResource PrimaryContainerDark}}" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                </VisualStateGroup>
+                            </VisualStateManager.VisualStateGroups>
                             <Border.GestureRecognizers>
                                 <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:HomeViewModel}}, Path=OpenTrackDetailsCommand}"
                                                       CommandParameter="{Binding .}" />

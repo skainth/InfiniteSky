@@ -480,6 +480,11 @@ public partial class LyricsSyncViewModel : ObservableObject, IQueryAttributable
                 FoldedOffsetMs = _originalDocument.FoldedOffsetMs
             });
 
+            if (!string.IsNullOrWhiteSpace(_trackFilePath))
+            {
+                HomeViewModel.PendingSelectedFilePath = _trackFilePath;
+            }
+
             await NavigateToHomeAsync();
         }
         catch (Exception ex)

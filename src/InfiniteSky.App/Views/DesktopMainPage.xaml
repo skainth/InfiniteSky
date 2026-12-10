@@ -84,9 +84,11 @@
                            TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
                 </Grid>
 
-                <CollectionView Grid.Row="3"
+                <CollectionView x:Name="DesktopTracksCollection"
+                                Grid.Row="3"
                                 ItemsSource="{Binding Tracks}"
                                 SelectionMode="Single"
+                                SelectedItem="{Binding SelectedTrack, Mode=TwoWay}"
                                 SelectionChanged="OnDesktopTrackSelectionChanged">
                     <CollectionView.ItemTemplate>
                         <DataTemplate x:DataType="models:TrackItem">

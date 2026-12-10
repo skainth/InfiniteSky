@@ -5,7 +5,7 @@ A cross-platform application (**Android** and **Windows**) designed to help user
 
 ### Scope
 - **Version 1 (MVP):** Personal-use (sideloaded, non-store) single-file selection, lookup, preview/edit, tagging, in-place renaming, optional move to preconfigured folders, lightweight playback preview, comprehensive file details view, Sources & API Keys management, and platform-specific permission onboarding — on **Android and Windows**, accessing **local storage only**.
-- **Version 2 (Future):** Batch/folder/album processing, queue management, conflict-resolution rules for bulk runs, interactive artist chips UI, configurable post-save navigation (return to file list), and additional platforms (macOS, Linux) if needed.
+- **Version 2 (Future):** Batch/folder/album processing, queue management, conflict-resolution rules for bulk runs, interactive artist chips UI, and additional platforms (macOS, Linux) if needed.
 
 ---
 
@@ -136,7 +136,7 @@ The app must fetch, display, allow editing of, and embed the following metadata 
   - **Extension Preservation:** Preserve the original lowercase extension (`.mp3` or `.flac`).
 - **FR-6.3 Default Save Location:** Rename **in-place** within the file's current folder.
 - **FR-6.4 Optional Move to Preconfigured Folder:** On the Save action (or via a toggle/selector on the Edit screen), allow the user to choose a destination folder from their **preconfigured list of folders** and move the newly tagged & renamed file there.
-- **FR-6.5 Preview Final Filename & Post-Save View:** Show the exact resulting filename (and destination folder if moving) before the user confirms Save. Upon successful save, navigate to and stay on the updated **File Details** screen so the user can verify the saved metadata, file name, and path.
+- **FR-6.5 Preview Final Filename & Post-Save View:** Show the exact resulting filename (and destination folder if moving) before the user confirms Save. Upon successful save, navigate back to the **Home** screen with the recently edited file pre-selected (and scrolled into view) so the user can immediately see the updated file name, tags, and artwork in context.
 
 ### FR-7: Single-Screen File Details View
 A dedicated, scrollable single screen displaying all information about a selected audio file, organized into clear sections:
