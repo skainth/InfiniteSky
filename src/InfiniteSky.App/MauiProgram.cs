@@ -31,6 +31,10 @@ public static class MauiProgram
         RegisterPlatformServices(builder.Services);
         RegisterViewModelsAndPages(builder.Services);
 
+#if WINDOWS
+        Platforms.Windows.WindowsScrollWheelFix.Apply();
+#endif
+
         return builder.Build();
     }
 

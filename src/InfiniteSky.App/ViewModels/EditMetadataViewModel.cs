@@ -97,6 +97,20 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
     [ObservableProperty] private int _creditsChangedCount;
     [ObservableProperty] private string _creditsHeaderText = "CREDITS & MORE";
 
+    // Collapsible File Info & Audio Technical Details (for Windows two-pane parity)
+    [ObservableProperty] private bool _isTechDetailsExpanded;
+    [ObservableProperty] private string _fileNameDisplay = string.Empty;
+    [ObservableProperty] private string _folderPathDisplay = string.Empty;
+    [ObservableProperty] private string _fileSizeDisplay = "—";
+    [ObservableProperty] private string _formatStandardDisplay = "—";
+    [ObservableProperty] private string _modifiedDisplay = "—";
+    [ObservableProperty] private string _bitrateDisplay = "—";
+    [ObservableProperty] private string _sampleRateDisplay = "—";
+    [ObservableProperty] private string _bitDepthDisplay = "—";
+    [ObservableProperty] private string _channelsDisplay = "—";
+    [ObservableProperty] private string _durationDisplay = "00:00";
+    [ObservableProperty] private string _encoderDisplay = "—";
+
     // Per-field diff flags
     [ObservableProperty] private bool _isTitleChanged;
     [ObservableProperty] private bool _isArtistsChanged;
@@ -227,6 +241,7 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
             var fileInfo = new FileInfo(path);
             _openedLastModifiedUtc = fileInfo.Exists ? fileInfo.LastWriteTimeUtc : meta.TechDetails.LastModifiedUtc;
             _openedFileSizeBytes = fileInfo.Exists ? fileInfo.Length : meta.TechDetails.FileSizeBytes;
+            PopulateTechAndFileDisplays(path, meta, fileInfo);
 
             // Populate from existing metadata first
             TitleText = meta.Title;
@@ -458,6 +473,43 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
     private void ToggleCreditsExpanded()
     {
         IsCreditsExpanded = !IsCreditsExpanded;
+    }
+
+    [RelayCommand]
+    private void ToggleTechDetails()
+    {
+        IsTechDetailsExpanded = !IsTechDetailsExpanded;
+    }
+
+    private void PopulateTechAndFileDisplays(string path, TrackMetadata meta, FileInfo fileInfo)
+    {
+        FileNameDisplay = Path.GetFileName(path);
+        FolderPathDisplay = Path.GetDirectoryName(path) ?? string.Empty;
+
+        long size = fileInfo.Exists ? fileInfo.Length : meta.TechDetails.FileSizeBytes;
+        FileSizeDisplay = size >= 1024 * 1024
+            ? $"{size / (1024.0 * 1024.0):F2} MB"
+            : size >= 1024
+                ? $"{size / 1024.0:F0} KB"
+                : $"{size} B";
+
+        var tech = meta.TechDetails;
+        var fmt = string.IsNullOrWhiteSpace(tech.FormatLabel)
+            ? (tech.Format == AudioFormat.Flac ? "FLAC" : tech.Format == AudioFormat.Mp3 ? "MP3" : OriginalExtension.TrimStart('.').ToUpperInvariant())
+            : tech.FormatLabel;
+        FormatStandardDisplay = string.IsNullOrWhiteSpace(tech.TagStandard) ? fmt : $"{fmt} ({tech.TagStandard})";
+
+        var modifiedLocal = (_openedLastModifiedUtc == default ? DateTime.UtcNow : _openedLastModifiedUtc).ToLocalTime();
+        ModifiedDisplay = modifiedLocal.ToString("yyyy-MM-dd HH:mm");
+
+        BitrateDisplay = tech.BitrateKbps > 0 ? $"{tech.BitrateKbps} kbps" : "—";
+        SampleRateDisplay = tech.SampleRateHz > 0 ? $"{tech.SampleRateHz / 1000.0:0.#} kHz" : "—";
+        BitDepthDisplay = tech.BitDepth.HasValue ? $"{tech.BitDepth.Value}-bit" : "—";
+        ChannelsDisplay = tech.ChannelsLabel;
+        DurationDisplay = tech.Duration.TotalHours >= 1
+            ? $"{(int)tech.Duration.TotalHours}:{tech.Duration.Minutes:D2}:{tech.Duration.Seconds:D2}"
+            : $"{tech.Duration.Minutes:D2}:{tech.Duration.Seconds:D2}";
+        EncoderDisplay = string.IsNullOrWhiteSpace(tech.EncoderInfo) ? "—" : tech.EncoderInfo;
     }
 
     [RelayCommand]

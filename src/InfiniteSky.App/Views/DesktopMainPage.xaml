@@ -358,17 +358,112 @@
                                         <Entry Grid.Column="3" Text="{Binding GenreText}" />
                                     </Grid>
 
-                                    <Grid ColumnDefinitions="95,*" ColumnSpacing="6">
-                                        <Label Text="Album Artist:" VerticalTextAlignment="Center" FontAttributes="Bold" />
-                                        <Entry Grid.Column="1" Text="{Binding AlbumArtistText}" />
-                                    </Grid>
-
                                     <Grid ColumnDefinitions="95,*,Auto,Auto" ColumnSpacing="6" Margin="0,4,0,0">
                                         <Label Text="Lyrics:" VerticalTextAlignment="Center" FontAttributes="Bold" />
                                         <Label Grid.Column="1" Text="{Binding LyricsStatusBadge}" VerticalTextAlignment="Center" TextColor="{StaticResource Primary}" />
                                         <Button Grid.Column="2" Text="🔍 Search" FontSize="12" Padding="10,4" Command="{Binding OpenLyricsSearchCommand}" />
-                                        <Button Grid.Column="3" Text="⏱ Sync" FontSize="12" Padding="10,4" BackgroundColor="#475569"
+                                        <Button Grid.Column="3" Text="⏱ Sync" FontSize="12" Padding="10,4" Style="{StaticResource SecondaryButton}"
                                                 IsVisible="{Binding IsSyncedLyrics}" Command="{Binding OpenLyricsSyncCommand}" />
+                                    </Grid>
+                                </VerticalStackLayout>
+                            </Border>
+
+                            <!-- Collapsible CREDITS & MORE Card (Mirrors Android Screen 4) -->
+                            <Border Style="{StaticResource CardBorder}">
+                                <VerticalStackLayout Spacing="8">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <Grid.GestureRecognizers>
+                                            <TapGestureRecognizer Command="{Binding ToggleCreditsExpandedCommand}" />
+                                        </Grid.GestureRecognizers>
+                                        <Label Text="{Binding CreditsHeaderText}" Style="{StaticResource SectionHeaderLabel}" Margin="0" VerticalTextAlignment="Center" />
+                                        <Button Grid.Column="1"
+                                                Text="Toggle ▾"
+                                                FontSize="11"
+                                                Padding="10,3"
+                                                Style="{StaticResource SubtleButton}"
+                                                Command="{Binding ToggleCreditsExpandedCommand}" />
+                                    </Grid>
+
+                                    <VerticalStackLayout IsVisible="{Binding IsCreditsExpanded}" Spacing="8" Margin="0,4,0,0">
+                                        <Grid ColumnDefinitions="95,*,Auto" ColumnSpacing="6">
+                                            <Label Text="Album Artist:" VerticalTextAlignment="Center" FontAttributes="Bold" />
+                                            <Entry Grid.Column="1" Text="{Binding AlbumArtistText}" />
+                                            <Button Grid.Column="2" Text="↺" WidthRequest="34" Padding="0" Style="{StaticResource SecondaryButton}"
+                                                    IsVisible="{Binding IsAlbumArtistChanged}" Command="{Binding RevertFieldCommand}" CommandParameter="AlbumArtist" />
+                                        </Grid>
+
+                                        <Grid ColumnDefinitions="95,80,Auto,80,*,Auto" ColumnSpacing="6">
+                                            <Label Text="Track:" VerticalTextAlignment="Center" FontAttributes="Bold" />
+                                            <Entry Grid.Column="1" Text="{Binding TrackNumberText}" Keyboard="Numeric" Placeholder="#" />
+                                            <Label Grid.Column="2" Text="/" VerticalTextAlignment="Center" />
+                                            <Entry Grid.Column="3" Text="{Binding TrackTotalText}" Keyboard="Numeric" Placeholder="Total" />
+                                            <Button Grid.Column="5" Text="↺" WidthRequest="34" Padding="0" Style="{StaticResource SecondaryButton}"
+                                                    IsVisible="{Binding IsTrackChanged}" Command="{Binding RevertFieldCommand}" CommandParameter="Track" />
+                                        </Grid>
+
+                                        <Grid ColumnDefinitions="95,*,Auto" ColumnSpacing="6">
+                                            <Label Text="Lyricist:" VerticalTextAlignment="Center" FontAttributes="Bold" />
+                                            <Entry Grid.Column="1" Text="{Binding LyricistText}" />
+                                            <Button Grid.Column="2" Text="↺" WidthRequest="34" Padding="0" Style="{StaticResource SecondaryButton}"
+                                                    IsVisible="{Binding IsLyricistChanged}" Command="{Binding RevertFieldCommand}" CommandParameter="Lyricist" />
+                                        </Grid>
+
+                                        <Grid ColumnDefinitions="95,*,Auto" ColumnSpacing="6">
+                                            <Label Text="Composer:" VerticalTextAlignment="Center" FontAttributes="Bold" />
+                                            <Entry Grid.Column="1" Text="{Binding ComposerText}" />
+                                            <Button Grid.Column="2" Text="↺" WidthRequest="34" Padding="0" Style="{StaticResource SecondaryButton}"
+                                                    IsVisible="{Binding IsComposerChanged}" Command="{Binding RevertFieldCommand}" CommandParameter="Composer" />
+                                        </Grid>
+
+                                        <Grid ColumnDefinitions="95,*,Auto" ColumnSpacing="6">
+                                            <Label Text="Comments:" VerticalTextAlignment="Start" Margin="0,8,0,0" FontAttributes="Bold" />
+                                            <Editor Grid.Column="1" Text="{Binding CommentsText}" AutoSize="TextChanges" MinimumHeightRequest="56" />
+                                            <Button Grid.Column="2" Text="↺" WidthRequest="34" VerticalOptions="Start" Padding="0" Style="{StaticResource SecondaryButton}"
+                                                    IsVisible="{Binding IsCommentsChanged}" Command="{Binding RevertFieldCommand}" CommandParameter="Comments" />
+                                        </Grid>
+                                    </VerticalStackLayout>
+                                </VerticalStackLayout>
+                            </Border>
+
+                            <!-- Collapsible FILE INFO & AUDIO TECHNICAL DETAILS Card (Mirrors Android Screen 2) -->
+                            <Border Style="{StaticResource CardBorder}">
+                                <VerticalStackLayout Spacing="8">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <Grid.GestureRecognizers>
+                                            <TapGestureRecognizer Command="{Binding ToggleTechDetailsCommand}" />
+                                        </Grid.GestureRecognizers>
+                                        <Label Text="FILE INFO &amp; AUDIO TECHNICAL DETAILS" Style="{StaticResource SectionHeaderLabel}" Margin="0" VerticalTextAlignment="Center" />
+                                        <Button Grid.Column="1"
+                                                Text="Toggle ▾"
+                                                FontSize="11"
+                                                Padding="10,3"
+                                                Style="{StaticResource SubtleButton}"
+                                                Command="{Binding ToggleTechDetailsCommand}" />
+                                    </Grid>
+
+                                    <Grid IsVisible="{Binding IsTechDetailsExpanded}" ColumnDefinitions="*,*" ColumnSpacing="16" Margin="0,4,0,0">
+                                        <!-- Left: File Information -->
+                                        <VerticalStackLayout Grid.Column="0" Spacing="5">
+                                            <Label Text="FILE INFORMATION" FontSize="10" FontAttributes="Bold"
+                                                   TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                                            <Grid ColumnDefinitions="76,*"><Label Text="File Name:" FontSize="12" FontAttributes="Bold" /><Label Grid.Column="1" Text="{Binding FileNameDisplay}" FontSize="12" LineBreakMode="MiddleTruncation" /></Grid>
+                                            <Grid ColumnDefinitions="76,*"><Label Text="Folder:" FontSize="12" FontAttributes="Bold" /><Label Grid.Column="1" Text="{Binding FolderPathDisplay}" FontSize="12" LineBreakMode="HeadTruncation" /></Grid>
+                                            <Grid ColumnDefinitions="76,*"><Label Text="File Size:" FontSize="12" FontAttributes="Bold" /><Label Grid.Column="1" Text="{Binding FileSizeDisplay}" FontSize="12" /></Grid>
+                                            <Grid ColumnDefinitions="76,*"><Label Text="Format:" FontSize="12" FontAttributes="Bold" /><Label Grid.Column="1" Text="{Binding FormatStandardDisplay}" FontSize="12" /></Grid>
+                                            <Grid ColumnDefinitions="76,*"><Label Text="Modified:" FontSize="12" FontAttributes="Bold" /><Label Grid.Column="1" Text="{Binding ModifiedDisplay}" FontSize="12" /></Grid>
+                                        </VerticalStackLayout>
+
+                                        <!-- Right: Audio Technical Details -->
+                                        <VerticalStackLayout Grid.Column="1" Spacing="5">
+                                            <Label Text="AUDIO TECHNICAL DETAILS" FontSize="10" FontAttributes="Bold"
+                                                   TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                                            <Grid ColumnDefinitions="84,*"><Label Text="Bit Rate:" FontSize="12" FontAttributes="Bold" /><Label Grid.Column="1" Text="{Binding BitrateDisplay}" FontSize="12" /></Grid>
+                                            <Grid ColumnDefinitions="84,*"><Label Text="Sample Rate:" FontSize="12" FontAttributes="Bold" /><Label Grid.Column="1" Text="{Binding SampleRateDisplay}" FontSize="12" /></Grid>
+                                            <Grid ColumnDefinitions="84,*"><Label Text="Bit Depth:" FontSize="12" FontAttributes="Bold" /><Label Grid.Column="1" Text="{Binding BitDepthDisplay}" FontSize="12" /></Grid>
+                                            <Grid ColumnDefinitions="84,*"><Label Text="Channels:" FontSize="12" FontAttributes="Bold" /><Label Grid.Column="1" Text="{Binding ChannelsDisplay}" FontSize="12" /></Grid>
+                                            <Grid ColumnDefinitions="84,*"><Label Text="Duration:" FontSize="12" FontAttributes="Bold" /><Label Grid.Column="1" Text="{Binding DurationDisplay}" FontSize="12" /></Grid>
+                                            <Grid ColumnDefinitions="84,*"><Label Text="Encoder:" FontSize="12" FontAttributes="Bold" /><Label Grid.Column="1" Text="{Binding EncoderDisplay}" FontSize="12" LineBreakMode="TailTruncation" /></Grid>
+                                        </VerticalStackLayout>
                                     </Grid>
                                 </VerticalStackLayout>
                             </Border>
