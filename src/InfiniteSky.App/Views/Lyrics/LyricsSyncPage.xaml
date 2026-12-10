@@ -2,12 +2,19 @@
 <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:vm="clr-namespace:InfiniteSky.App.ViewModels.Lyrics"
+             xmlns:conv="clr-namespace:InfiniteSky.App.Converters"
              x:Class="InfiniteSky.App.Views.Lyrics.LyricsSyncPage"
              x:DataType="vm:LyricsSyncViewModel"
              Title="Adjust Lyric Sync">
 
+    <ContentPage.Resources>
+        <ResourceDictionary>
+            <conv:InverseBoolConverter x:Key="InvBool" />
+        </ResourceDictionary>
+    </ContentPage.Resources>
+
     <ContentPage.ToolbarItems>
-        <ToolbarItem Text="Apply" Command="{Binding ApplyOffsetCommand}" />
+        <ToolbarItem Text="Save to File" Command="{Binding SaveToFileCommand}" />
     </ContentPage.ToolbarItems>
 
     <!-- Upper Half: Live Auto-Scrolling Preview | Lower Half: One-Handed Bottom Thumb-Zone Control Dock -->
@@ -137,7 +144,7 @@
                 StrokeShape="RoundRectangle 20,20,0,0"
                 Padding="16,12,16,16">
 
-            <VerticalStackLayout Spacing="10">
+            <VerticalStackLayout Spacing="10" MaximumWidthRequest="820" HorizontalOptions="Center">
 
                 <!-- Playback Skip & Play/Pause Row -->
                 <Grid ColumnDefinitions="Auto,Auto,Auto,*" ColumnSpacing="8" VerticalOptions="Center">
@@ -269,6 +276,24 @@
                             BorderWidth="1" />
                 </Grid>
 
+                <!-- Iterative Preview / Save Status Banner -->
+                <Border IsVisible="{Binding HasPreviewStatusBanner}"
+                        StrokeShape="RoundRectangle 8"
+                        StrokeThickness="1"
+                        Stroke="{AppThemeBinding Light={StaticResource BorderLight}, Dark={StaticResource BorderDark}}"
+                        BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceLight}, Dark={StaticResource SurfaceDark}}"
+                        Padding="10,6">
+                    <Label Text="{Binding PreviewStatusBanner}"
+                           FontSize="12"
+                           TextColor="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}">
+                        <Label.Triggers>
+                            <DataTrigger TargetType="Label" Binding="{Binding IsPreviewBannerError}" Value="True">
+                                <Setter Property="TextColor" Value="{StaticResource DangerRed}" />
+                            </DataTrigger>
+                        </Label.Triggers>
+                    </Label>
+                </Border>
+
                 <!-- Folded [offset:] Header Banner -->
                 <Border IsVisible="{Binding HasFoldedOffsetNotice}"
                         StrokeShape="RoundRectangle 8"
@@ -326,19 +351,24 @@
                     </Grid>
                 </VerticalStackLayout>
 
-                <!-- Cancel / Apply Offset Buttons -->
-                <Grid ColumnDefinitions="*,*" ColumnSpacing="12" Margin="0,4,0,0">
+                <!-- Cancel / Apply Preview (Stay) / Save to File (Return Home) Buttons -->
+                <Grid ColumnDefinitions="Auto,*,*" ColumnSpacing="10" Margin="0,4,0,0">
                     <Button Grid.Column="0"
                             Text="Cancel"
                             Command="{Binding CancelCommand}"
-                            BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceLight}, Dark={StaticResource SurfaceDark}}"
-                            TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}"
-                            BorderColor="{AppThemeBinding Light={StaticResource BorderLight}, Dark={StaticResource BorderDark}}"
-                            BorderWidth="1" />
+                            Style="{StaticResource SecondaryButton}"
+                            Padding="14,8" />
                     <Button Grid.Column="1"
-                            Text="Apply Offset"
+                            Text="Apply Preview"
+                            Command="{Binding ApplyOffsetCommand}"
+                            Style="{StaticResource SecondaryButton}"
                             FontAttributes="Bold"
-                            Command="{Binding ApplyOffsetCommand}" />
+                            Padding="12,8" />
+                    <Button Grid.Column="2"
+                            Text="Save to File"
+                            FontAttributes="Bold"
+                            IsEnabled="{Binding IsSaving, Converter={StaticResource InvBool}}"
+                            Command="{Binding SaveToFileCommand}" />
                 </Grid>
 
             </VerticalStackLayout>

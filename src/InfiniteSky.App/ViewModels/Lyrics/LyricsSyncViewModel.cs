@@ -21,8 +21,13 @@ public partial class LyricsSyncViewModel : ObservableObject, IQueryAttributable
 
     private readonly ILrcParser _lrcParser;
     private readonly IAudioPlaybackService _audioPlayback;
+    private readonly ITagService? _tagService;
+    private readonly IFileWriteService? _fileWriteService;
+    private readonly ISettingsService? _settingsService;
 
+    private LrcDocument _originalDocument = new();
     private LrcDocument _baseDocument = new();
+    private string? _trackFilePath;
     private Action<LyricsSyncResult>? _onSyncApplied;
     private bool _isSubscribed;
     private bool _suppressOffsetSync;
@@ -30,11 +35,20 @@ public partial class LyricsSyncViewModel : ObservableObject, IQueryAttributable
 
     public event EventHandler<int>? ScrollToActiveLineRequested;
     public event EventHandler? NavigationCloseRequested;
+    public event EventHandler? NavigateHomeRequested;
 
-    public LyricsSyncViewModel(ILrcParser lrcParser, IAudioPlaybackService audioPlayback)
+    public LyricsSyncViewModel(
+        ILrcParser lrcParser,
+        IAudioPlaybackService audioPlayback,
+        ITagService? tagService = null,
+        IFileWriteService? fileWriteService = null,
+        ISettingsService? settingsService = null)
     {
         _lrcParser = lrcParser;
         _audioPlayback = audioPlayback;
+        _tagService = tagService;
+        _fileWriteService = fileWriteService;
+        _settingsService = settingsService;
     }
 
     public ObservableCollection<SyncLyricLineItem> Lines { get; } = new();
@@ -89,6 +103,24 @@ public partial class LyricsSyncViewModel : ObservableObject, IQueryAttributable
     [ObservableProperty]
     private string _foldedOffsetNotice = string.Empty;
 
+    [ObservableProperty]
+    private int _cumulativeAppliedOffsetMs;
+
+    [ObservableProperty]
+    private bool _isSaving;
+
+    [ObservableProperty]
+    private string _previewStatusBanner = string.Empty;
+
+    [ObservableProperty]
+    private bool _hasPreviewStatusBanner;
+
+    [ObservableProperty]
+    private bool _isPreviewBannerError;
+
+    public int TotalEffectiveOffsetMs => CumulativeAppliedOffsetMs + OffsetMs;
+    public bool HasUnsavedSyncChanges => TotalEffectiveOffsetMs != 0 || _baseDocument.HadOffsetHeader;
+
     public string PlayPauseGlyph => IsPlaying ? "⏸" : "▶";
     public bool ShowBackToCurrentLine => IsAutoScrollPaused && ActiveLineIndex >= 0;
     public bool IsOffsetBeyondSliderRange => OffsetMs < SliderMinMs || OffsetMs > SliderMaxMs;
@@ -97,7 +129,9 @@ public partial class LyricsSyncViewModel : ObservableObject, IQueryAttributable
     {
         > 0 => $"+{OffsetMs} ms (Later)",
         < 0 => $"{OffsetMs} ms (Earlier)",
-        _ => "0 ms (No shift)"
+        _ => CumulativeAppliedOffsetMs != 0
+            ? $"0 ms (Total preview: {FormatSignedMs(CumulativeAppliedOffsetMs)})"
+            : "0 ms (No shift)"
     };
 
     public void ApplyQueryAttributes(IDictionary<string, object> query)
@@ -113,19 +147,39 @@ public partial class LyricsSyncViewModel : ObservableObject, IQueryAttributable
         ArgumentNullException.ThrowIfNull(request);
 
         _onSyncApplied = request.OnSyncApplied;
+        _trackFilePath = request.TrackFilePath;
 
         TrackHeaderText = string.IsNullOrWhiteSpace(request.ArtistName)
             ? request.TrackTitle
             : $"{request.TrackTitle} — {request.ArtistName}";
 
         // Parse LRC and fold any existing [offset:] header automatically
-        _baseDocument = _lrcParser.Parse(request.LrcText);
+        _originalDocument = _lrcParser.Parse(request.LrcText);
+        _baseDocument = _originalDocument;
+        CumulativeAppliedOffsetMs = 0;
+        HasPreviewStatusBanner = false;
+        PreviewStatusBanner = string.Empty;
+        IsPreviewBannerError = false;
 
         HasFoldedOffsetNotice = _baseDocument.HadOffsetHeader;
         FoldedOffsetNotice = _baseDocument.HadOffsetHeader
             ? $"Applied existing file offset: {FormatSignedMs(_baseDocument.FoldedOffsetMs)}"
             : string.Empty;
 
+        RebuildLinesFromWorkingDocument();
+
+        SetOffsetInternal(0, updateSlider: true, updateCustomText: true);
+        SetTargetLineIndex(Lines.Count > 0 ? 0 : -1);
+        IsAutoScrollPaused = false;
+        ActiveLineIndex = -1;
+
+        _ = EnsureTrackLoadedAsync(request.TrackFilePath);
+        SyncPlaybackStateFromService();
+        UpdateActiveLine(_audioPlayback.Position, allowAutoScroll: false);
+    }
+
+    private void RebuildLinesFromWorkingDocument()
+    {
         Lines.Clear();
         foreach (var line in _baseDocument.Lines)
         {
@@ -138,15 +192,6 @@ public partial class LyricsSyncViewModel : ObservableObject, IQueryAttributable
             item.UpdateForOffset(0);
             Lines.Add(item);
         }
-
-        SetOffsetInternal(0, updateSlider: true, updateCustomText: true);
-        SetTargetLineIndex(Lines.Count > 0 ? 0 : -1);
-        IsAutoScrollPaused = false;
-        ActiveLineIndex = -1;
-
-        _ = EnsureTrackLoadedAsync(request.TrackFilePath);
-        SyncPlaybackStateFromService();
-        UpdateActiveLine(_audioPlayback.Position, allowAutoScroll: false);
     }
 
     public void OnAppearing()
@@ -321,29 +366,132 @@ public partial class LyricsSyncViewModel : ObservableObject, IQueryAttributable
     [RelayCommand]
     private void ResetOffset()
     {
+        // Restore original loaded timestamps and clear all uncommitted preview shifts (stays on Screen 6)
+        _baseDocument = _originalDocument;
+        CumulativeAppliedOffsetMs = 0;
+        RebuildLinesFromWorkingDocument();
         SetOffsetInternal(0, updateSlider: true, updateCustomText: true);
+        SetTargetLineIndex(Lines.Count > 0 ? Math.Clamp(TargetLineIndex, 0, Lines.Count - 1) : -1);
+        IsPreviewBannerError = false;
+        PreviewStatusBanner = "Reset to original lyrics timing (not saved).";
+        HasPreviewStatusBanner = true;
     }
 
     [RelayCommand]
     private async Task CancelAsync()
     {
+        if (HasUnsavedSyncChanges)
+        {
+            var page = Shell.Current?.CurrentPage;
+            if (page != null)
+            {
+                bool discard = await page.DisplayAlertAsync(
+                    "Discard Sync Changes?",
+                    "You have unsaved lyric timing adjustments. Discard them and go back?",
+                    "Discard",
+                    "Keep Previewing");
+                if (!discard)
+                    return;
+            }
+        }
+
         await CloseNavigationAsync();
     }
 
+    /// <summary>
+    /// Applies the current offset to the live preview timestamps WITHOUT saving to disk
+    /// and WITHOUT leaving the Lyrics Sync screen, so the user can keep testing offsets iteratively.
+    /// </summary>
     [RelayCommand]
-    private async Task ApplyOffsetAsync()
+    private void ApplyOffset()
     {
-        var shiftedDoc = _lrcParser.ApplyOffset(_baseDocument, OffsetMs);
-        var serialized = _lrcParser.Serialize(shiftedDoc);
-
-        _onSyncApplied?.Invoke(new LyricsSyncResult
+        if (OffsetMs != 0)
         {
-            SyncedLrcText = serialized,
-            AppliedOffsetMs = OffsetMs,
-            FoldedOffsetMs = _baseDocument.FoldedOffsetMs
-        });
+            _baseDocument = _lrcParser.ApplyOffset(_baseDocument, OffsetMs);
+            CumulativeAppliedOffsetMs += OffsetMs;
+            RebuildLinesFromWorkingDocument();
+            SetOffsetInternal(0, updateSlider: true, updateCustomText: true);
+            SetTargetLineIndex(Lines.Count > 0 ? Math.Clamp(TargetLineIndex, 0, Lines.Count - 1) : -1);
+        }
 
-        await CloseNavigationAsync();
+        IsPreviewBannerError = false;
+        PreviewStatusBanner = CumulativeAppliedOffsetMs != 0
+            ? $"Preview applied ({FormatSignedMs(CumulativeAppliedOffsetMs)} total, not saved yet) — keep testing or click Save to File."
+            : "Preview updated (0 ms shift, not saved yet).";
+        HasPreviewStatusBanner = true;
+    }
+
+    /// <summary>
+    /// Writes the final synced lyrics to the audio file on disk (via the 4-step Safe Write protocol)
+    /// and returns to the Home screen only after saving succeeds.
+    /// </summary>
+    [RelayCommand]
+    private async Task SaveToFileAsync()
+    {
+        if (IsSaving) return;
+        IsSaving = true;
+        IsPreviewBannerError = false;
+        PreviewStatusBanner = "Saving synced lyrics to file…";
+        HasPreviewStatusBanner = true;
+
+        try
+        {
+            var finalDoc = _lrcParser.ApplyOffset(_baseDocument, OffsetMs);
+            var serialized = _lrcParser.Serialize(finalDoc);
+            int totalOffset = CumulativeAppliedOffsetMs + OffsetMs;
+
+            if (!string.IsNullOrWhiteSpace(_trackFilePath) &&
+                File.Exists(_trackFilePath) &&
+                _tagService != null &&
+                _fileWriteService != null)
+            {
+                var fileInfo = new FileInfo(_trackFilePath);
+                var metadata = await _tagService.ReadMetadataAsync(_trackFilePath);
+                metadata.Lyrics = serialized;
+                metadata.IsSyncedLyrics = true;
+
+                var settings = _settingsService != null ? await _settingsService.LoadAsync() : new AppSettings();
+                var writeRequest = new FileWriteRequest
+                {
+                    OriginalFilePath = _trackFilePath,
+                    OpenedFileLastModifiedUtc = fileInfo.LastWriteTimeUtc,
+                    OpenedFileSizeBytes = fileInfo.Length,
+                    Metadata = metadata,
+                    DestinationFolderPath = null,
+                    RenameFile = false,
+                    TagSeparator = settings.TagSeparator,
+                    InvalidCharStrategy = settings.InvalidCharStrategy
+                };
+
+                var writeResult = await _fileWriteService.SaveAndMoveAsync(writeRequest);
+                if (writeResult.Status != FileWriteStatus.Success)
+                {
+                    IsPreviewBannerError = true;
+                    PreviewStatusBanner = writeResult.ErrorMessage ?? $"Could not save lyrics ({writeResult.Status}).";
+                    HasPreviewStatusBanner = true;
+                    return;
+                }
+            }
+
+            _onSyncApplied?.Invoke(new LyricsSyncResult
+            {
+                SyncedLrcText = serialized,
+                AppliedOffsetMs = totalOffset,
+                FoldedOffsetMs = _originalDocument.FoldedOffsetMs
+            });
+
+            await NavigateToHomeAsync();
+        }
+        catch (Exception ex)
+        {
+            IsPreviewBannerError = true;
+            PreviewStatusBanner = $"Save failed: {ex.Message}";
+            HasPreviewStatusBanner = true;
+        }
+        finally
+        {
+            IsSaving = false;
+        }
     }
 
     private void SetOffsetInternal(int newOffsetMs, bool updateSlider, bool updateCustomText)
@@ -373,6 +521,8 @@ public partial class LyricsSyncViewModel : ObservableObject, IQueryAttributable
             UpdateTargetLineSummary();
             OnPropertyChanged(nameof(FormattedOffsetDirection));
             OnPropertyChanged(nameof(IsOffsetBeyondSliderRange));
+            OnPropertyChanged(nameof(TotalEffectiveOffsetMs));
+            OnPropertyChanged(nameof(HasUnsavedSyncChanges));
             UpdateActiveLine(_audioPlayback.Position, allowAutoScroll: !IsAutoScrollPaused);
         }
         finally
@@ -499,6 +649,20 @@ public partial class LyricsSyncViewModel : ObservableObject, IQueryAttributable
         if (Shell.Current != null)
         {
             await Shell.Current.GoToAsync("..");
+        }
+    }
+
+    private async Task NavigateToHomeAsync()
+    {
+        if (NavigateHomeRequested != null)
+        {
+            NavigateHomeRequested.Invoke(this, EventArgs.Empty);
+            return;
+        }
+
+        if (Shell.Current != null)
+        {
+            await Shell.Current.GoToAsync("//MainPage");
         }
     }
 

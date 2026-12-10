@@ -14,7 +14,9 @@ flowchart LR
     Identify -->|Pick match or Skip| Edit
     Edit -->|Tap 'Search / Edit Lyrics'| LyricSelect["5. Lyrics Search / Select / Edit"]
     LyricSelect -->|Tap 'Adjust Sync' (if synced)| LyricSync["6. Lyrics Sync Adjustment"]
-    LyricSync -->|Apply / Cancel| LyricSelect
+    LyricSync -->|Apply Offset| LyricSync
+    LyricSync -->|Save to File| Home
+    LyricSync -->|Cancel| LyricSelect
     LyricSelect -->|Use Lyrics| Edit
     Edit -->|Save & Confirm| SaveDialog{"Collision / External Change Check"}
     SaveDialog -->|No conflict / Resolved| Done["Saved, Renamed & Optional Move"]
@@ -364,7 +366,7 @@ flowchart LR
 
 ```text
 +------------------------------------------+
-| ←  Adjust Lyric Sync             [Apply] |
+| ←  Adjust Lyric Sync      [Save to File] |
 +------------------------------------------+
 |  Under Pressure — Queen, David Bowie     |
 |  ━━━━━━━━●────────────────────── 00:31.9 |
@@ -390,6 +392,7 @@ flowchart LR
 |  SYNC OFFSET:                    [Reset] |
 |  [-100ms]  [ +500   ] ms  [+100ms]       |
 |            (Custom ms input)             |
+|  ℹ Previewing +500 ms (not saved yet)    |
 |  ℹ Applied existing file offset: -300 ms |
 |                                          |
 |  Earlier (-)                  Later (+)  |
@@ -397,7 +400,7 @@ flowchart LR
 |    |---|---|---|---|-|==●==|---|---|---|---|
 |                  (500 ms ticks)          |
 |                                          |
-|       [ Cancel ]     [ Apply Offset ]    |
+| [ Cancel ] [ Apply Preview ] [ Save to File ] |
 +==========================================+
 ```
 - **One-Handed Bottom Control Dock:** The upper half is dedicated cleanly to the live synced lyrics preview, while all interactive controls (`[-5s] [▶] [+5s]`, `Now!`, nudge buttons, custom ms input, and offset slider) sit together in the lower thumb zone.
@@ -409,7 +412,8 @@ flowchart LR
 - **Fine-Tune & Custom Input:** `[-100ms]` / `[+100ms]` nudge buttons beside the editable millisecond box allow precise fine-tuning or entering any custom offset in milliseconds (even beyond ±3000 ms).
 - **Live Feedback:** Adjusting the slider, nudge buttons, or custom `ms` input immediately updates the displayed timestamps and shifts the highlighted lyric line during active playback—no need to restart the song.
 - **Clamping:** If a negative offset pushes an early lyric line below `00:00.00`, it is clamped to `00:00.00`.
-- **Apply Offset:** Commits the shifted LRC timestamps back to the Lyrics / Edit screen (ready to be saved into the file).
+- **Apply Preview (Stay on Screen):** Commits the current offset into the live preview timestamps (resetting the relative slider to `0 ms` while showing total unsaved shift) **without** writing to the file and **without** leaving Screen 6, so users can iteratively test and fine-tune different offset values.
+- **Save to File (Return to Home):** Only when satisfied does the user tap **Save to File**, which writes the final shifted LRC timestamps directly to the audio file via the Safe Write protocol and returns to the **Home** screen.
 
 ---
 

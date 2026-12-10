@@ -21,6 +21,7 @@ public partial class LyricsSyncPage : ContentPage
         _viewModel.PropertyChanged += OnViewModelPropertyChanged;
         _viewModel.ScrollToActiveLineRequested += OnScrollToActiveLineRequested;
         _viewModel.NavigationCloseRequested += OnNavigationCloseRequested;
+        _viewModel.NavigateHomeRequested += OnNavigateHomeRequested;
     }
 
     public void Initialize(LyricsSyncRequest request)
@@ -225,6 +226,18 @@ public partial class LyricsSyncPage : ContentPage
         else if (Shell.Current != null)
         {
             await Shell.Current.GoToAsync("..");
+        }
+    }
+
+    private async void OnNavigateHomeRequested(object? sender, EventArgs e)
+    {
+        if (Shell.Current != null)
+        {
+            await Shell.Current.GoToAsync("//MainPage");
+        }
+        else if (Navigation.NavigationStack.Count > 1)
+        {
+            await Navigation.PopToRootAsync(animated: true);
         }
     }
 }
