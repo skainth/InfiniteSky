@@ -1,0 +1,26 @@
+# .NET / Visual Studio / MAUI
+bin/
+obj/
+.vs/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+TestResults/
+*.trx
+*.coverage
+*.coveragexml
+
+# Build outputs & packages
+*.apk
+*.aab
+*.msix
+*.nupkg
+*.snupkg
+packages/
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
