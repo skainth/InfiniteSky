@@ -9,7 +9,7 @@ public class TrackRecord
     [PrimaryKey, AutoIncrement]
     public long Id { get; set; }
 
-    [Unique, Indexed]
+    [Unique]
     public string FilePath { get; set; } = string.Empty;
 
     public string FileName { get; set; } = string.Empty;

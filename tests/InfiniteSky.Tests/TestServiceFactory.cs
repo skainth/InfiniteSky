@@ -29,8 +29,13 @@ public static class TestServiceFactory
     public static ISmartFolderRuleEvaluator? TryCreateSmartFolderRuleEvaluator() =>
         TryResolveService<ISmartFolderRuleEvaluator>();
 
-    public static ITagService? TryCreateTagService() =>
-        TryResolveService<ITagService>();
+    public static ITagService? TryCreateTagService()
+    {
+        var deps = new Dictionary<Type, object>();
+        var imageResize = TryResolveService<IImageResizeService>(deps, allowMissing: true);
+        if (imageResize != null) deps[typeof(IImageResizeService)] = imageResize;
+        return TryResolveService<ITagService>(deps);
+    }
 
     public static IImageResizeService? TryCreateImageResizeService() =>
         TryResolveService<IImageResizeService>();
@@ -94,11 +99,11 @@ public static class TestServiceFactory
             deps[dbType] = dbInstance;
         }
 
-        var tagService = TryResolveService<ITagService>(deps, allowMissing: true);
-        if (tagService != null) deps[typeof(ITagService)] = tagService;
-
         var imageResize = TryResolveService<IImageResizeService>(deps, allowMissing: true);
         if (imageResize != null) deps[typeof(IImageResizeService)] = imageResize;
+
+        var tagService = TryResolveService<ITagService>(deps, allowMissing: true);
+        if (tagService != null) deps[typeof(ITagService)] = tagService;
 
         var fileName = TryResolveService<IFileNameService>(deps, allowMissing: true);
         if (fileName != null) deps[typeof(IFileNameService)] = fileName;

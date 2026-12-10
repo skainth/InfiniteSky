@@ -1,4 +1,14 @@
 using CommunityToolkit.Maui;
+using InfiniteSky.App.Services;
+using InfiniteSky.App.ViewModels;
+using InfiniteSky.App.ViewModels.Lyrics;
+using InfiniteSky.App.Views;
+using InfiniteSky.App.Views.Lyrics;
+using InfiniteSky.Core.Interfaces;
+using InfiniteSky.Core.Services.Lyrics;
+using InfiniteSky.Core.Services.Providers;
+using InfiniteSky.Core.Services.Scanner;
+using InfiniteSky.Core.Services.Tagging;
 using Microsoft.Extensions.Logging;
 
 namespace InfiniteSky.App;
@@ -17,7 +27,95 @@ public static class MauiProgram
         builder.Logging.AddDebug();
 #endif
 
-        // Services, ViewModels, and Pages are registered here in Phase 3 integration.
+        RegisterCoreServices(builder.Services);
+        RegisterPlatformServices(builder.Services);
+        RegisterViewModelsAndPages(builder.Services);
+
         return builder.Build();
+    }
+
+    private static void RegisterCoreServices(IServiceCollection services)
+    {
+        // SQLite databases stored in MAUI AppDataDirectory
+        services.AddSingleton(_ => new LibraryDatabase(Path.Combine(FileSystem.AppDataDirectory, "infinitesky.db3")));
+        services.AddSingleton(_ => new LyricsCacheStore(Path.Combine(FileSystem.AppDataDirectory, "lyrics_cache.db3")));
+
+        // Settings, Scanner & Smart Folder Rules
+        services.AddSingleton<ISecureKeyStore, MauiSecureKeyStore>();
+        services.AddSingleton<ISmartFolderRuleEvaluator, SmartFolderRuleEvaluator>();
+        services.AddSingleton<ISettingsService, SettingsService>();
+        services.AddSingleton<ILibraryScanner, LibraryScannerService>();
+
+        // Tagging, Image Resize, Filename Sanitizer & Safe Write Protocol
+        services.AddSingleton<IImageResizeService, SkiaImageResizeService>();
+        services.AddSingleton<IFileNameService, FileNameSanitizerService>();
+        services.AddSingleton<ITagService, TagLibTagService>();
+        services.AddSingleton<IFileWriteService, SafeFileWriteService>();
+
+        // LRC Parser
+        services.AddSingleton<ILrcParser, LrcParserService>();
+
+        // HTTP & Online Providers (Metadata, Lyrics, Album Art)
+        services.AddSingleton<RateLimitedHttpHelper>(sp =>
+            new RateLimitedHttpHelper(sp.GetService<ISettingsService>()));
+
+        services.AddSingleton<MusicBrainzMetadataProvider>();
+        services.AddSingleton<IMetadataProvider>(sp => sp.GetRequiredService<MusicBrainzMetadataProvider>());
+        services.AddSingleton<IMetadataProvider, AcoustIdMetadataProvider>();
+
+        services.AddSingleton<ILyricsProvider, LrcLibLyricsProvider>();
+        services.AddSingleton<ILyricsProvider, MusixmatchLyricsProvider>();
+        services.AddSingleton<ILyricsAggregator, LyricsAggregatorService>();
+
+        services.AddSingleton<IAlbumArtProvider, CoverArtArchiveProvider>();
+        services.AddSingleton<IAlbumArtProvider, DeezerAlbumArtProvider>();
+        services.AddSingleton<IAlbumArtProvider, ItunesAlbumArtProvider>();
+        services.AddSingleton<IAlbumArtProvider, DiscogsProvider>();
+        services.AddSingleton<IAlbumArtProvider, LastFmProvider>();
+    }
+
+    private static void RegisterPlatformServices(IServiceCollection services)
+    {
+        services.AddSingleton<IAudioPlaybackService, MediaElementPlaybackService>();
+
+#if ANDROID
+        services.AddSingleton<IPlatformFolderService, Platforms.Android.AndroidPlatformFolderService>();
+        services.AddSingleton<IFingerprintService, Platforms.Android.AndroidFingerprintService>();
+#elif WINDOWS
+        services.AddSingleton<IPlatformFolderService, Platforms.Windows.WindowsPlatformFolderService>();
+        services.AddSingleton<IFingerprintService, Platforms.Windows.WindowsFingerprintService>();
+#endif
+    }
+
+    private static void RegisterViewModelsAndPages(IServiceCollection services)
+    {
+        // ViewModels
+        services.AddTransient<HomeViewModel>();
+        services.AddTransient<FileDetailsViewModel>();
+        services.AddTransient<TrackIdentificationViewModel>();
+        services.AddTransient<EditMetadataViewModel>();
+        services.AddTransient<LyricsSearchViewModel>();
+        services.AddTransient<LyricsPreviewViewModel>();
+        services.AddTransient<LyricsSyncViewModel>();
+        services.AddTransient<SettingsViewModel>();
+        services.AddTransient<SourcesViewModel>();
+        services.AddTransient<ProviderDetailViewModel>();
+        services.AddTransient<OnboardingViewModel>();
+
+        // Pages
+        services.AddTransient<HomePage>();
+        services.AddTransient<DesktopMainPage>();
+        services.AddTransient<FileDetailsPage>();
+        services.AddTransient<TrackIdentificationPage>();
+        services.AddTransient<EditMetadataPage>();
+        services.AddTransient<LyricsSearchPage>();
+        services.AddTransient<LyricsPreviewModal>();
+        services.AddTransient<LyricsSyncPage>();
+        services.AddTransient<SettingsPage>();
+        services.AddTransient<SourcesPage>();
+        services.AddTransient<ProviderDetailPage>();
+        services.AddTransient<OnboardingPage>();
+
+        services.AddSingleton<AppShell>();
     }
 }

@@ -588,30 +588,78 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
     public Task OpenLyricsSearchAsync()
     {
         var artists = _tagService.ParseMultiValueField(ArtistsText);
+        var request = new InfiniteSky.App.ViewModels.Lyrics.LyricsSearchRequest
+        {
+            TrackFilePath = FilePath,
+            Title = TitleText,
+            Artists = artists.Count > 0 ? string.Join(", ", artists) : ArtistsText,
+            Album = AlbumText,
+            DurationSeconds = _originalMetadata.TechDetails.Duration.TotalSeconds,
+            MusicBrainzRecordingId = _musicBrainzRecordingId,
+            Isrc = _isrc,
+            ExistingLyrics = LyricsText,
+            ExistingIsSynced = IsSyncedLyrics,
+            ExistingLanguageCode = LyricsLanguageCode,
+            ExistingLyricTagCount = _originalMetadata.ExistingLyricTagCount,
+            OnLyricsSelected = result =>
+            {
+                MainThread.BeginInvokeOnMainThread(() =>
+                {
+                    if (result.Cleared)
+                    {
+                        LyricsText = null;
+                        IsSyncedLyrics = false;
+                    }
+                    else
+                    {
+                        LyricsText = result.Lyrics;
+                        IsSyncedLyrics = result.IsTimeSynced;
+                        if (!string.IsNullOrWhiteSpace(result.LanguageCode))
+                            LyricsLanguageCode = result.LanguageCode;
+
+                        // FR-3.1: Auto-fill empty Lyricist/Composer credits as suggestions without overwriting existing values
+                        if (string.IsNullOrWhiteSpace(LyricistText) && !string.IsNullOrWhiteSpace(result.LyricistCredit))
+                            LyricistText = result.LyricistCredit;
+                        if (string.IsNullOrWhiteSpace(ComposerText) && !string.IsNullOrWhiteSpace(result.ComposerCredit))
+                            ComposerText = result.ComposerCredit;
+                    }
+
+                    UpdateLyricsDisplay();
+                    RecomputeDiffAndPreviews();
+                });
+            }
+        };
+
         return Shell.Current.GoToAsync("LyricsSearchPage", new Dictionary<string, object>
         {
-            ["FilePath"] = FilePath,
-            ["Title"] = TitleText,
-            ["Artist"] = artists.FirstOrDefault() ?? string.Empty,
-            ["Album"] = AlbumText,
-            ["DurationSeconds"] = _originalMetadata.TechDetails.Duration.TotalSeconds,
-            ["MusicBrainzRecordingId"] = _musicBrainzRecordingId ?? string.Empty,
-            ["Isrc"] = _isrc ?? string.Empty,
-            ["ExistingLyrics"] = LyricsText ?? string.Empty,
-            ["ExistingIsSynced"] = IsSyncedLyrics,
-            ["ExistingLyricTagCount"] = _originalMetadata.ExistingLyricTagCount
+            ["Request"] = request
         });
     }
 
     [RelayCommand]
     public Task OpenLyricsSyncAsync()
     {
+        var request = new InfiniteSky.App.ViewModels.Lyrics.LyricsSyncRequest
+        {
+            TrackFilePath = FilePath,
+            TrackTitle = TitleText,
+            ArtistName = ArtistsText,
+            LrcText = LyricsText ?? string.Empty,
+            OnSyncApplied = result =>
+            {
+                MainThread.BeginInvokeOnMainThread(() =>
+                {
+                    LyricsText = result.SyncedLrcText;
+                    IsSyncedLyrics = true;
+                    UpdateLyricsDisplay();
+                    RecomputeDiffAndPreviews();
+                });
+            }
+        };
+
         return Shell.Current.GoToAsync("LyricsSyncPage", new Dictionary<string, object>
         {
-            ["FilePath"] = FilePath,
-            ["Title"] = TitleText,
-            ["Artist"] = ArtistsText,
-            ["LyricsText"] = LyricsText ?? string.Empty
+            ["Request"] = request
         });
     }
 

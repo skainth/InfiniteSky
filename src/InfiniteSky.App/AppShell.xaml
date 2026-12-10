@@ -6,18 +6,8 @@
        Shell.FlyoutBehavior="Disabled">
 
     <ShellContent
-        Title="Home"
-        Route="MainPage">
-        <ShellContent.ContentTemplate>
-            <DataTemplate>
-                <ContentPage Title="InfiniteSky">
-                    <VerticalStackLayout VerticalOptions="Center" HorizontalOptions="Center" Spacing="12" Padding="24">
-                        <Label Text="InfiniteSky Music Organizer" FontSize="24" FontAttributes="Bold" HorizontalTextAlignment="Center" />
-                        <Label Text="Loading library..." HorizontalTextAlignment="Center" />
-                    </VerticalStackLayout>
-                </ContentPage>
-            </DataTemplate>
-        </ShellContent.ContentTemplate>
-    </ShellContent>
+        x:Name="RootShellContent"
+        Title="InfiniteSky"
+        Route="MainPage" />
 
 </Shell>
