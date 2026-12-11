@@ -77,6 +77,26 @@ This document captures mandatory platform-specific and UX engineering guardrails
 
 - **Labels:** Online lookup = `Search`; manual edit = `Edit`.
 - **Prominence:** `Search` = primary accent button; `+ Folder`, `Sources`, `Settings`, `Save`, `All`/`MP3`/`FLAC` = calm secondary buttons.
-- **Save Gating:** `Save` and `Ctrl+S` enabled only when `HasUnsavedChanges == true` (disabled state `Opacity = 0.42`).
-- **Credits & More:** Expanded by default on both Desktop and Mobile.
-- **Desktop Proportions:** Non-home content max-width `680–840 px` centered; primary text inputs `≤ 520 px`; `Year` `96 px`, `Genre` `260 px`, `Track #/Total` `72–84 px`; action buttons content-sized.
+- **Save Gating:** `Save` and `Ctrl+S` enabled only when `HasUnsavedChanges == true` (disabled state `Opacity = 0.42`; enabled dirty state highlights in primary accent color).
+- **Credits & More:** Expanded by default on both Desktop and Mobile, with dynamic `Collapse ▲` / `Expand ▾` button text.
+- **Desktop Proportions:** Non-home content max-width `680–840 px` centered; right-pane header, audio scrubber, form cards, and bottom destination bar share one unified `HorizontalOptions="Fill"` + `MaximumWidthRequest="868"` column (never set `HorizontalOptions="Start"` on `AudioScrubberView` on WinUI 3, which shrink-wraps its width); primary text inputs `≤ 540 px`; `Year` `96 px`, `Track #/Total` `72–84 px`; action buttons content-sized.
+
+---
+
+## 8. Data-Flow, Concurrency & Desktop Lifecycle Guardrails
+
+- **On-Demand Album Art Fetching (No Click Spam / No Cross-Track Races):**
+  - Never call `FetchOnlineAlbumArtAsync()` automatically inside `EditMetadataViewModel.LoadFileAsync()`.
+  - Trigger online art lookup only via the explicit `FetchOnlineAlbumArtCommand` (`🔍 Find Art`), cancel any prior `CancellationTokenSource` when switching tracks, filter by `ProviderConfig.IsEnabled` + `Priority`, run enabled providers in parallel via `Task.WhenAll`, and verify `FilePath == targetPath` before mutating `ArtCandidates`.
+- **Prevent Duplicate Queries, Loads & Scroll Resets:**
+  - Guard `HomeViewModel.InitializeAsync()` with `_isInitializing` so setting `SelectedSortIndex` and rebuilding `SourceFolderOptions` never fires redundant `QueryTracksAsync()` or `SaveAsync()` calls.
+  - Debounce `OnSearchQueryChanged` (`160 ms`) and cancel superseded SQLite queries via `_queryCts`.
+  - Update `HomeViewModel.Tracks` in place (preserving `ThumbnailPath` and `CollectionView` scroll position) whenever the ordered `FilePath` list is unchanged on back-navigation.
+  - Suppress re-entrant `SelectionChanged` (`_suppressSelectionChanged`) during programmatic selection in `DesktopMainPage`, and restore visual selection if the user declines discarding unsaved edits.
+  - ViewModels own calling `IAudioPlaybackService.LoadAsync(path, knownDuration)` (passing `meta.TechDetails.Duration` so `MediaElementPlaybackService` skips redundant `TagLib.File.Create` reads); `AudioScrubberView.OnFilePathChanged` must only sync UI state rather than invoking `LoadAsync` concurrently.
+- **Stale File Crash Prevention & Window Close Guard:**
+  - Always check `File.Exists(path)` and catch `FileNotFoundException` / `IOException` inside `EditMetadataViewModel.LoadFileAsync()` and `FileDetailsViewModel.LoadFileAsync()`, surfacing an inline recovery card (`↻ Rescan Folders` / `Remove from Index`) instead of throwing unobserved task exceptions.
+  - Run a non-blocking incremental startup scan once per session in `HomeViewModel.InitializeAsync()` so externally moved/deleted tracks reconcile automatically.
+  - On Windows (`#if WINDOWS`), hook `AppWindow.Closing` on `DesktopMainPage` to cancel close and confirm `"Discard unsaved changes?"` when `HasUnsavedChanges == true`.
+- **Verified-Only API Key Status:**
+  - Never set `ProviderConnectionStatus.Connected` on raw key save without verification. Save with `ProviderConnectionStatus.KeySavedUnverified` and automatically run `TestConnectionAsync()` (leaving `KeySavedUnverified` if offline rather than falsely reporting `Connected` or `KeyInvalid`).

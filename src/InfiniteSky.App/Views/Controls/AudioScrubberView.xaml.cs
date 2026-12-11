@@ -81,22 +81,16 @@ public partial class AudioScrubberView : ContentView
         {
             view.AttachAndSubscribe(newService);
             view.SyncUiFromService(newService);
-
-            if (!string.IsNullOrWhiteSpace(view.FilePath))
-            {
-                _ = newService.LoadAsync(view.FilePath);
-            }
         }
     }
 
     private static void OnFilePathChanged(BindableObject bindable, object oldValue, object newValue)
     {
-        if (bindable is AudioScrubberView view &&
-            newValue is string path &&
-            !string.IsNullOrWhiteSpace(path) &&
-            view.PlaybackService != null)
+        // ViewModels own calling PlaybackService.LoadAsync(path, knownDuration) to avoid
+        // concurrent duplicate loads and redundant TagLib reads. Just sync UI state here.
+        if (bindable is AudioScrubberView view && view.PlaybackService != null)
         {
-            _ = view.PlaybackService.LoadAsync(path);
+            view.SyncUiFromService(view.PlaybackService);
         }
     }
 

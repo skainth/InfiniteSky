@@ -65,14 +65,24 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
     private string? _selectedDestinationLabel;
     private bool _destinationOverriddenByUser;
     private bool _isLoading;
+    private CancellationTokenSource? _artFetchCts;
+
+    /// <summary>
+    /// True when hosted inline in the Windows DesktopMainPage right pane so Search returns
+    /// directly to this inspector instead of pushing a duplicate EditMetadataPage.
+    /// </summary>
+    public bool IsInlineDesktopMode { get; set; }
 
     public IAudioPlaybackService PlaybackService => _playbackService;
 
     /// <summary>
     /// Raised after a file is saved so an inline host (such as DesktopMainPage) can refresh
-    /// the library list and keep the saved track selected.
+    /// the library list, keep the saved track selected, and display a confirmation toast.
     /// </summary>
     public event EventHandler<string>? FileSaved;
+    public event EventHandler<string>? ToastRequested;
+    public event EventHandler<string>? RemoveMissingTrackRequested;
+    public event EventHandler? RescanLibraryRequested;
 
     public ObservableCollection<ArtCandidateDisplayItem> ArtCandidates { get; } = new();
     public ObservableCollection<string> ArtistSuggestions { get; } = new();
@@ -84,6 +94,11 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
     [ObservableProperty] private string _originalExtension = ".mp3";
     [ObservableProperty] private bool _isBusy;
     [ObservableProperty] private bool _hasUnsavedChanges;
+    [ObservableProperty] private bool _isFileMissing;
+    [ObservableProperty] private string _missingFileMessage = string.Empty;
+    [ObservableProperty] private string _loadErrorMessage = string.Empty;
+    [ObservableProperty] private string _yearValidationError = string.Empty;
+    [ObservableProperty] private string _renameSkippedHint = string.Empty;
 
     // Essential fields
     [ObservableProperty] private string _titleText = string.Empty;
@@ -150,6 +165,9 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
     [ObservableProperty] private bool _removeAlbumArt;
     [ObservableProperty] private bool _showAutoResizeNotice;
     [ObservableProperty] private string _artSectionHeader = "ALBUM ART";
+    [ObservableProperty] private bool _isFetchingArt;
+    [ObservableProperty] private string _artFetchStatus = string.Empty;
+    [ObservableProperty] private bool _hasOnlineArtCandidates;
 
     // Lyrics summary
     [ObservableProperty] private string? _lyricsText;
@@ -230,6 +248,17 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
 
     public async Task LoadFileAsync(string path, TrackMatchCandidate? candidate = null)
     {
+        // Cancel any in-flight online album art lookup for a previously selected track.
+        _artFetchCts?.Cancel();
+        _artFetchCts?.Dispose();
+        _artFetchCts = null;
+        IsFetchingArt = false;
+        ArtFetchStatus = string.Empty;
+        HasOnlineArtCandidates = false;
+        IsFileMissing = false;
+        MissingFileMessage = string.Empty;
+        LoadErrorMessage = string.Empty;
+
         _isLoading = true;
         IsBusy = true;
         try
@@ -241,7 +270,30 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
             _selectedDestinationPath = null;
             _selectedDestinationLabel = null;
 
-            var meta = await _tagService.ReadMetadataAsync(path);
+            if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+            {
+                await HandleMissingFileAsync(path);
+                return;
+            }
+
+            TrackMetadata meta;
+            try
+            {
+                meta = await _tagService.ReadMetadataAsync(path);
+            }
+            catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+            {
+                await HandleMissingFileAsync(path);
+                return;
+            }
+            catch (Exception ex)
+            {
+                await _playbackService.ReleaseFileHandleAsync();
+                LoadErrorMessage = $"Could not read audio tags: {ex.Message}";
+                HasUnsavedChanges = false;
+                return;
+            }
+
             _originalMetadata = meta.Clone();
 
             var fileInfo = new FileInfo(path);
@@ -267,31 +319,18 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
             LyricsLanguageCode = string.IsNullOrWhiteSpace(meta.LyricsLanguageCode) ? "eng" : meta.LyricsLanguageCode;
 
             _musicBrainzRecordingId = meta.MusicBrainzRecordingId;
+            _musicBrainzReleaseId = null;
+            _musicBrainzReleaseGroupId = null;
             _acoustId = meta.AcoustId;
             _isrc = meta.Isrc;
 
             // Overlay candidate if one was selected from TrackIdentificationPage
             if (candidate != null)
             {
-                if (!string.IsNullOrWhiteSpace(candidate.Title)) TitleText = candidate.Title;
-                if (candidate.Artists.Count > 0) ArtistsText = _tagService.FormatMultiValueField(candidate.Artists, _settings.TagSeparator);
-                if (!string.IsNullOrWhiteSpace(candidate.Album)) AlbumText = candidate.Album;
-                if (candidate.Year.HasValue) YearText = candidate.Year.Value.ToString();
-                if (candidate.Genres.Count > 0) GenreText = _tagService.FormatMultiValueField(candidate.Genres, _settings.TagSeparator);
-                if (candidate.AlbumArtists.Count > 0) AlbumArtistText = _tagService.FormatMultiValueField(candidate.AlbumArtists, _settings.TagSeparator);
-                if (candidate.TrackNumber.HasValue) TrackNumberText = candidate.TrackNumber.Value.ToString();
-                if (candidate.TrackTotal.HasValue) TrackTotalText = candidate.TrackTotal.Value.ToString();
-                if (!string.IsNullOrWhiteSpace(candidate.Lyricist)) LyricistText = candidate.Lyricist;
-                if (!string.IsNullOrWhiteSpace(candidate.Composer)) ComposerText = candidate.Composer;
-
-                _musicBrainzRecordingId = candidate.MusicBrainzRecordingId ?? _musicBrainzRecordingId;
-                _musicBrainzReleaseId = candidate.MusicBrainzReleaseId;
-                _musicBrainzReleaseGroupId = candidate.MusicBrainzReleaseGroupId;
-                _acoustId = candidate.AcoustId ?? _acoustId;
-                _isrc = candidate.Isrc ?? _isrc;
+                ApplyCandidateFieldsCore(candidate);
             }
 
-            // Populate album art candidates
+            // Populate album art candidates (embedded only; online art is fetched explicitly on demand)
             ArtCandidates.Clear();
             SelectedArtCandidate = null;
             KeepExistingArt = true;
@@ -314,15 +353,17 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
                 ArtCandidates.Add(item);
                 SelectedArtCandidate = item;
                 ShowAutoResizeNotice = embeddedCandidate.NeedsAutoResize;
+                ArtSectionHeader = "ALBUM ART (1 embedded)";
             }
             else
             {
                 ShowAutoResizeNotice = false;
+                ArtSectionHeader = "ALBUM ART";
             }
 
             RefreshSelectedArtPreview();
             UpdateLyricsDisplay();
-            await _playbackService.LoadAsync(path);
+            await _playbackService.LoadAsync(path, meta.TechDetails.Duration);
         }
         finally
         {
@@ -330,11 +371,98 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
             IsBusy = false;
         }
 
-        RecomputeDiffAndPreviews();
-        IsCreditsExpanded = true;
+        if (!IsFileMissing && string.IsNullOrWhiteSpace(LoadErrorMessage))
+        {
+            RecomputeDiffAndPreviews();
+            IsCreditsExpanded = true;
+        }
+    }
 
-        // Fetch online album art in background if providers exist
-        _ = FetchOnlineAlbumArtAsync();
+    /// <summary>
+    /// Applies a selected online match candidate directly into the currently loaded track's editor,
+    /// preserving _originalMetadata so changed-field indicators, Revert buttons, and Save highlight update immediately.
+    /// </summary>
+    public void ApplyMatchCandidate(TrackMatchCandidate candidate)
+    {
+        if (candidate == null || string.IsNullOrWhiteSpace(FilePath) || IsFileMissing)
+            return;
+
+        _isLoading = true;
+        try
+        {
+            ApplyCandidateFieldsCore(candidate);
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+
+        RecomputeDiffAndPreviews();
+        var src = string.IsNullOrWhiteSpace(candidate.MatchSource) ? "Online Search" : candidate.MatchSource;
+        ToastRequested?.Invoke(this, $"✓ Metadata loaded from {src} — review changes & save");
+    }
+
+    private void ApplyCandidateFieldsCore(TrackMatchCandidate candidate)
+    {
+        if (!string.IsNullOrWhiteSpace(candidate.Title)) TitleText = candidate.Title;
+        if (candidate.Artists.Count > 0) ArtistsText = _tagService.FormatMultiValueField(candidate.Artists, _settings.TagSeparator);
+        if (!string.IsNullOrWhiteSpace(candidate.Album)) AlbumText = candidate.Album;
+        if (candidate.Year.HasValue) YearText = candidate.Year.Value.ToString();
+        if (candidate.Genres.Count > 0) GenreText = _tagService.FormatMultiValueField(candidate.Genres, _settings.TagSeparator);
+        if (candidate.AlbumArtists.Count > 0) AlbumArtistText = _tagService.FormatMultiValueField(candidate.AlbumArtists, _settings.TagSeparator);
+        if (candidate.TrackNumber.HasValue) TrackNumberText = candidate.TrackNumber.Value.ToString();
+        if (candidate.TrackTotal.HasValue) TrackTotalText = candidate.TrackTotal.Value.ToString();
+        if (!string.IsNullOrWhiteSpace(candidate.Lyricist)) LyricistText = candidate.Lyricist;
+        if (!string.IsNullOrWhiteSpace(candidate.Composer)) ComposerText = candidate.Composer;
+
+        _musicBrainzRecordingId = candidate.MusicBrainzRecordingId ?? _musicBrainzRecordingId;
+        _musicBrainzReleaseId = candidate.MusicBrainzReleaseId ?? _musicBrainzReleaseId;
+        _musicBrainzReleaseGroupId = candidate.MusicBrainzReleaseGroupId ?? _musicBrainzReleaseGroupId;
+        _acoustId = candidate.AcoustId ?? _acoustId;
+        _isrc = candidate.Isrc ?? _isrc;
+    }
+
+    private async Task HandleMissingFileAsync(string path)
+    {
+        await _playbackService.ReleaseFileHandleAsync();
+        _originalMetadata = new TrackMetadata();
+        TitleText = string.Empty;
+        ArtistsText = string.Empty;
+        AlbumText = string.Empty;
+        YearText = string.Empty;
+        GenreText = string.Empty;
+        AlbumArtistText = string.Empty;
+        TrackNumberText = string.Empty;
+        TrackTotalText = string.Empty;
+        LyricistText = string.Empty;
+        ComposerText = string.Empty;
+        CommentsText = string.Empty;
+        LyricsText = null;
+        IsSyncedLyrics = false;
+        ArtCandidates.Clear();
+        SelectedArtCandidate = null;
+        RefreshSelectedArtPreview();
+        UpdateLyricsDisplay();
+        HasUnsavedChanges = false;
+        IsFileMissing = true;
+        MissingFileMessage = $"This file no longer exists on disk:\n{path}\n\nIt may have been moved, renamed, or deleted outside InfiniteSky.";
+    }
+
+    [RelayCommand]
+    private void RequestRemoveMissingTrack()
+    {
+        if (string.IsNullOrWhiteSpace(FilePath)) return;
+        var missingPath = FilePath;
+        IsFileMissing = false;
+        MissingFileMessage = string.Empty;
+        FilePath = string.Empty;
+        RemoveMissingTrackRequested?.Invoke(this, missingPath);
+    }
+
+    [RelayCommand]
+    private void RequestRescanLibrary()
+    {
+        RescanLibraryRequested?.Invoke(this, EventArgs.Empty);
     }
 
     partial void OnTitleTextChanged(string value) => RecomputeDiffAndPreviews();
@@ -644,51 +772,136 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
         var displayItem = new ArtCandidateDisplayItem(candidate);
         ArtCandidates.Insert(0, displayItem);
         SelectArtCandidate(displayItem);
+        HasOnlineArtCandidates = ArtCandidates.Any(a => !a.Candidate.IsExistingEmbedded);
         ArtSectionHeader = $"ALBUM ART ({ArtCandidates.Count})";
     }
 
-    private async Task FetchOnlineAlbumArtAsync()
+    [RelayCommand]
+    public async Task FetchOnlineAlbumArtAsync()
     {
-        if (_artProviders.Count == 0) return;
+        if (_artProviders.Count == 0 || string.IsNullOrWhiteSpace(FilePath) || IsFileMissing)
+            return;
 
         var artists = _tagService.ParseMultiValueField(ArtistsText);
         var query = new AlbumArtQuery
         {
-            Title = TitleText,
+            Title = TitleText.Trim(),
             Artist = artists.FirstOrDefault() ?? string.Empty,
-            Album = AlbumText,
+            Album = AlbumText.Trim(),
             MusicBrainzReleaseId = _musicBrainzReleaseId,
             MusicBrainzReleaseGroupId = _musicBrainzReleaseGroupId
         };
 
         if (string.IsNullOrWhiteSpace(query.Title) && string.IsNullOrWhiteSpace(query.Album))
-            return;
-
-        var fetched = new List<AlbumArtCandidate>();
-        foreach (var provider in _artProviders)
         {
-            try
-            {
-                var results = await provider.SearchArtAsync(query);
-                fetched.AddRange(results);
-            }
-            catch
-            {
-                // Continue with remaining providers.
-            }
+            ArtFetchStatus = "Enter a Title or Album first to search online cover art.";
+            return;
         }
 
-        if (fetched.Count > 0)
-        {
-            MainThread.BeginInvokeOnMainThread(() =>
-            {
-                foreach (var art in fetched.OrderBy(a => a.ProviderPriority))
-                {
-                    ArtCandidates.Add(new ArtCandidateDisplayItem(art));
-                }
+        _artFetchCts?.Cancel();
+        _artFetchCts?.Dispose();
+        _artFetchCts = new CancellationTokenSource();
+        var ct = _artFetchCts.Token;
+        var targetPath = FilePath;
 
-                ArtSectionHeader = $"ALBUM ART ({ArtCandidates.Count} available)";
-            });
+        IsFetchingArt = true;
+        ArtFetchStatus = "Searching online album art…";
+        try
+        {
+            var latestSettings = await _settingsService.LoadAsync(ct);
+            var providerConfigs = latestSettings.Providers
+                .Where(p => p.Category == ProviderCategory.AlbumArt)
+                .ToDictionary(p => p.Id, StringComparer.OrdinalIgnoreCase);
+
+            var enabledProviders = _artProviders
+                .Where(p => !providerConfigs.TryGetValue(p.ProviderId, out var cfg) || cfg.IsEnabled)
+                .OrderBy(p => providerConfigs.TryGetValue(p.ProviderId, out var cfg) ? cfg.Priority : 99)
+                .ToList();
+
+            if (enabledProviders.Count == 0)
+            {
+                ArtFetchStatus = "All album art providers are disabled in Sources & API Keys.";
+                return;
+            }
+
+            var hadNetworkError = false;
+            var tasks = enabledProviders.Select(async (provider, idx) =>
+            {
+                try
+                {
+                    var results = await provider.SearchArtAsync(query, ct);
+                    foreach (var r in results)
+                        r.ProviderPriority = idx;
+                    return results;
+                }
+                catch (OperationCanceledException)
+                {
+                    return new List<AlbumArtCandidate>();
+                }
+                catch
+                {
+                    hadNetworkError = true;
+                    return new List<AlbumArtCandidate>();
+                }
+            }).ToList();
+
+            var batches = await Task.WhenAll(tasks);
+            if (ct.IsCancellationRequested || !string.Equals(FilePath, targetPath, StringComparison.OrdinalIgnoreCase))
+                return;
+
+            var fetched = batches
+                .SelectMany(b => b)
+                .OrderBy(a => a.ProviderPriority)
+                .ToList();
+
+            var existingUrls = new HashSet<string>(
+                ArtCandidates
+                    .Select(a => a.Candidate.ImageUrl)
+                    .Where(u => !string.IsNullOrWhiteSpace(u))!,
+                StringComparer.OrdinalIgnoreCase);
+
+            var addedCount = 0;
+            foreach (var art in fetched)
+            {
+                if (!string.IsNullOrWhiteSpace(art.ImageUrl) && !existingUrls.Add(art.ImageUrl))
+                    continue;
+
+                ArtCandidates.Add(new ArtCandidateDisplayItem(art));
+                addedCount++;
+            }
+
+            HasOnlineArtCandidates = ArtCandidates.Any(a => !a.Candidate.IsExistingEmbedded);
+            ArtSectionHeader = $"ALBUM ART ({ArtCandidates.Count} available)";
+
+            if (addedCount > 0)
+            {
+                var sources = fetched
+                    .Select(a => a.ProviderName)
+                    .Where(n => !string.IsNullOrWhiteSpace(n))
+                    .Distinct(StringComparer.OrdinalIgnoreCase);
+                ArtFetchStatus = $"Found {addedCount} cover{(addedCount == 1 ? "" : "s")} ({string.Join(", ", sources)}) — click a tile to apply.";
+            }
+            else if (HasOnlineArtCandidates)
+            {
+                ArtFetchStatus = "Online covers already loaded below.";
+            }
+            else
+            {
+                ArtFetchStatus = hadNetworkError
+                    ? "Could not reach some cover art servers — check your connection or pick a local image."
+                    : "No online cover art found — try refining Title/Album or use Change Art.";
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Switched tracks or restarted art search.
+        }
+        finally
+        {
+            if (string.Equals(FilePath, targetPath, StringComparison.OrdinalIgnoreCase))
+            {
+                IsFetchingArt = false;
+            }
         }
     }
 
@@ -732,10 +945,22 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
 
     [RelayCommand]
     public Task ReSearchAsync()
-        => Shell.Current.GoToAsync("TrackIdentificationPage", new Dictionary<string, object>
+    {
+        var navParams = new Dictionary<string, object>
         {
             ["FilePath"] = FilePath
-        });
+        };
+
+        if (IsInlineDesktopMode)
+        {
+            navParams["OnCandidateSelected"] = (Action<TrackMatchCandidate>)(candidate =>
+            {
+                MainThread.BeginInvokeOnMainThread(() => ApplyMatchCandidate(candidate));
+            });
+        }
+
+        return Shell.Current.GoToAsync("TrackIdentificationPage", navParams);
+    }
 
     [RelayCommand]
     public Task OpenLyricsSearchAsync()
@@ -909,6 +1134,11 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
                 }
 
                 HomeViewModel.PendingSelectedFilePath = result.FinalFilePath;
+                var savedName = Path.GetFileName(result.FinalFilePath);
+                var toastMsg = !string.IsNullOrWhiteSpace(_selectedDestinationLabel)
+                    ? $"✓ Saved & moved to {_selectedDestinationLabel}: {savedName}"
+                    : $"✓ Saved: {savedName}";
+                ToastRequested?.Invoke(this, toastMsg);
                 FileSaved?.Invoke(this, result.FinalFilePath);
 
                 // Navigate back to Home screen with the recently edited file pre-selected (FR-6.5)
@@ -966,7 +1196,7 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
         meta.Artists = artists;
         meta.Album = AlbumText.Trim();
         meta.AlbumArtists = albumArtists;
-        meta.Year = int.TryParse(YearText.Trim(), out var y) ? y : null;
+        meta.Year = int.TryParse(YearText.Trim(), out var y) && y >= 1000 && y <= 2100 ? y : null;
         meta.TrackNumber = int.TryParse(TrackNumberText.Trim(), out var tn) ? tn : null;
         meta.TrackTotal = int.TryParse(TrackTotalText.Trim(), out var tt) ? tt : null;
         meta.Genres = genres;
@@ -1087,6 +1317,17 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
         HasUnsavedChanges = IsTitleChanged || IsArtistsChanged || IsAlbumChanged || IsYearChanged || IsGenreChanged
                          || CreditsChangedCount > 0 || lyricsChanged || artChanged;
 
+        // Inline validation hints
+        var trimmedYear = YearText.Trim();
+        if (!string.IsNullOrEmpty(trimmedYear) && (!int.TryParse(trimmedYear, out var parsedYr) || parsedYr < 1000 || parsedYr > 2100))
+        {
+            YearValidationError = "Enter a 4-digit year (e.g. 1998) — invalid text will not be saved.";
+        }
+        else
+        {
+            YearValidationError = string.Empty;
+        }
+
         // Live resulting filename
         if (_fileNameService.HasRequiredRenameFields(TitleText, parsedArtists))
         {
@@ -1095,10 +1336,12 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
                 parsedArtists,
                 OriginalExtension,
                 _settings.InvalidCharStrategy);
+            RenameSkippedHint = string.Empty;
         }
         else
         {
             LiveResultFileName = Path.GetFileName(FilePath);
+            RenameSkippedHint = "Fill both Title and Artists to auto-rename file on save.";
         }
 
         // Smart Folder Rule evaluation

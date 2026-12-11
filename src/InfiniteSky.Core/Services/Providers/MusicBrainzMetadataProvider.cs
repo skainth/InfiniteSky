@@ -19,6 +19,7 @@ public sealed class MusicBrainzMetadataProvider : IMetadataProvider
 
     public string ProviderId => "musicbrainz";
     public string DisplayName => "MusicBrainz";
+    public string? LastError { get; private set; }
 
     public Task<List<TrackMatchCandidate>> LookupByFingerprintAsync(
         FingerprintResult fingerprint,
@@ -34,6 +35,7 @@ public sealed class MusicBrainzMetadataProvider : IMetadataProvider
         string? album,
         CancellationToken ct = default)
     {
+        LastError = null;
         var queryParts = new List<string>();
         if (!string.IsNullOrWhiteSpace(title))
         {
@@ -56,10 +58,14 @@ public sealed class MusicBrainzMetadataProvider : IMetadataProvider
         var luceneQuery = string.Join(" AND ", queryParts);
         var url = $"{BaseUrl}/recording/?query={Uri.EscapeDataString(luceneQuery)}&fmt=json&limit=10";
 
-        var (success, _, body) = await _http.GetStringAsync(url, rateLimitMusicBrainz: true, ct: ct)
+        var (success, statusCode, body) = await _http.GetStringAsync(url, rateLimitMusicBrainz: true, ct: ct)
             .ConfigureAwait(false);
         if (!success || string.IsNullOrWhiteSpace(body))
         {
+            LastError = statusCode == System.Net.HttpStatusCode.ServiceUnavailable ||
+                        statusCode == System.Net.HttpStatusCode.TooManyRequests
+                ? "MusicBrainz is temporarily rate-limiting requests — wait a few seconds and retry."
+                : $"MusicBrainz search failed (HTTP {(int)statusCode}).";
             return new List<TrackMatchCandidate>();
         }
 

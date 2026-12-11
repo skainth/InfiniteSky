@@ -221,7 +221,10 @@ public class MediaElementPlaybackService : IAudioPlaybackService
     }
 #endif
 
-    public async Task LoadAsync(string filePath, CancellationToken ct = default)
+    public Task LoadAsync(string filePath, CancellationToken ct = default)
+        => LoadAsync(filePath, knownDuration: null, ct);
+
+    public async Task LoadAsync(string filePath, TimeSpan? knownDuration, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
             return;
@@ -235,7 +238,9 @@ public class MediaElementPlaybackService : IAudioPlaybackService
 
             _currentFilePath = filePath;
             _position = TimeSpan.Zero;
-            _duration = ReadTagDurationFallback(filePath);
+            _duration = knownDuration.HasValue && knownDuration.Value > TimeSpan.Zero
+                ? knownDuration.Value
+                : ReadTagDurationFallback(filePath);
             _isPlaying = false;
 
             var player = EnsureWinPlayer();
@@ -256,7 +261,9 @@ public class MediaElementPlaybackService : IAudioPlaybackService
 
             _currentFilePath = filePath;
             _position = TimeSpan.Zero;
-            _duration = ReadTagDurationFallback(filePath);
+            _duration = knownDuration.HasValue && knownDuration.Value > TimeSpan.Zero
+                ? knownDuration.Value
+                : ReadTagDurationFallback(filePath);
             _isPlaying = false;
             _pendingPlayAfterOpen = false;
 

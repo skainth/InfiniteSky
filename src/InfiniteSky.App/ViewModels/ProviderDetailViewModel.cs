@@ -153,7 +153,8 @@ public partial class ProviderDetailViewModel : ObservableObject, IQueryAttributa
 
             await _keyStore.SetKeyAsync(_provider.Id, trimmed);
             HasSavedKey = true;
-            _provider.Status = ProviderConnectionStatus.Connected;
+            _provider.Status = ProviderConnectionStatus.KeySavedUnverified;
+            _provider.LastVerifiedUtc = null;
         }
 
         if (_provider.UsesContactEmail)
@@ -163,7 +164,16 @@ public partial class ProviderDetailViewModel : ObservableObject, IQueryAttributa
 
         await _settingsService.SaveAsync(_settings);
         ConnectionStatus = _provider.Status;
-        StatusDetailText = "Saved securely.";
+
+        if (_provider.RequiresApiKey)
+        {
+            StatusDetailText = "Key saved — verifying connection…";
+            await TestConnectionAsync();
+        }
+        else
+        {
+            StatusDetailText = "Saved securely.";
+        }
     }
 
     [RelayCommand]
@@ -231,25 +241,51 @@ public partial class ProviderDetailViewModel : ObservableObject, IQueryAttributa
 
             if (testResult is { } res)
             {
-                _provider.Status = res.Success
-                    ? (_provider.RequiresApiKey ? ProviderConnectionStatus.Connected : ProviderConnectionStatus.NoKeyNeeded)
-                    : ProviderConnectionStatus.KeyInvalid;
-                _provider.LastVerifiedUtc = res.Success ? DateTime.UtcNow : null;
+                var isNetworkFailure = !res.Success &&
+                    (res.Message.Contains("Connection failed", StringComparison.OrdinalIgnoreCase) ||
+                     res.Message.Contains("timed out", StringComparison.OrdinalIgnoreCase) ||
+                     res.Message.Contains("No such host", StringComparison.OrdinalIgnoreCase));
+
+                if (res.Success)
+                {
+                    _provider.Status = _provider.RequiresApiKey
+                        ? ProviderConnectionStatus.Connected
+                        : ProviderConnectionStatus.NoKeyNeeded;
+                    _provider.LastVerifiedUtc = DateTime.UtcNow;
+                }
+                else if (isNetworkFailure && _provider.RequiresApiKey && HasSavedKey)
+                {
+                    _provider.Status = ProviderConnectionStatus.KeySavedUnverified;
+                    _provider.LastVerifiedUtc = null;
+                }
+                else
+                {
+                    _provider.Status = ProviderConnectionStatus.KeyInvalid;
+                    _provider.LastVerifiedUtc = null;
+                }
+
                 await _settingsService.SaveAsync(_settings);
 
                 ConnectionStatus = _provider.Status;
-                StatusDetailText = res.Success ? $"✓ {res.Message}" : $"✕ {res.Message}";
+                StatusDetailText = res.Success
+                    ? $"✓ {res.Message}"
+                    : isNetworkFailure
+                        ? $"⚠ Key saved locally — couldn't reach server to verify ({res.Message})"
+                        : $"✕ {res.Message}";
             }
             else
             {
-                StatusDetailText = "Provider service not registered for live testing yet.";
+                StatusDetailText = "Key saved (live verification not available for this provider).";
             }
         }
         catch (Exception ex)
         {
-            _provider.Status = ProviderConnectionStatus.KeyInvalid;
+            _provider.Status = _provider.RequiresApiKey && HasSavedKey
+                ? ProviderConnectionStatus.KeySavedUnverified
+                : ProviderConnectionStatus.KeyInvalid;
+            await _settingsService.SaveAsync(_settings);
             ConnectionStatus = _provider.Status;
-            StatusDetailText = $"✕ Connection failed: {ex.Message}";
+            StatusDetailText = $"⚠ Couldn't verify connection: {ex.Message}";
         }
         finally
         {
@@ -268,9 +304,10 @@ public partial class ProviderDetailViewModel : ObservableObject, IQueryAttributa
         {
             StatusDetailText = _provider.Status switch
             {
-                ProviderConnectionStatus.Connected => "✓ Key configured",
+                ProviderConnectionStatus.Connected => "✓ Key verified",
                 ProviderConnectionStatus.NoKeyNeeded => "✓ No key needed",
                 ProviderConnectionStatus.KeyRequiredNotSet => "⚠ Key not set",
+                ProviderConnectionStatus.KeySavedUnverified => "Key saved — tap Test Connection to verify",
                 ProviderConnectionStatus.KeyInvalid => "✕ Key invalid",
                 _ => string.Empty
             };

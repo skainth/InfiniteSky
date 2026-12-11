@@ -113,6 +113,20 @@ public partial class FileDetailsViewModel : ObservableObject, IQueryAttributable
             FileName = Path.GetFileName(path);
             FolderPath = Path.GetDirectoryName(path) ?? string.Empty;
 
+            if (!File.Exists(path))
+            {
+                var page = Shell.Current?.CurrentPage;
+                if (page != null)
+                {
+                    await page.DisplayAlertAsync("File Not Found", $"This file no longer exists on disk:\n{path}", "OK");
+                }
+                if (Shell.Current != null)
+                {
+                    await Shell.Current.GoToAsync("..");
+                }
+                return;
+            }
+
             var meta = await _tagService.ReadMetadataAsync(path);
             Metadata = meta;
 
@@ -190,7 +204,7 @@ public partial class FileDetailsViewModel : ObservableObject, IQueryAttributable
                 : $"{tech.Duration.Minutes:D2}:{tech.Duration.Seconds:D2}";
             EncoderDisplay = string.IsNullOrWhiteSpace(tech.EncoderInfo) ? "—" : tech.EncoderInfo;
 
-            await _playbackService.LoadAsync(path);
+            await _playbackService.LoadAsync(path, tech.Duration);
         }
         finally
         {

@@ -11,6 +11,8 @@ public interface IAudioPlaybackService
     event EventHandler<bool>? PlaybackStateChanged;
 
     Task LoadAsync(string filePath, CancellationToken ct = default);
+    Task LoadAsync(string filePath, TimeSpan? knownDuration, CancellationToken ct = default)
+        => LoadAsync(filePath, ct);
     Task PlayAsync();
     Task PauseAsync();
     Task TogglePlayPauseAsync();

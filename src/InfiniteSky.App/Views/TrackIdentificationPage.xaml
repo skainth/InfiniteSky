@@ -11,6 +11,7 @@
     <ContentPage.Resources>
         <ResourceDictionary>
             <conv:StringNotEmptyConverter x:Key="StrNotEmpty" />
+            <conv:InverseBoolConverter x:Key="InvBool" />
         </ResourceDictionary>
     </ContentPage.Resources>
 
@@ -18,7 +19,7 @@
         <ToolbarItem Text="Manual 🔍" Command="{Binding SkipToManualSearchCommand}" />
     </ContentPage.ToolbarItems>
 
-    <Grid Padding="16" RowDefinitions="Auto,*" MaximumWidthRequest="740" HorizontalOptions="Center">
+    <Grid Padding="16" RowDefinitions="Auto,Auto,*" MaximumWidthRequest="740" HorizontalOptions="Center">
         <!-- Missing AcoustID Key Notice -->
         <Border Grid.Row="0"
                 IsVisible="{Binding HasAcoustIdNotice}"
@@ -27,12 +28,24 @@
                 StrokeThickness="1"
                 StrokeShape="RoundRectangle 10"
                 Padding="10"
-                Margin="0,0,0,10">
+                Margin="0,0,0,8">
             <Label Text="{Binding AcoustIdNotice}" TextColor="#92400E" FontSize="12" />
         </Border>
 
+        <!-- Actionable Provider / Network Error Banner -->
+        <Border Grid.Row="1"
+                IsVisible="{Binding HasErrorBanner}"
+                BackgroundColor="#FEE2E2"
+                Stroke="#DC2626"
+                StrokeThickness="1"
+                StrokeShape="RoundRectangle 10"
+                Padding="10"
+                Margin="0,0,0,8">
+            <Label Text="{Binding ErrorBannerText}" TextColor="#991B1B" FontSize="12" />
+        </Border>
+
         <!-- STATE A: Fingerprinting / Auto-Fallback Progress -->
-        <VerticalStackLayout Grid.Row="1"
+        <VerticalStackLayout Grid.Row="2"
                              IsVisible="{Binding IsStateA}"
                              VerticalOptions="Center"
                              Spacing="14"
@@ -52,7 +65,7 @@
         </VerticalStackLayout>
 
         <!-- STATE B: Candidate Match Picker -->
-        <Grid Grid.Row="1" IsVisible="{Binding IsStateB}" RowDefinitions="Auto,Auto,*,Auto" RowSpacing="10">
+        <Grid Grid.Row="2" IsVisible="{Binding IsStateB}" RowDefinitions="Auto,Auto,*,Auto" RowSpacing="10">
             <!-- Inline Audition Strip -->
             <controls:AudioScrubberView Grid.Row="0"
                                         PlaybackService="{Binding PlaybackService}"
@@ -143,14 +156,15 @@
                 </CollectionView.ItemTemplate>
             </CollectionView>
 
-            <HorizontalStackLayout Grid.Row="3" Spacing="10" HorizontalOptions="End">
+            <HorizontalStackLayout Grid.Row="3" Spacing="10" HorizontalOptions="End" VerticalOptions="Center">
+                <ActivityIndicator IsRunning="{Binding IsEnrichingCandidate}" IsVisible="{Binding IsEnrichingCandidate}" WidthRequest="24" HeightRequest="24" Color="{StaticResource Primary}" />
                 <Button Text="Edit" Style="{StaticResource SecondaryButton}" MinimumWidthRequest="110" Command="{Binding SkipToManualEditCommand}" />
-                <Button Text="Load Selected Metadata" MinimumWidthRequest="190" Command="{Binding LoadSelectedMetadataCommand}" />
+                <Button Text="Load Selected Metadata" MinimumWidthRequest="190" IsEnabled="{Binding IsEnrichingCandidate, Converter={StaticResource InvBool}}" Command="{Binding LoadSelectedMetadataCommand}" />
             </HorizontalStackLayout>
         </Grid>
 
         <!-- STATE C: Manual Search Form -->
-        <ScrollView Grid.Row="1" IsVisible="{Binding IsStateC}">
+        <ScrollView Grid.Row="2" IsVisible="{Binding IsStateC}">
             <VerticalStackLayout Spacing="10" Padding="4" MaximumWidthRequest="520" HorizontalOptions="Start">
                 <Label Text="{Binding ManualSearchStatus}"
                        IsVisible="{Binding ManualSearchStatus, Converter={StaticResource StrNotEmpty}}"

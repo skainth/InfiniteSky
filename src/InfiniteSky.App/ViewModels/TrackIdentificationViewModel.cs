@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using InfiniteSky.Core.Interfaces;
 using InfiniteSky.Core.Models;
+using InfiniteSky.Core.Services.Providers;
 
 namespace InfiniteSky.App.ViewModels;
 
@@ -84,6 +85,7 @@ public partial class TrackIdentificationViewModel : ObservableObject, IQueryAttr
 
     private CancellationTokenSource? _cts;
     private double _localDurationSeconds;
+    private Action<TrackMatchCandidate>? _onCandidateSelected;
 
     public IAudioPlaybackService PlaybackService => _playbackService;
 
@@ -111,6 +113,9 @@ public partial class TrackIdentificationViewModel : ObservableObject, IQueryAttr
     [ObservableProperty] private string _manualAlbum = string.Empty;
     [ObservableProperty] private bool _isSearchingManual;
     [ObservableProperty] private string _manualSearchStatus = string.Empty;
+    [ObservableProperty] private bool _isEnrichingCandidate;
+    [ObservableProperty] private string _errorBannerText = string.Empty;
+    [ObservableProperty] private bool _hasErrorBanner;
 
     public TrackIdentificationViewModel(
         IFingerprintService fingerprintService,
@@ -128,6 +133,11 @@ public partial class TrackIdentificationViewModel : ObservableObject, IQueryAttr
 
     public void ApplyQueryAttributes(IDictionary<string, object> query)
     {
+        _onCandidateSelected = query.TryGetValue("OnCandidateSelected", out var cbObj) &&
+                               cbObj is Action<TrackMatchCandidate> callback
+            ? callback
+            : null;
+
         if (query.TryGetValue("FilePath", out var pathObj) && pathObj is string path && !string.IsNullOrWhiteSpace(path))
         {
             _ = StartIdentificationAsync(path);
@@ -142,6 +152,9 @@ public partial class TrackIdentificationViewModel : ObservableObject, IQueryAttr
 
         FilePath = path;
         FileName = Path.GetFileName(path);
+        ErrorBannerText = string.Empty;
+        HasErrorBanner = false;
+        ManualSearchStatus = string.Empty;
         SetState(stateA: true, stateB: false, stateC: false);
 
         TrackMetadata? existing = null;
@@ -163,7 +176,7 @@ public partial class TrackIdentificationViewModel : ObservableObject, IQueryAttr
             ManualTitle = Path.GetFileNameWithoutExtension(path);
         }
 
-        await _playbackService.LoadAsync(path, ct);
+        await _playbackService.LoadAsync(path, existing?.TechDetails.Duration, ct);
 
         var hasAcoustIdKey = await _keyStore.HasKeyAsync("acoustid");
         if (!hasAcoustIdKey)
@@ -178,6 +191,7 @@ public partial class TrackIdentificationViewModel : ObservableObject, IQueryAttr
         }
 
         var found = new List<TrackMatchCandidate>();
+        var diagnosticErrors = new List<string>();
 
         // Step 1: Audio Fingerprint lookup
         if (hasAcoustIdKey && _fingerprintService.IsSupported && _metadataProviders.Count > 0)
@@ -194,16 +208,17 @@ public partial class TrackIdentificationViewModel : ObservableObject, IQueryAttr
                     {
                         var matches = await provider.LookupByFingerprintAsync(fp, ct);
                         found.AddRange(matches);
+                        CollectProviderError(provider, diagnosticErrors);
                     }
                 }
             }
-            catch (OperationCanceledException)
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
                 return;
             }
-            catch
+            catch (Exception ex)
             {
-                // Fall back to tag search.
+                diagnosticErrors.Add(FormatFriendlyNetworkError("AcoustID", ex));
             }
         }
 
@@ -221,20 +236,27 @@ public partial class TrackIdentificationViewModel : ObservableObject, IQueryAttr
                 {
                     var matches = await provider.SearchAsync(ManualTitle, ManualArtist, ManualAlbum, ct);
                     found.AddRange(matches);
+                    CollectProviderError(provider, diagnosticErrors);
                 }
             }
-            catch (OperationCanceledException)
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
                 return;
             }
-            catch
+            catch (Exception ex)
             {
-                // Fall through to manual search.
+                diagnosticErrors.Add(FormatFriendlyNetworkError("MusicBrainz", ex));
             }
         }
 
         if (ct.IsCancellationRequested)
             return;
+
+        if (diagnosticErrors.Count > 0)
+        {
+            ErrorBannerText = string.Join(" ", diagnosticErrors.Distinct(StringComparer.OrdinalIgnoreCase));
+            HasErrorBanner = true;
+        }
 
         if (found.Count > 0)
         {
@@ -243,7 +265,9 @@ public partial class TrackIdentificationViewModel : ObservableObject, IQueryAttr
         }
         else
         {
-            ManualSearchStatus = "No automatic matches found. Edit the query below to search manually.";
+            ManualSearchStatus = diagnosticErrors.Count > 0
+                ? string.Join(" ", diagnosticErrors.Distinct(StringComparer.OrdinalIgnoreCase))
+                : "No automatic matches found. Edit the query below to search manually.";
             SetState(stateA: false, stateB: false, stateC: true);
         }
     }
@@ -299,13 +323,22 @@ public partial class TrackIdentificationViewModel : ObservableObject, IQueryAttr
         try
         {
             var found = new List<TrackMatchCandidate>();
+            var errors = new List<string>();
             foreach (var provider in _metadataProviders)
             {
-                var matches = await provider.SearchAsync(
-                    string.IsNullOrWhiteSpace(ManualTitle) ? null : ManualTitle.Trim(),
-                    string.IsNullOrWhiteSpace(ManualArtist) ? null : ManualArtist.Trim(),
-                    string.IsNullOrWhiteSpace(ManualAlbum) ? null : ManualAlbum.Trim());
-                found.AddRange(matches);
+                try
+                {
+                    var matches = await provider.SearchAsync(
+                        string.IsNullOrWhiteSpace(ManualTitle) ? null : ManualTitle.Trim(),
+                        string.IsNullOrWhiteSpace(ManualArtist) ? null : ManualArtist.Trim(),
+                        string.IsNullOrWhiteSpace(ManualAlbum) ? null : ManualAlbum.Trim());
+                    found.AddRange(matches);
+                    CollectProviderError(provider, errors);
+                }
+                catch (Exception ex)
+                {
+                    errors.Add(FormatFriendlyNetworkError(provider.DisplayName, ex));
+                }
             }
 
             if (found.Count > 0)
@@ -313,6 +346,10 @@ public partial class TrackIdentificationViewModel : ObservableObject, IQueryAttr
                 PopulateCandidates(found);
                 SetState(stateA: false, stateB: true, stateC: false);
                 ManualSearchStatus = string.Empty;
+            }
+            else if (errors.Count > 0)
+            {
+                ManualSearchStatus = string.Join(" ", errors.Distinct(StringComparer.OrdinalIgnoreCase));
             }
             else
             {
@@ -328,39 +365,79 @@ public partial class TrackIdentificationViewModel : ObservableObject, IQueryAttr
     [RelayCommand]
     private async Task LoadSelectedMetadataAsync()
     {
-        if (SelectedCandidate == null) return;
+        if (SelectedCandidate == null || IsEnrichingCandidate) return;
 
-        var candidate = SelectedCandidate.Candidate;
-        var primaryProvider = _metadataProviders.FirstOrDefault();
-        if (primaryProvider != null)
+        IsEnrichingCandidate = true;
+        try
         {
-            try
+            var candidate = SelectedCandidate.Candidate;
+            var primaryProvider = _metadataProviders.FirstOrDefault();
+            if (primaryProvider != null)
             {
-                var enriched = await primaryProvider.EnrichCandidateAsync(candidate);
-                if (enriched != null)
-                    candidate = enriched;
+                try
+                {
+                    var enriched = await primaryProvider.EnrichCandidateAsync(candidate);
+                    if (enriched != null)
+                        candidate = enriched;
+                }
+                catch
+                {
+                    // Proceed with base candidate.
+                }
             }
-            catch
+
+            // Desktop two-pane mode: apply directly into the right-hand inspector pane and pop back
+            // without pushing a duplicate full-screen EditMetadataPage.
+            if (_onCandidateSelected != null)
             {
-                // Proceed with base candidate.
+                _onCandidateSelected.Invoke(candidate);
+                await Shell.Current.GoToAsync("..");
+                return;
             }
+
+            // Android / full-screen flow: navigate to EditMetadataPage with selected candidate.
+            await Shell.Current.GoToAsync("EditMetadataPage", new Dictionary<string, object>
+            {
+                ["FilePath"] = FilePath,
+                ["Candidate"] = candidate
+            });
         }
-
-        await Shell.Current.GoToAsync("EditMetadataPage", new Dictionary<string, object>
+        finally
         {
-            ["FilePath"] = FilePath,
-            ["Candidate"] = candidate
-        });
+            IsEnrichingCandidate = false;
+        }
     }
 
     [RelayCommand]
     private Task SkipToManualEditAsync()
     {
         _cts?.Cancel();
+        if (_onCandidateSelected != null)
+        {
+            return Shell.Current.GoToAsync("..");
+        }
+
         return Shell.Current.GoToAsync("EditMetadataPage", new Dictionary<string, object>
         {
             ["FilePath"] = FilePath
         });
+    }
+
+    private static void CollectProviderError(IMetadataProvider provider, List<string> errors)
+    {
+        if (provider is AcoustIdMetadataProvider acoust && !string.IsNullOrWhiteSpace(acoust.LastError))
+            errors.Add(acoust.LastError);
+        else if (provider is MusicBrainzMetadataProvider mb && !string.IsNullOrWhiteSpace(mb.LastError))
+            errors.Add(mb.LastError);
+    }
+
+    private static string FormatFriendlyNetworkError(string providerName, Exception ex)
+    {
+        if (ex is TaskCanceledException or TimeoutException)
+            return $"{providerName} timed out — check your internet connection and retry.";
+        if (ex is HttpRequestException)
+            return $"Couldn't reach {providerName} — check your internet connection.";
+        return $"{providerName} error: {ex.Message}";
     }
 
     [RelayCommand]

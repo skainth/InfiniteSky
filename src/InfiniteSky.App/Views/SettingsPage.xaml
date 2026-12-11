@@ -3,12 +3,32 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:vm="clr-namespace:InfiniteSky.App.ViewModels"
              xmlns:models="clr-namespace:InfiniteSky.Core.Models;assembly=InfiniteSky.Core"
+             xmlns:conv="clr-namespace:InfiniteSky.App.Converters"
              x:Class="InfiniteSky.App.Views.SettingsPage"
              x:DataType="vm:SettingsViewModel"
              Title="Settings &amp; Folders">
 
+    <ContentPage.Resources>
+        <ResourceDictionary>
+            <conv:StringNotEmptyConverter x:Key="StrNotEmpty" />
+            <conv:InverseBoolConverter x:Key="InvBool" />
+        </ResourceDictionary>
+    </ContentPage.Resources>
+
     <ScrollView>
         <VerticalStackLayout Padding="16" Spacing="10" MaximumWidthRequest="760" HorizontalOptions="Center">
+            <!-- Status Feedback Banner -->
+            <Border IsVisible="{Binding StatusMessage, Converter={StaticResource StrNotEmpty}}"
+                    Style="{StaticResource CardBorder}"
+                    Padding="12,8"
+                    BackgroundColor="{AppThemeBinding Light={StaticResource PrimaryContainerLight}, Dark={StaticResource PrimaryContainerDark}}"
+                    Stroke="{StaticResource Primary}">
+                <HorizontalStackLayout Spacing="8" VerticalOptions="Center">
+                    <ActivityIndicator IsRunning="{Binding IsScanning}" IsVisible="{Binding IsScanning}" WidthRequest="18" HeightRequest="18" Color="{StaticResource Primary}" />
+                    <Label Text="{Binding StatusMessage}" FontSize="12" FontAttributes="Bold" VerticalTextAlignment="Center" />
+                </HorizontalStackLayout>
+            </Border>
+
             <!-- SOURCE FOLDERS -->
             <Label Text="SOURCE FOLDERS (SCAN FOR MP3 / FLAC)" Style="{StaticResource SectionHeaderLabel}" />
             <Border Style="{StaticResource CardBorder}">
@@ -26,7 +46,12 @@
                             </DataTemplate>
                         </BindableLayout.ItemTemplate>
                     </VerticalStackLayout>
-                    <Button Text="+ Add Source Folder" HorizontalOptions="Start" MinimumWidthRequest="180" Command="{Binding AddSourceFolderCommand}" />
+                    <HorizontalStackLayout Spacing="8">
+                        <Button Text="+ Add Source Folder" HorizontalOptions="Start" MinimumWidthRequest="170" Command="{Binding AddSourceFolderCommand}" />
+                        <Button Text="↻ Rescan All Folders" Style="{StaticResource SecondaryButton}" HorizontalOptions="Start"
+                                IsEnabled="{Binding IsScanning, Converter={StaticResource InvBool}}"
+                                Command="{Binding RescanAllFoldersCommand}" />
+                    </HorizontalStackLayout>
                 </VerticalStackLayout>
             </Border>
 
@@ -43,10 +68,10 @@
                                         <Label Text="{Binding LocalPath}" FontSize="11" LineBreakMode="MiddleTruncation"
                                                TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
                                     </VerticalStackLayout>
-                                    <Button Grid.Column="1" Text="↑" WidthRequest="32" HeightRequest="32" Padding="0" BackgroundColor="#475569"
+                                    <Button Grid.Column="1" Text="↑" WidthRequest="32" HeightRequest="32" Padding="0" Style="{StaticResource SecondaryButton}"
                                             Command="{Binding Source={RelativeSource AncestorType={x:Type vm:SettingsViewModel}}, Path=MoveDestinationUpCommand}"
                                             CommandParameter="{Binding .}" />
-                                    <Button Grid.Column="2" Text="↓" WidthRequest="32" HeightRequest="32" Padding="0" BackgroundColor="#475569"
+                                    <Button Grid.Column="2" Text="↓" WidthRequest="32" HeightRequest="32" Padding="0" Style="{StaticResource SecondaryButton}"
                                             Command="{Binding Source={RelativeSource AncestorType={x:Type vm:SettingsViewModel}}, Path=MoveDestinationDownCommand}"
                                             CommandParameter="{Binding .}" />
                                     <Button Grid.Column="3" Text="✕" WidthRequest="32" HeightRequest="32" Padding="0" BackgroundColor="{StaticResource DangerRed}"

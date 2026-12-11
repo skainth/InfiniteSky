@@ -120,6 +120,7 @@ public class StatusColorConverter : IValueConverter
             ProviderConnectionStatus.Connected => Color.FromArgb("#16A34A"),
             ProviderConnectionStatus.NoKeyNeeded => Color.FromArgb("#16A34A"),
             ProviderConnectionStatus.KeyRequiredNotSet => Color.FromArgb("#D97706"),
+            ProviderConnectionStatus.KeySavedUnverified => Color.FromArgb("#D97706"),
             ProviderConnectionStatus.KeyInvalid => Color.FromArgb("#DC2626"),
             DurationToleranceBand.Good => Color.FromArgb("#16A34A"),
             DurationToleranceBand.Warning => Color.FromArgb("#D97706"),
@@ -142,6 +143,7 @@ public class ProviderStatusTextConverter : IValueConverter
             ProviderConnectionStatus.Connected => "✓ Connected",
             ProviderConnectionStatus.NoKeyNeeded => "No key needed",
             ProviderConnectionStatus.KeyRequiredNotSet => "⚠ Key required — tap to add",
+            ProviderConnectionStatus.KeySavedUnverified => "Key saved — unverified",
             ProviderConnectionStatus.KeyInvalid => "✕ Key invalid",
             _ => "Unknown"
         };

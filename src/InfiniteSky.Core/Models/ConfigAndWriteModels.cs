@@ -28,7 +28,8 @@ public enum ProviderConnectionStatus
     NoKeyNeeded = 0,
     KeyRequiredNotSet = 1,
     Connected = 2,
-    KeyInvalid = 3
+    KeyInvalid = 3,
+    KeySavedUnverified = 4
 }
 
 public class SourceFolderConfig

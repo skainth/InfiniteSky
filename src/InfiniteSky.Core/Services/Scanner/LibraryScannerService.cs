@@ -367,6 +367,20 @@ public class LibraryScannerService : ILibraryScanner
         return record.ToTrackItem(isAccessible, isReadOnly);
     }
 
+    public async Task RemoveTrackByPathAsync(string filePath, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(filePath))
+            return;
+
+        var conn = await _database.GetConnectionAsync(ct).ConfigureAwait(false);
+        var normalized = NormalizePath(filePath);
+        var record = await FindTrackRecordByPathAsync(conn, normalized).ConfigureAwait(false);
+        if (record != null)
+        {
+            await conn.DeleteAsync(record).ConfigureAwait(false);
+        }
+    }
+
     public async Task UpdateTrackAfterAppWriteAsync(
         string oldFilePath,
         string newFilePath,

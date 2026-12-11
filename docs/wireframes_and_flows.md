@@ -11,7 +11,8 @@ flowchart LR
     Settings -->|Tap 'Sources & API Keys'| ApiKeys["8. Sources & API Keys"]
     Details -->|Tap 'Search'| Identify
     Details -->|Tap 'Edit'| Edit["4. Metadata Preview & Edit"]
-    Identify -->|Pick match or Skip| Edit
+    Identify -->|Pick match or Skip (Android)| Edit
+    Identify -->|Pick match (Windows Desktop)| Home
     Edit -->|Tap 'Search / Edit Lyrics'| LyricSelect["5. Lyrics Search / Select / Edit"]
     LyricSelect -->|Tap 'Adjust Sync' (if synced)| LyricSync["6. Lyrics Sync Adjustment"]
     LyricSync -->|Apply Offset| LyricSync
@@ -584,40 +585,42 @@ flowchart LR
 
 ```text
 +------------------------------------------------------------------------------+
-|  InfiniteSky Music Organizer    [+ Folder]  [🔑 Sources]  [⚙ Settings]       |
+| InfiniteSky Music Organizer  [↻ Refresh] [+ Folder] [🔑 Sources] [⚙ Settings]|
 +-----------------------------------+------------------------------------------+
 | [🔍 Search (Ctrl+F)            ]  | File Details / Edit  [*Search*] [Save]   |
 | Source: [All v] [All][MP3][FLAC]  |------------------------------------------|
-| Sort:   [Date Added ↓ v]  142     | [STICKY] [ ▶ ] 00:42 ━━●━━━━━ 04:08      |
-|-----------------------------------|------------------------------------------|
-| > [ART] Under Pressure - Queen…   |  +--------+  Under Pressure        [FLAC]|
-|   FLAC • 984 kbps • Queen         |  |  ART ⤢ |  Queen / David Bowie         |
-|   [Art ✓] [Synced ♪]              |  | 112×112|  Hot Space (1982)            |
-|-----------------------------------|  +--------+  FLAC • 984 kbps • 44.1 kHz  |
-|   [ ♪ ] track_01_unknown.flac     |  [1200×1200 • 380KB JPG] [Inspect ⤢]     |
-|   FLAC • 1024 kbps                |  [Change Art] [Remove]                   |
+| Sort:   [Date Added ↓ v]  142     | [STICKY] [ ▶ ] 00:42 ━━●━━━━━━━━━ 04:08  |
+| [Scanning… 42 files] (when active)|------------------------------------------|
+|-----------------------------------|  +--------+  Under Pressure        [FLAC]|
+| > [ART] Under Pressure - Queen…   |  |  ART ⤢ |  Queen / David Bowie         |
+|   FLAC • 984 kbps • Queen         |  | 112×112|  Hot Space (1982)            |
+|   [Art ✓] [Synced ♪]              |  +--------+  FLAC • 984 kbps • 44.1 kHz  |
+|-----------------------------------|  [1200×1200 • 380KB] [🔍 Find Art]       |
+|   [ ♪ ] track_01_unknown.flac     |  [Inspect ⤢] [Change Art] [Remove]       |
+|   FLAC • 1024 kbps                |  (Horizontal online art strip on demand) |
 |   [Needs Tags]                    |------------------------------------------|
 |                                   |  EMBEDDED METADATA / EDIT FORM (≤840px)  |
-|                                   |  Title:   [ Under Pressure       ] [↺]   |
-|                                   |  Artists: [ Queen / David Bowie  ] [↺]   |
-|                                   |  Will save as: [Queen] • [David Bowie]   |
-|                                   |  Album:   [ Hot Space            ] [↺]   |
-|                                   |  Year: [1982]  Genre: [ Rock          ]  |
+|                                   |  • Title:   [ Under Pressure     ] [↺]   |
+|                                   |  • Artists: [ Queen / David Bowie] [↺]   |
+|                                   |    Will save as: [Queen] • [David Bowie] |
+|                                   |  • Album:   [ Hot Space          ] [↺]   |
+|                                   |  • Year:[1982][↺] • Genre:[Rock    ][↺]  |
 |                                   |  Lyrics:  ● Time-Synced [Search][⏱ Sync] |
 |                                   |------------------------------------------|
-|                                   |  CREDITS & MORE (Expanded by default) [▾]|
+|                                   |  CREDITS & MORE (Expanded) [Collapse ▲]  |
 |                                   |  Album Artist / Track / Lyricist /       |
-|                                   |  Composer / Comments (each w/ Revert ↺)  |
+|                                   |  Composer / Comments (• + Revert ↺)      |
 |                                   |------------------------------------------|
-|                                   |  FILE INFO & AUDIO TECH (Collapsible) [▾]|
+|                                   |  FILE INFO & AUDIO TECH    [Expand ▾]    |
 |   [ Drop MP3 / FLAC file here ]   |  Left: File Info | Right: Audio Specs    |
 +-----------------------------------+------------------------------------------+
-| Shortcuts: Ctrl+F Search • Ctrl+S Save • Space Play/Pause                    |
+| Shortcuts: Ctrl+F Search • Ctrl+S Save • F5 Refresh • Space Play/Pause       |
 +------------------------------------------------------------------------------+
 ```
-- **Button Prominence & State:** **`Search`** is the primary accent CTA in the right-pane header; **`+ Folder`**, **`Sources`**, **`Settings`**, **`All`/`MP3`/`FLAC`**, and **`Save (Ctrl+S)`** are calm secondary buttons. **`Save (Ctrl+S)`** is enabled only when `HasUnsavedChanges == true`.
-- **Selected Track Album Art Header Card:** Displays the `112×112` clickable cover art (with `⤢` lightbox expand, gradient `♪` fallback when missing, dimensions/size badge, inline 2 MB resize notice, and subtle dominant-color backdrop tinting).
-- **Proportional Content Width:** Right-pane form cards are constrained to `≤840 px` (inputs `≤520 px`, `Year` `96 px`, `Genre` `260 px`, `Track #/Total` `72 px`) so controls never stretch awkwardly on wide monitors.
+- **Button Prominence & State:** **`Search`** is the primary accent CTA in the right-pane header; **`↻ Refresh`**, **`+ Folder`**, **`Sources`**, **`Settings`**, **`All`/`MP3`/`FLAC`**, **`🔍 Find Art`**, **`Inspect ⤢`**, **`Change Art`**, and inactive **`Save (Ctrl+S)`** use calm secondary buttons. **`Save (Ctrl+S)`** enables and highlights in primary accent color only when `HasUnsavedChanges == true`.
+- **Inline Desktop Search Return:** Clicking **`Search`** opens Screen 3 (`TrackIdentificationPage`); selecting a match enriches metadata and applies it directly back into the right-hand inspector pane (showing `•` diff dots, `↺` reverts, lighting up `Save`, and displaying a non-blocking toast) without pushing a duplicate full-screen `EditMetadataPage`.
+- **On-Demand Album Art Picker:** Online album art is fetched only when clicking **`🔍 Find Art`**, showing a horizontal selectable tile strip inside the Album Art card (with dimensions, source badge, and `⤢` lightbox expand).
+- **Unified Aligned Column & Recovery:** Right-pane header, sticky audio scrubber, scrollable cards, and bottom destination bar share a single `≤840 px` aligned column; missing/deleted tracks show an inline recovery card (`↻ Rescan Folders` / `Remove from Index`), and a floating bottom toast confirms saves, refreshes, and invalid drop payloads.
 
 ---
 
@@ -628,4 +631,6 @@ flowchart LR
 3. **Post-Save Navigation:** After saving (and renaming/moving) a file, navigate back to the **Home** screen with the recently edited file pre-selected and scrolled into view so the user can immediately see its updated filename, tags, and artwork in context.
 4. **Source & Destination Folder Overlap:** Allowed — a preconfigured destination folder can also be configured as a source folder so users can browse and re-edit already organized tracks.
 5. **Iterative Lyrics Sync Preview Before Saving:** On Screen 6, adjusting or tapping **Apply Preview** updates the live preview timestamps without writing to disk or leaving the screen; only tapping **Save to File** writes to disk and returns to Home.
-6. **Consistent Button Hierarchy & Proportions:** Across Desktop and Mobile, **`Search`** is the primary CTA, **`Edit`** opens manual editing, utility/filter buttons stay calm secondary, **`Save`** enables only when attributes change, **Credits & More** starts expanded by default, and non-home screens cap content width to `680–840 px` on wide displays.
+6. **Consistent Button Hierarchy & Proportions:** Across Desktop and Mobile, **`Search`** is the primary CTA, **`Edit`** opens manual editing, utility/filter buttons stay calm secondary, **`Save`** enables and highlights in accent color only when attributes change, **Credits & More** starts expanded by default, and non-home screens cap content width to `680–840 px` on wide displays.
+7. **On-Demand Online Album Art Lookup:** Online cover art providers are queried only when the user explicitly clicks **`🔍 Find Art`** (never automatically on track selection), preventing unnecessary network requests and cross-track race conditions.
+8. **Desktop Inline Search → Edit Flow:** On Windows Desktop, selecting a match on `TrackIdentificationPage` applies the candidate directly into `DesktopMainPage`'s right-hand inspector pane (eliminating the full-screen `EditMetadataPage` detour), while Android keeps full-screen `EditMetadataPage` navigation.

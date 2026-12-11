@@ -30,6 +30,7 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private string _selectedTagSeparator = "/";
     [ObservableProperty] private int _selectedInvalidCharStrategyIndex;
     [ObservableProperty] private string _statusMessage = string.Empty;
+    [ObservableProperty] private bool _isScanning;
 
     public SettingsViewModel(
         ISettingsService settingsService,
@@ -105,7 +106,36 @@ public partial class SettingsViewModel : ObservableObject
         _settings.SourceFolders.Add(folder);
         SourceFolders.Add(folder);
         await _settingsService.SaveAsync(_settings);
-        _ = _scanner.ScanFolderAsync(folder);
+        StatusMessage = $"Added folder: {picked}. Scanning…";
+        await RescanAllFoldersAsync();
+    }
+
+    [RelayCommand]
+    private async Task RescanAllFoldersAsync()
+    {
+        if (IsScanning) return;
+        IsScanning = true;
+        StatusMessage = "Scanning configured folders…";
+        try
+        {
+            var progress = new Progress<ScanProgress>(p =>
+            {
+                MainThread.BeginInvokeOnMainThread(() =>
+                {
+                    StatusMessage = $"Scanning… {p.ScannedFiles} files";
+                });
+            });
+            var result = await _scanner.ScanAllFoldersAsync(progress);
+            StatusMessage = $"✓ Scan complete: {result.ScannedFiles} scanned (+{result.AddedFiles} added, ~{result.UpdatedFiles} updated, -{result.RemovedFiles} removed).";
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = $"✕ Scan failed: {ex.Message}";
+        }
+        finally
+        {
+            IsScanning = false;
+        }
     }
 
     [RelayCommand]

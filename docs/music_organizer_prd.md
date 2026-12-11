@@ -103,7 +103,7 @@ The app must fetch, display, allow editing of, and embed the following metadata 
   - Highlighting respects light/dark themes and keeps sufficient contrast for accessibility.
 
 ### FR-4: Multiple Album Art Selection & Size Guardrails
-- **FR-4.1 Multi-Art Gallery & Full-Screen Lightbox:** If multiple album artworks are found online (across releases/sources), display them as selectable tiles in a grid or horizontal carousel. Tapping an expand icon (`⤢`) or long-pressing any tile opens a **full-screen swipeable lightbox** showing the artwork at high clarity along with dimensions, file size, source badge, and a `[Select This Cover]` button so users can inspect visual sharpness before choosing.
+- **FR-4.1 On-Demand Multi-Art Gallery & Full-Screen Lightbox:** Online album art lookup is triggered **explicitly on demand** via the **`🔍 Find Art`** button (never automatically on every track click), querying only enabled Album Art providers in parallel in priority order with per-track cancellation. Display found artworks as selectable tiles in a horizontal carousel/strip. Tapping an expand icon (`⤢`) or clicking any tile opens a **full-screen swipeable lightbox** showing the artwork at high clarity along with dimensions, file size, source badge, and a `[Select This Cover]` button so users can inspect visual sharpness before choosing.
 - **FR-4.2 Dimensions & File Size Badge:** Every album art tile **must** clearly display its pixel dimensions (e.g., `1200 × 1200`) along with file size and format (e.g., `420 KB • JPG`).
 - **FR-4.3 2 MB Max Size & Automatic Resize:** Limit embedded album art to a **maximum of 2 MB**. If a selected image exceeds 2 MB, automatically reduce it to under 2 MB before saving by resizing its width to **≤ 1200 px** (adjusting height proportionally to preserve aspect ratio) and compressing as needed. Display a concise notice near the selected album art tile informing the user of the adjusted dimensions and file size (e.g., *"Auto-resized to 1200×1200 (~480 KB) to stay under 2 MB"*).
 - **FR-4.4 Existing / Custom Art Options:** Allow users to keep the file's existing embedded art, remove art, or pick an image from local storage if online results are unsatisfactory (applying the same 2 MB auto-resize guardrail if exceeded).
@@ -148,12 +148,12 @@ A dedicated, scrollable single screen displaying all information about a selecte
 
 ### FR-8: Sources & API Keys Management
 - **FR-8.1 Sources Screen:** A dedicated **Sources & API Keys** screen (under Settings) lists every metadata, lyrics, and album art provider with:
-  - Category (Fingerprinting / Metadata / Lyrics / Album Art), tier (`Free, no key`, `Free key`, `Free + paid tiers`), and status (`No key needed`, `Key required – not set`, `Connected ✓`, `Key invalid ✗`).
+  - Category (Fingerprinting / Metadata / Lyrics / Album Art), tier (`Free, no key`, `Free key`, `Free + paid tiers`), and status (`No key needed`, `Key required – not set`, `Key saved – unverified`, `Connected ✓`, `Key invalid ✗`).
   - An **enable/disable** toggle per provider.
   - **Priority ordering** (drag to reorder) for Lyrics and Album Art providers, used as the "source reliability" factor in ranking.
 - **FR-8.2 Provider Detail / Key Entry Screen:** For providers that need credentials:
   - Masked key input with show/hide and paste, a **"Get a key"** link to the provider's sign-up page, and a short note on what the free vs. paid tier provides.
-  - **Test Connection** button that validates the key with a lightweight request and shows the result.
+  - **Test Connection** button that validates the key with a lightweight request and shows the result. Saving a key automatically triggers verification and never marks an unverified or offline key as `Connected ✓`.
   - **Remove key** action.
   - For MusicBrainz (no key), a **contact email** field used in the required `User-Agent` string.
 - **FR-8.3 Initial Provider List (v1):**
@@ -175,7 +175,7 @@ A dedicated, scrollable single screen displaying all information about a selecte
 - **FR-8.6 Secure Key Storage:** Keys are stored in the platform's secure store — **Android Keystore** (encrypted preferences) on Android and **Windows Credential Manager** on Windows — and are never written to logs.
 
 ### FR-9: Cross-Platform & Multi-Device Use (Android + Windows)
-- **FR-9.1 Supported Platforms:** **Android** and **Windows** (v1), with the same features and workflow on each. Windows uses a wider two-pane layout (file list + details/editor side by side) and supports keyboard shortcuts (`Ctrl+F` search, `Ctrl+S` save, `Space` play/pause).
+- **FR-9.1 Supported Platforms:** **Android** and **Windows** (v1), with the same features and workflow on each. Windows uses a wider two-pane layout (file list + details/editor side by side) with a top **`↻ Refresh`** button, non-blocking startup incremental scan, inline **Search** return (picking a match applies directly into the right-hand inspector pane without a full-screen `EditMetadataPage` detour), inline missing-file recovery (`Rescan Folders` / `Remove from Index`), floating status toasts, unsaved-edits window-close confirmation, and keyboard shortcuts (`Ctrl+F` search, `Ctrl+S` save, `F5` / `Ctrl+R` refresh, `Space` play/pause).
 - **FR-9.2 Working on the Same Library Across Devices:** Each device works directly on its **local storage** (local internal storage on Android; local disk on Windows). There is no app-run cloud server, network-share, or USB-storage requirement in v1; tags and filenames live inside the files themselves so copying files between PC and phone stays consistent.
 - **FR-9.3 Per-Device Folders, Shared Labels:** Source and destination folder **paths are per device** (paths differ between phone and Windows PC). Destination folders have a **label** (e.g., "Rock Classics"); Smart Folder Rules reference labels, so the same rules work on both devices once each label is mapped to a local path.
 - **FR-9.4 Settings Export / Import:** Users can export settings (destination folder labels, Smart Folder Rules, tag separator, provider enable/priority settings) to a file and import it on another device, then map each label to a local path. **API keys are excluded by default**; the user may opt to include them, protected by a passphrase.
@@ -296,9 +296,9 @@ To ensure consistent, professional UX across Desktop, Android, and any future wi
 2. **Button Visual Hierarchy:**
    - **`Search`** is highlighted with the primary accent style as the key CTA on track details/edit headers (enabled when a track is selected).
    - Utility and filter controls (**`+ Folder`**, **`Sources`**, **`Settings`**, **`Save`**, **`All`**, **`MP3`**, **`FLAC`**) use calm secondary button styling (neutral surface + crisp `1 px` border). Active format filters are distinguished with an accent border and bold label rather than a loud filled primary background.
-   - **`Save`** (and `Ctrl+S`) is **enabled only when `HasUnsavedChanges == true`**; when disabled, buttons render at `0.42` opacity so their inactive state is unmistakable.
+   - **`Save`** (and `Ctrl+S`) is **enabled only when `HasUnsavedChanges == true`**; when disabled, it uses calm secondary styling at `0.42` opacity, and when enabled with unsaved changes it highlights with the primary accent style (`Primary` / `PrimaryDark` fill, bold white text).
 3. **Proportional Wide-Screen Sizing (No Stretched Controls):**
-   - All non-home screens constrain main content containers to **`680–840 px` max-width** (centered on wide desktop screens, fluid on mobile).
+   - All non-home screens (and the Desktop right-hand inspector column, including header, audio scrubber, cards, and bottom destination bar) constrain content containers to **`680–840 px` max-width** with aligned left and right edges.
    - Form fields use bounded, content-appropriate widths on desktop: text inputs (`Title`, `Artists`, `Album`, `Credits`) ≤ `520 px`, `Year` ~`96 px`, `Genre` ~`260 px`, `Track # / Total` ~`72–84 px`.
    - Action buttons are content-sized (`Start`/`End` aligned) rather than stretching 50%–100% across wide windows.
 4. **Visual Polish & Scannability:**

@@ -35,11 +35,17 @@ public sealed class AcoustIdMetadataProvider : IMetadataProvider
     /// </summary>
     public string? LastNotice { get; private set; }
 
+    /// <summary>
+    /// Populated when the last AcoustID lookup failed due to an invalid API key or HTTP/network error.
+    /// </summary>
+    public string? LastError { get; private set; }
+
     public async Task<List<TrackMatchCandidate>> LookupByFingerprintAsync(
         FingerprintResult fingerprint,
         CancellationToken ct = default)
     {
         LastNotice = null;
+        LastError = null;
 
         if (fingerprint == null || string.IsNullOrWhiteSpace(fingerprint.Fingerprint))
         {
@@ -62,10 +68,22 @@ public sealed class AcoustIdMetadataProvider : IMetadataProvider
             ["meta"] = "recordings releasegroups releases tracks compress"
         };
 
-        var (success, _, body) = await _http.PostFormAsync(LookupEndpoint, form, rateLimitMusicBrainz: false, ct: ct)
+        var (success, statusCode, body) = await _http.PostFormAsync(LookupEndpoint, form, rateLimitMusicBrainz: false, ct: ct)
             .ConfigureAwait(false);
+
+        if (!string.IsNullOrWhiteSpace(body))
+        {
+            var apiError = TryExtractAcoustIdError(body);
+            if (!string.IsNullOrWhiteSpace(apiError))
+            {
+                LastError = apiError;
+                return new List<TrackMatchCandidate>();
+            }
+        }
+
         if (!success || string.IsNullOrWhiteSpace(body))
         {
+            LastError = $"AcoustID lookup failed (HTTP {(int)statusCode}).";
             return new List<TrackMatchCandidate>();
         }
 
@@ -291,6 +309,25 @@ public sealed class AcoustIdMetadataProvider : IMetadataProvider
         }
 
         return candidates.OrderByDescending(c => c.ConfidenceScore).ToList();
+    }
+
+    private static string? TryExtractAcoustIdError(string json)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            if (doc.RootElement.TryGetProperty("error", out var errObj))
+            {
+                var code = errObj.TryGetProperty("code", out var cEl) && cEl.TryGetInt32(out var c) ? c : 0;
+                var msg = errObj.TryGetProperty("message", out var mEl) ? mEl.GetString() : null;
+                if (code == 4)
+                    return "AcoustID API key was rejected — check or replace it in Sources & API Keys.";
+                return string.IsNullOrWhiteSpace(msg) ? $"AcoustID error ({code})." : $"AcoustID error: {msg}";
+            }
+        }
+        catch { }
+
+        return null;
     }
 
     private static string? GetString(JsonElement element, string propName)
