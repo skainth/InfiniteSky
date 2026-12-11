@@ -51,9 +51,9 @@
                 Padding="14,8">
             <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8">
                 <Label Text="InfiniteSky Music Organizer" FontSize="17" FontAttributes="Bold" VerticalTextAlignment="Center" />
-                <Button Grid.Column="1" Text="+ Folder" FontSize="12" Padding="10,6" Clicked="OnAddFolderMenuClicked" />
-                <Button Grid.Column="2" Text="🔑 Sources" FontSize="12" Padding="10,6" BackgroundColor="#475569" Clicked="OnSourcesMenuClicked" />
-                <Button Grid.Column="3" Text="⚙ Settings" FontSize="12" Padding="10,6" BackgroundColor="#475569" Clicked="OnSettingsMenuClicked" />
+                <Button Grid.Column="1" Text="+ Folder" FontSize="12" Style="{StaticResource SecondaryButton}" Clicked="OnAddFolderMenuClicked" />
+                <Button Grid.Column="2" Text="🔑 Sources" FontSize="12" Style="{StaticResource SecondaryButton}" Clicked="OnSourcesMenuClicked" />
+                <Button Grid.Column="3" Text="⚙ Settings" FontSize="12" Style="{StaticResource SecondaryButton}" Clicked="OnSettingsMenuClicked" />
             </Grid>
         </Border>
 
@@ -72,9 +72,33 @@
 
                 <Grid Grid.Row="1" ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="4">
                     <Picker Grid.Column="0" ItemsSource="{Binding SourceFolderOptions}" SelectedItem="{Binding SelectedSourceFolder}" />
-                    <Button Grid.Column="1" Text="All" FontSize="11" Padding="8,4" Command="{Binding SelectFormatFilterCommand}" CommandParameter="All" />
-                    <Button Grid.Column="2" Text="MP3" FontSize="11" Padding="8,4" Command="{Binding SelectFormatFilterCommand}" CommandParameter="MP3" />
-                    <Button Grid.Column="3" Text="FLAC" FontSize="11" Padding="8,4" Command="{Binding SelectFormatFilterCommand}" CommandParameter="FLAC" />
+                    <Button Grid.Column="1" Text="All" FontSize="11" Padding="9,4" MinimumHeightRequest="30" Style="{StaticResource SecondaryButton}"
+                            Command="{Binding SelectFormatFilterCommand}" CommandParameter="All">
+                        <Button.Triggers>
+                            <DataTrigger TargetType="Button" Binding="{Binding SelectedFormatFilter}" Value="All">
+                                <Setter Property="BorderColor" Value="{StaticResource Primary}" />
+                                <Setter Property="FontAttributes" Value="Bold" />
+                            </DataTrigger>
+                        </Button.Triggers>
+                    </Button>
+                    <Button Grid.Column="2" Text="MP3" FontSize="11" Padding="9,4" MinimumHeightRequest="30" Style="{StaticResource SecondaryButton}"
+                            Command="{Binding SelectFormatFilterCommand}" CommandParameter="MP3">
+                        <Button.Triggers>
+                            <DataTrigger TargetType="Button" Binding="{Binding SelectedFormatFilter}" Value="MP3">
+                                <Setter Property="BorderColor" Value="{StaticResource Primary}" />
+                                <Setter Property="FontAttributes" Value="Bold" />
+                            </DataTrigger>
+                        </Button.Triggers>
+                    </Button>
+                    <Button Grid.Column="3" Text="FLAC" FontSize="11" Padding="9,4" MinimumHeightRequest="30" Style="{StaticResource SecondaryButton}"
+                            Command="{Binding SelectFormatFilterCommand}" CommandParameter="FLAC">
+                        <Button.Triggers>
+                            <DataTrigger TargetType="Button" Binding="{Binding SelectedFormatFilter}" Value="FLAC">
+                                <Setter Property="BorderColor" Value="{StaticResource Primary}" />
+                                <Setter Property="FontAttributes" Value="Bold" />
+                            </DataTrigger>
+                        </Button.Triggers>
+                    </Button>
                 </Grid>
 
                 <Grid Grid.Row="2" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
@@ -219,9 +243,11 @@
                 <!-- Right Pane Header -->
                 <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
                     <Label Text="File Details / Edit" FontSize="16" FontAttributes="Bold" VerticalTextAlignment="Center" />
-                    <Button Grid.Column="1" Text="Search" FontSize="12" Style="{StaticResource SecondaryButton}"
+                    <Button Grid.Column="1" Text="Search" FontSize="12" Padding="16,6"
+                            IsEnabled="{Binding FilePath, Converter={StaticResource StrNotEmpty}}"
                             Command="{Binding ReSearchCommand}" />
-                    <Button Grid.Column="2" Text="Save (Ctrl+S)" FontSize="12" Padding="14,6"
+                    <Button Grid.Column="2" Text="Save (Ctrl+S)" FontSize="12" Style="{StaticResource SecondaryButton}"
+                            IsEnabled="{Binding HasUnsavedChanges}"
                             Command="{Binding SaveChangesCommand}" />
                 </Grid>
 

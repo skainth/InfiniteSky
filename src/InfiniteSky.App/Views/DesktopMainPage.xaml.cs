@@ -127,7 +127,7 @@ public partial class DesktopMainPage : ContentPage
 
     private void OnSaveShortcutClicked(object? sender, EventArgs e)
     {
-        if (!string.IsNullOrWhiteSpace(_editViewModel.FilePath))
+        if (!string.IsNullOrWhiteSpace(_editViewModel.FilePath) && _editViewModel.HasUnsavedChanges)
         {
             _editViewModel.SaveChangesCommand.Execute(null);
         }

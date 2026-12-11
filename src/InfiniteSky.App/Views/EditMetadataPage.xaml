@@ -370,8 +370,10 @@
                             Command="{Binding ChooseDestinationCommand}" />
                     <Button Grid.Column="2"
                             Text="Save Changes"
+                            Style="{StaticResource SecondaryButton}"
                             MinimumWidthRequest="140"
                             FontAttributes="Bold"
+                            IsEnabled="{Binding HasUnsavedChanges}"
                             Command="{Binding SaveChangesCommand}" />
                 </Grid>
                 <Label Text="{Binding LiveResultFileName}"
