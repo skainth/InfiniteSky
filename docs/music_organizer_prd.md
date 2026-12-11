@@ -137,7 +137,7 @@ The app must fetch, display, allow editing of, and embed the following metadata 
   - **Extension Preservation:** Preserve the original lowercase extension (`.mp3` or `.flac`).
 - **FR-6.3 Default Save Location:** Rename **in-place** within the file's current folder.
 - **FR-6.4 Optional Move to Preconfigured Folder:** On the Save action (or via a toggle/selector on the Edit screen), allow the user to choose a destination folder from their **preconfigured list of folders** and move the newly tagged & renamed file there.
-- **FR-6.5 Preview Final Filename & Post-Save View:** Show the exact resulting filename (and destination folder if moving) before the user confirms Save. Upon successful save, navigate back to the **Home** screen with the recently edited file pre-selected (and scrolled into view) so the user can immediately see the updated file name, tags, and artwork in context.
+- **FR-6.5 Preview Complete Paths & Post-Save View:** Display both the **complete current file path** (`Current: <full path>`) and the **complete target save/move path** (`Save to: <full destination folder + resulting filename>`, highlighted in the accent color whenever the filename or destination folder changes) in the sticky bottom bar before the user confirms Save. Explicitly choosing a different destination folder enables Save even when tags are unchanged. Upon successful save, navigate back to the **Home** screen with the recently edited file pre-selected (and scrolled into view) so the user can immediately see the updated file name, tags, and artwork in context.
 
 ### FR-7: Single-Screen File Details View
 A dedicated, scrollable single screen displaying all information about a selected audio file, organized into clear sections:

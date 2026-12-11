@@ -802,23 +802,51 @@
                     </VerticalStackLayout>
                 </ScrollView>
 
-                <!-- Bottom Destination + Filename Preview -->
-                <Border Grid.Row="3" Style="{StaticResource CardBorder}" Padding="10,8">
-                    <VerticalStackLayout Spacing="4">
+                <!-- Bottom Destination + Complete Current & Target Path Preview -->
+                <Border Grid.Row="3"
+                        IsVisible="{Binding FilePath, Converter={StaticResource StrNotEmpty}}"
+                        Style="{StaticResource CardBorder}"
+                        Padding="10,8">
+                    <VerticalStackLayout Spacing="5">
                         <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
                             <Button Grid.Column="0"
                                     Text="{Binding DestinationPillText}"
                                     FontSize="12"
+                                    VerticalOptions="Start"
                                     BackgroundColor="{AppThemeBinding Light={StaticResource PrimaryContainerLight}, Dark={StaticResource PrimaryContainerDark}}"
                                     TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}"
                                     Command="{Binding ChooseDestinationCommand}" />
-                            <Label Grid.Column="1"
-                                   Text="{Binding LiveResultFileName}"
-                                   ToolTipProperties.Text="{Binding LiveResultFileName}"
-                                   VerticalTextAlignment="Center"
-                                   FontSize="12"
-                                   LineBreakMode="MiddleTruncation"
-                                   TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                            <VerticalStackLayout Grid.Column="1" Spacing="3" VerticalOptions="Center">
+                                <Grid ColumnDefinitions="56,*" ColumnSpacing="6">
+                                    <Label Grid.Column="0" Text="Current:" FontSize="11" FontAttributes="Bold" VerticalTextAlignment="Start"
+                                           TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                                    <Label Grid.Column="1"
+                                           Text="{Binding CurrentFileFullPath}"
+                                           ToolTipProperties.Text="{Binding CurrentFileFullPath}"
+                                           FontFamily="Monospace"
+                                           FontSize="11"
+                                           LineBreakMode="CharacterWrap"
+                                           TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                                </Grid>
+                                <Grid ColumnDefinitions="56,*" ColumnSpacing="6">
+                                    <Label Grid.Column="0" Text="Save to:" FontSize="11" FontAttributes="Bold" VerticalTextAlignment="Start"
+                                           TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                                    <Label Grid.Column="1"
+                                           Text="{Binding TargetSaveFullPath}"
+                                           ToolTipProperties.Text="{Binding TargetSaveFullPath}"
+                                           FontFamily="Monospace"
+                                           FontSize="11"
+                                           LineBreakMode="CharacterWrap"
+                                           TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}">
+                                        <Label.Triggers>
+                                            <DataTrigger TargetType="Label" Binding="{Binding IsTargetPathChanged}" Value="True">
+                                                <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+                                                <Setter Property="FontAttributes" Value="Bold" />
+                                            </DataTrigger>
+                                        </Label.Triggers>
+                                    </Label>
+                                </Grid>
+                            </VerticalStackLayout>
                         </Grid>
                         <Label Text="{Binding RenameSkippedHint}"
                                IsVisible="{Binding RenameSkippedHint, Converter={StaticResource StrNotEmpty}}"

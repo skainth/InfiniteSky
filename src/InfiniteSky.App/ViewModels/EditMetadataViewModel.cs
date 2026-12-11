@@ -189,6 +189,9 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
     // Sticky bottom save & destination bar
     [ObservableProperty] private string _destinationPillText = "📁 In-place ▾";
     [ObservableProperty] private string _liveResultFileName = string.Empty;
+    [ObservableProperty] private string _currentFileFullPath = string.Empty;
+    [ObservableProperty] private string _targetSaveFullPath = string.Empty;
+    [ObservableProperty] private bool _isTargetPathChanged;
     [ObservableProperty] private bool _isBottomBarVisible = true;
 
     // Preserved recording IDs
@@ -533,6 +536,10 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
             SelectedArtCandidate = null;
             RefreshSelectedArtPreview();
             UpdateLyricsDisplay();
+            LiveResultFileName = string.Empty;
+            CurrentFileFullPath = string.Empty;
+            TargetSaveFullPath = string.Empty;
+            IsTargetPathChanged = false;
             HasUnsavedChanges = false;
         }
         finally
@@ -1004,7 +1011,7 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
             _selectedDestinationPath = null;
             _selectedDestinationLabel = null;
             DestinationPillText = "📁 In-place ▾";
-            UpdateReadOnlyStatus();
+            RecomputeDiffAndPreviews();
             return;
         }
 
@@ -1017,7 +1024,7 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
             _selectedDestinationLabel = dest.Label;
             var isSmart = SmartMatchedFolders.Any(m => m.Id == dest.Id);
             DestinationPillText = isSmart ? $"✨ {dest.Label} ▾" : $"📁 {dest.Label} ▾";
-            UpdateReadOnlyStatus();
+            RecomputeDiffAndPreviews();
         }
     }
 
@@ -1472,6 +1479,34 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
                 _selectedDestinationLabel = null;
                 DestinationPillText = "📁 In-place ▾";
             }
+        }
+
+        // Compute complete Current and Save-to file paths
+        CurrentFileFullPath = string.IsNullOrWhiteSpace(FilePath) ? string.Empty : FilePath;
+        var currentDir = Path.GetDirectoryName(FilePath) ?? string.Empty;
+        var targetDir = !string.IsNullOrWhiteSpace(_selectedDestinationPath)
+            ? _selectedDestinationPath
+            : currentDir;
+        var targetFileName = string.IsNullOrWhiteSpace(LiveResultFileName)
+            ? Path.GetFileName(FilePath)
+            : LiveResultFileName;
+        TargetSaveFullPath = string.IsNullOrWhiteSpace(targetFileName)
+            ? string.Empty
+            : (string.IsNullOrWhiteSpace(targetDir) ? targetFileName : Path.Combine(targetDir, targetFileName));
+
+        var pathComparison = OperatingSystem.IsWindows()
+            ? StringComparison.OrdinalIgnoreCase
+            : StringComparison.Ordinal;
+        IsTargetPathChanged = !string.IsNullOrWhiteSpace(CurrentFileFullPath) &&
+                              !string.IsNullOrWhiteSpace(TargetSaveFullPath) &&
+                              !string.Equals(CurrentFileFullPath, TargetSaveFullPath, pathComparison);
+
+        var destinationFolderChangedByUser = _destinationOverriddenByUser &&
+                                             !string.IsNullOrWhiteSpace(_selectedDestinationPath) &&
+                                             !string.Equals(NormalizePath(_selectedDestinationPath), NormalizePath(currentDir), pathComparison);
+        if (destinationFolderChangedByUser)
+        {
+            HasUnsavedChanges = true;
         }
 
         UpdateReadOnlyStatus();
