@@ -374,7 +374,16 @@
                             MinimumWidthRequest="140"
                             FontAttributes="Bold"
                             IsEnabled="{Binding HasUnsavedChanges}"
-                            Command="{Binding SaveChangesCommand}" />
+                            Command="{Binding SaveChangesCommand}">
+                        <Button.Triggers>
+                            <DataTrigger TargetType="Button" Binding="{Binding HasUnsavedChanges}" Value="True">
+                                <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+                                <Setter Property="TextColor" Value="{StaticResource White}" />
+                                <Setter Property="BorderWidth" Value="0" />
+                                <Setter Property="FontAttributes" Value="Bold" />
+                            </DataTrigger>
+                        </Button.Triggers>
+                    </Button>
                 </Grid>
                 <Label Text="{Binding LiveResultFileName}"
                        FontSize="12"

@@ -79,12 +79,64 @@
                                                       CommandParameter="{Binding .}" />
                             </Border.GestureRecognizers>
                             <VerticalStackLayout Spacing="4">
-                                <Label Text="{Binding Title}" FontSize="15" FontAttributes="Bold" />
+                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                    <Label Grid.Column="0" Text="{Binding Title}" FontSize="15" FontAttributes="Bold" LineBreakMode="TailTruncation" />
+                                    <Border Grid.Column="1"
+                                            IsVisible="{Binding HasMatchBadge}"
+                                            StrokeShape="RoundRectangle 6"
+                                            StrokeThickness="0"
+                                            Padding="7,2"
+                                            BackgroundColor="{AppThemeBinding Light={StaticResource PrimaryContainerLight}, Dark={StaticResource PrimaryContainerDark}}">
+                                        <Label Text="{Binding MatchBadgeText}" FontSize="11" FontAttributes="Bold"
+                                               TextColor="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+                                    </Border>
+                                </Grid>
+
                                 <Label Text="{Binding ArtistsDisplay}" FontSize="13" />
                                 <Label Text="{Binding AlbumYearDisplay}" FontSize="12"
+                                       IsVisible="{Binding AlbumYearDisplay, Converter={StaticResource StrNotEmpty}}"
                                        TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
                                 <Label Text="{Binding DurationComparisonText}" FontSize="12" FontAttributes="Bold"
                                        TextColor="{Binding DurationTextColor}" />
+
+                                <!-- Additional Available Search Attributes (Album Artist, Track #, Genre, Composer, Lyricist, ISRC) -->
+                                <BoxView HeightRequest="1"
+                                         Margin="0,4,0,2"
+                                         IsVisible="{Binding HasExtraMetadata}"
+                                         Color="{AppThemeBinding Light={StaticResource BorderLight}, Dark={StaticResource BorderDark}}" />
+
+                                <VerticalStackLayout IsVisible="{Binding HasExtraMetadata}" Spacing="2">
+                                    <Grid IsVisible="{Binding HasAlbumArtist}" ColumnDefinitions="92,*" ColumnSpacing="6">
+                                        <Label Text="Album Artist:" FontSize="11" FontAttributes="Bold"
+                                               TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                                        <Label Grid.Column="1" Text="{Binding AlbumArtistDisplay}" FontSize="12" LineBreakMode="TailTruncation" />
+                                    </Grid>
+                                    <Grid IsVisible="{Binding HasTrackNumber}" ColumnDefinitions="92,*" ColumnSpacing="6">
+                                        <Label Text="Track:" FontSize="11" FontAttributes="Bold"
+                                               TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                                        <Label Grid.Column="1" Text="{Binding TrackNumberDisplay}" FontSize="12" />
+                                    </Grid>
+                                    <Grid IsVisible="{Binding HasGenres}" ColumnDefinitions="92,*" ColumnSpacing="6">
+                                        <Label Text="Genre:" FontSize="11" FontAttributes="Bold"
+                                               TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                                        <Label Grid.Column="1" Text="{Binding GenresDisplay}" FontSize="12" LineBreakMode="TailTruncation" />
+                                    </Grid>
+                                    <Grid IsVisible="{Binding HasComposer}" ColumnDefinitions="92,*" ColumnSpacing="6">
+                                        <Label Text="Composer:" FontSize="11" FontAttributes="Bold"
+                                               TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                                        <Label Grid.Column="1" Text="{Binding ComposerDisplay}" FontSize="12" LineBreakMode="TailTruncation" />
+                                    </Grid>
+                                    <Grid IsVisible="{Binding HasLyricist}" ColumnDefinitions="92,*" ColumnSpacing="6">
+                                        <Label Text="Lyricist:" FontSize="11" FontAttributes="Bold"
+                                               TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                                        <Label Grid.Column="1" Text="{Binding LyricistDisplay}" FontSize="12" LineBreakMode="TailTruncation" />
+                                    </Grid>
+                                    <Grid IsVisible="{Binding HasIsrc}" ColumnDefinitions="92,*" ColumnSpacing="6">
+                                        <Label Text="ISRC:" FontSize="11" FontAttributes="Bold"
+                                               TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                                        <Label Grid.Column="1" Text="{Binding IsrcDisplay}" FontSize="11" FontFamily="Monospace" />
+                                    </Grid>
+                                </VerticalStackLayout>
                             </VerticalStackLayout>
                         </Border>
                     </DataTemplate>

@@ -12,8 +12,35 @@ public partial class TrackCandidateDisplayItem : ObservableObject
     public string Title => Candidate.Title;
     public string ArtistsDisplay => Candidate.ArtistsDisplay;
     public string AlbumYearDisplay => Candidate.Year.HasValue
-        ? $"{Candidate.Album} ({Candidate.Year})"
+        ? (string.IsNullOrWhiteSpace(Candidate.Album) ? $"({Candidate.Year})" : $"{Candidate.Album} ({Candidate.Year})")
         : Candidate.Album;
+
+    public string MatchBadgeText => Candidate.ConfidenceScore > 0
+        ? $"{(int)Math.Round(Candidate.ConfidenceScore * 100)}% • {Candidate.MatchSource}"
+        : Candidate.MatchSource;
+    public bool HasMatchBadge => !string.IsNullOrWhiteSpace(MatchBadgeText);
+
+    public string AlbumArtistDisplay => Candidate.AlbumArtists.Count > 0 ? string.Join(", ", Candidate.AlbumArtists) : string.Empty;
+    public bool HasAlbumArtist => !string.IsNullOrWhiteSpace(AlbumArtistDisplay);
+
+    public string TrackNumberDisplay => Candidate.TrackNumber.HasValue
+        ? (Candidate.TrackTotal.HasValue ? $"{Candidate.TrackNumber}/{Candidate.TrackTotal}" : Candidate.TrackNumber.Value.ToString())
+        : string.Empty;
+    public bool HasTrackNumber => !string.IsNullOrWhiteSpace(TrackNumberDisplay);
+
+    public string GenresDisplay => Candidate.Genres.Count > 0 ? string.Join(", ", Candidate.Genres) : string.Empty;
+    public bool HasGenres => !string.IsNullOrWhiteSpace(GenresDisplay);
+
+    public string ComposerDisplay => Candidate.Composer?.Trim() ?? string.Empty;
+    public bool HasComposer => !string.IsNullOrWhiteSpace(ComposerDisplay);
+
+    public string LyricistDisplay => Candidate.Lyricist?.Trim() ?? string.Empty;
+    public bool HasLyricist => !string.IsNullOrWhiteSpace(LyricistDisplay);
+
+    public string IsrcDisplay => Candidate.Isrc?.Trim() ?? string.Empty;
+    public bool HasIsrc => !string.IsNullOrWhiteSpace(IsrcDisplay);
+
+    public bool HasExtraMetadata => HasAlbumArtist || HasTrackNumber || HasGenres || HasComposer || HasLyricist || HasIsrc;
 
     public string DurationComparisonText { get; }
     public bool HasDurationMismatch { get; }
