@@ -16,7 +16,7 @@
     </ContentPage.Resources>
 
     <ScrollView>
-        <VerticalStackLayout Padding="18,24" Spacing="14">
+        <VerticalStackLayout Padding="18,24" Spacing="14" MaximumWidthRequest="680" HorizontalOptions="Center">
             <Label Text="InfiniteSky Music Organizer" FontSize="24" FontAttributes="Bold" HorizontalTextAlignment="Center" />
             <Label Text="Set up local storage access and your music folders to start tagging MP3 and FLAC files."
                    FontSize="13" HorizontalTextAlignment="Center"
@@ -31,7 +31,7 @@
                     <Label Text="{Binding AndroidStatusText}"
                            FontAttributes="Bold"
                            TextColor="{Binding HasAllFilesAccess, Converter={StaticResource StatusColor}}" />
-                    <Button Text="Open Android Settings →" Command="{Binding OpenAndroidSettingsCommand}" />
+                    <Button Text="Open Android Settings →" HorizontalOptions="Start" MinimumWidthRequest="200" Command="{Binding OpenAndroidSettingsCommand}" />
                 </VerticalStackLayout>
             </Border>
 
@@ -40,6 +40,8 @@
                 <VerticalStackLayout Spacing="10">
                     <Label Text="SELECT LOCAL MUSIC FOLDERS" Style="{StaticResource SectionHeaderLabel}" Margin="0" />
                     <Button Text="+ Add Local Music Folder"
+                            HorizontalOptions="Start"
+                            MinimumWidthRequest="200"
                             IsEnabled="{Binding CanPickFolders}"
                             Command="{Binding AddFolderCommand}" />
 
@@ -90,8 +92,8 @@
                     <Label Text="Enter a free AcoustID API key to enable acoustic fingerprinting for untagged tracks (you can also add this later in Sources &amp; API Keys)."
                            FontSize="12"
                            TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
-                    <Entry Text="{Binding AcoustIdKeyInput}" Placeholder="Optional AcoustID API key" />
-                    <Button Text="🔗 Get a free AcoustID key ↗" BackgroundColor="#475569" FontSize="12" Command="{Binding OpenAcoustIdPortalCommand}" />
+                    <Entry Text="{Binding AcoustIdKeyInput}" Placeholder="Optional AcoustID API key" MaximumWidthRequest="460" HorizontalOptions="Start" WidthRequest="360" />
+                    <Button Text="🔗 Get a free AcoustID key ↗" Style="{StaticResource SecondaryButton}" HorizontalOptions="Start" FontSize="12" Command="{Binding OpenAcoustIdPortalCommand}" />
                 </VerticalStackLayout>
             </Border>
 
@@ -104,9 +106,11 @@
                    TextColor="{StaticResource Primary}" />
 
             <Button Text="Start First Scan &amp; Continue →"
+                    HorizontalOptions="Center"
+                    MinimumWidthRequest="240"
                     IsEnabled="{Binding CanContinue}"
                     FontAttributes="Bold"
-                    HeightRequest="46"
+                    HeightRequest="42"
                     Command="{Binding CompleteOnboardingCommand}" />
         </VerticalStackLayout>
     </ScrollView>

@@ -149,7 +149,7 @@
         </DataTemplate>
     </ContentPage.Resources>
 
-    <Grid RowDefinitions="Auto,Auto,*" RowSpacing="0">
+    <Grid RowDefinitions="Auto,Auto,*" RowSpacing="0" MaximumWidthRequest="820" HorizontalOptions="Center">
 
         <!-- Sticky Top Audio Scrubber -->
         <Border Grid.Row="0"

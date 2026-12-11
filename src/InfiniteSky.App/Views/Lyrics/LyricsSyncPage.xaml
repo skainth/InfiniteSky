@@ -204,9 +204,11 @@
                     </Label>
                     <Button Text="⚡ Now! Tap when this vocal starts"
                             Command="{Binding TapToAlignNowCommand}"
+                            HorizontalOptions="Start"
+                            MinimumWidthRequest="260"
                             FontAttributes="Bold"
-                            FontSize="14"
-                            Padding="14,10"
+                            FontSize="13"
+                            Padding="16,9"
                             CornerRadius="10" />
                 </VerticalStackLayout>
 
@@ -234,47 +236,38 @@
                 </Grid>
 
                 <!-- [-100ms] [ Custom ms Entry ] ms [+100ms] -->
-                <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8" VerticalOptions="Center">
-                    <Button Grid.Column="0"
-                            Text="-100ms"
+                <HorizontalStackLayout Spacing="8" VerticalOptions="Center">
+                    <Button Text="-100ms"
                             Command="{Binding NudgeEarlier100MsCommand}"
-                            FontSize="13"
+                            FontSize="12"
                             Padding="10,6"
-                            BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceLight}, Dark={StaticResource SurfaceDark}}"
-                            TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}"
-                            BorderColor="{AppThemeBinding Light={StaticResource BorderLight}, Dark={StaticResource BorderDark}}"
-                            BorderWidth="1" />
-                    <Border Grid.Column="1"
-                            StrokeShape="RoundRectangle 8"
+                            Style="{StaticResource SecondaryButton}" />
+                    <Border StrokeShape="RoundRectangle 8"
                             StrokeThickness="1"
+                            WidthRequest="110"
                             Stroke="{AppThemeBinding Light={StaticResource BorderLight}, Dark={StaticResource BorderDark}}"
                             BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceLight}, Dark={StaticResource SurfaceDark}}"
-                            Padding="8,0">
+                            Padding="6,0">
                         <Entry x:Name="CustomOffsetEntry"
                                Text="{Binding CustomOffsetText, Mode=TwoWay}"
                                Keyboard="Default"
                                HorizontalTextAlignment="Center"
                                Placeholder="0"
                                FontFamily="Monospace"
-                               FontSize="15"
+                               FontSize="14"
                                FontAttributes="Bold"
                                Completed="OnCustomOffsetCompleted" />
                     </Border>
-                    <Label Grid.Column="2"
-                           Text="ms"
+                    <Label Text="ms"
                            FontSize="13"
                            VerticalOptions="Center"
                            TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
-                    <Button Grid.Column="3"
-                            Text="+100ms"
+                    <Button Text="+100ms"
                             Command="{Binding NudgeLater100MsCommand}"
-                            FontSize="13"
+                            FontSize="12"
                             Padding="10,6"
-                            BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceLight}, Dark={StaticResource SurfaceDark}}"
-                            TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}"
-                            BorderColor="{AppThemeBinding Light={StaticResource BorderLight}, Dark={StaticResource BorderDark}}"
-                            BorderWidth="1" />
-                </Grid>
+                            Style="{StaticResource SecondaryButton}" />
+                </HorizontalStackLayout>
 
                 <!-- Iterative Preview / Save Status Banner -->
                 <Border IsVisible="{Binding HasPreviewStatusBanner}"
@@ -352,24 +345,22 @@
                 </VerticalStackLayout>
 
                 <!-- Cancel / Apply Preview (Stay) / Save to File (Return Home) Buttons -->
-                <Grid ColumnDefinitions="Auto,*,*" ColumnSpacing="10" Margin="0,4,0,0">
-                    <Button Grid.Column="0"
-                            Text="Cancel"
+                <HorizontalStackLayout Spacing="10" HorizontalOptions="End" Margin="0,4,0,0">
+                    <Button Text="Cancel"
                             Command="{Binding CancelCommand}"
                             Style="{StaticResource SecondaryButton}"
-                            Padding="14,8" />
-                    <Button Grid.Column="1"
-                            Text="Apply Preview"
+                            MinimumWidthRequest="96" />
+                    <Button Text="Apply Preview"
                             Command="{Binding ApplyOffsetCommand}"
                             Style="{StaticResource SecondaryButton}"
                             FontAttributes="Bold"
-                            Padding="12,8" />
-                    <Button Grid.Column="2"
-                            Text="Save to File"
+                            MinimumWidthRequest="130" />
+                    <Button Text="Save to File"
                             FontAttributes="Bold"
+                            MinimumWidthRequest="130"
                             IsEnabled="{Binding IsSaving, Converter={StaticResource InvBool}}"
                             Command="{Binding SaveToFileCommand}" />
-                </Grid>
+                </HorizontalStackLayout>
 
             </VerticalStackLayout>
         </Border>

@@ -21,7 +21,7 @@
     </ContentPage.ToolbarItems>
 
     <ScrollView>
-        <VerticalStackLayout Padding="14" Spacing="12">
+        <VerticalStackLayout Padding="14" Spacing="12" MaximumWidthRequest="760" HorizontalOptions="Center">
             <!-- Header: Album Art + Title/Artists + Audio Scrubber (Artwork-Tinted Backdrop) -->
             <Border Style="{StaticResource CardBorder}"
                     Padding="14"

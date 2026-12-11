@@ -19,7 +19,7 @@
         <ToolbarItem Text="Re-Search" Command="{Binding ReSearchCommand}" />
     </ContentPage.ToolbarItems>
 
-    <Grid RowDefinitions="Auto,*,Auto">
+    <Grid RowDefinitions="Auto,*,Auto" MaximumWidthRequest="780" HorizontalOptions="Center">
         <!-- Sticky Top Audio Scrubber -->
         <controls:AudioScrubberView Grid.Row="0"
                                     Margin="12,8,12,4"
@@ -276,11 +276,11 @@
                                 <Label Text="•" TextColor="{StaticResource Primary}" FontAttributes="Bold" IsVisible="{Binding IsTrackChanged}" />
                                 <Label Text="Track # / Total" FontAttributes="Bold" FontSize="13" />
                             </HorizontalStackLayout>
-                            <Grid ColumnDefinitions="*,Auto,*,Auto" ColumnSpacing="6">
-                                <Entry Grid.Column="0" Text="{Binding TrackNumberText}" Keyboard="Numeric" Placeholder="Track #" />
+                            <Grid ColumnDefinitions="84,Auto,84,*,Auto" ColumnSpacing="6">
+                                <Entry Grid.Column="0" Text="{Binding TrackNumberText}" Keyboard="Numeric" Placeholder="#" />
                                 <Label Grid.Column="1" Text="/" VerticalTextAlignment="Center" />
                                 <Entry Grid.Column="2" Text="{Binding TrackTotalText}" Keyboard="Numeric" Placeholder="Total" />
-                                <Button Grid.Column="3" Text="↺" WidthRequest="38" Padding="0" BackgroundColor="#475569"
+                                <Button Grid.Column="4" Text="↺" WidthRequest="36" Padding="0" Style="{StaticResource SecondaryButton}"
                                         IsVisible="{Binding IsTrackChanged}"
                                         Command="{Binding RevertFieldCommand}" CommandParameter="Track" />
                             </Grid>
@@ -361,15 +361,16 @@
                 StrokeThickness="1"
                 Padding="12,10">
             <VerticalStackLayout Spacing="6">
-                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
                     <Button Grid.Column="0"
                             Text="{Binding DestinationPillText}"
                             BackgroundColor="{AppThemeBinding Light={StaticResource PrimaryContainerLight}, Dark={StaticResource PrimaryContainerDark}}"
                             TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}"
-                            FontSize="13"
+                            FontSize="12"
                             Command="{Binding ChooseDestinationCommand}" />
-                    <Button Grid.Column="1"
+                    <Button Grid.Column="2"
                             Text="Save Changes"
+                            MinimumWidthRequest="140"
                             FontAttributes="Bold"
                             Command="{Binding SaveChangesCommand}" />
                 </Grid>

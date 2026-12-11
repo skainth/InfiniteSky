@@ -14,7 +14,7 @@
     </ContentPage.Resources>
 
     <ScrollView>
-        <VerticalStackLayout Padding="14" Spacing="12">
+        <VerticalStackLayout Padding="16" Spacing="12" MaximumWidthRequest="680" HorizontalOptions="Center">
             <!-- Overview Card -->
             <Border Style="{StaticResource CardBorder}">
                 <VerticalStackLayout Spacing="8">
@@ -37,22 +37,24 @@
             <Border Style="{StaticResource CardBorder}" IsVisible="{Binding RequiresApiKey}">
                 <VerticalStackLayout Spacing="8">
                     <Label Text="API KEY" Style="{StaticResource SectionHeaderLabel}" Margin="0" />
-                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
+                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6" MaximumWidthRequest="500" HorizontalOptions="Start">
                         <Entry Grid.Column="0"
+                               WidthRequest="360"
                                Text="{Binding ApiKeyInput}"
                                IsPassword="{Binding IsApiKeyMasked}"
                                Placeholder="Paste your API key" />
-                        <Button Grid.Column="1" Text="👁" WidthRequest="40" Padding="0" BackgroundColor="#475569"
+                        <Button Grid.Column="1" Text="👁" WidthRequest="38" Padding="0" Style="{StaticResource SecondaryButton}"
                                 Command="{Binding ToggleApiKeyMaskCommand}" />
-                        <Button Grid.Column="2" Text="📋" WidthRequest="40" Padding="0" BackgroundColor="#475569"
+                        <Button Grid.Column="2" Text="📋" WidthRequest="38" Padding="0" Style="{StaticResource SecondaryButton}"
                                 Command="{Binding PasteApiKeyCommand}" />
                     </Grid>
                     <Label Text="Stored securely in system keystore (Android Keystore / Windows Credential Vault)."
                            FontSize="11"
                            TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
                     <Button Text="{Binding GetKeyButtonText}"
+                            HorizontalOptions="Start"
                             IsVisible="{Binding HasGetKeyUrl}"
-                            BackgroundColor="#475569"
+                            Style="{StaticResource SecondaryButton}"
                             Command="{Binding OpenGetKeyUrlCommand}" />
                 </VerticalStackLayout>
             </Border>
@@ -63,6 +65,9 @@
                     <Label Text="MUSICBRAINZ USER-AGENT CONTACT EMAIL" Style="{StaticResource SectionHeaderLabel}" Margin="0" />
                     <Entry Text="{Binding ContactEmailInput}"
                            Keyboard="Email"
+                           MaximumWidthRequest="440"
+                           HorizontalOptions="Start"
+                           WidthRequest="360"
                            Placeholder="you@example.com (required by MusicBrainz API etiquette)" />
                 </VerticalStackLayout>
             </Border>
@@ -85,15 +90,14 @@
 
                     <ActivityIndicator IsRunning="{Binding IsTesting}" IsVisible="{Binding IsTesting}" />
 
-                    <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
-                        <Button Grid.Column="0" Text="Test Connection" BackgroundColor="#475569" Command="{Binding TestConnectionCommand}" />
-                        <Button Grid.Column="1" Text="Save" Command="{Binding SaveKeyCommand}" />
-                    </Grid>
-
-                    <Button Text="Remove Key"
-                            IsVisible="{Binding HasSavedKey}"
-                            BackgroundColor="{StaticResource DangerRed}"
-                            Command="{Binding RemoveKeyCommand}" />
+                    <HorizontalStackLayout Spacing="10">
+                        <Button Text="Test Connection" Style="{StaticResource SecondaryButton}" MinimumWidthRequest="140" Command="{Binding TestConnectionCommand}" />
+                        <Button Text="Save" MinimumWidthRequest="110" Command="{Binding SaveKeyCommand}" />
+                        <Button Text="Remove Key"
+                                IsVisible="{Binding HasSavedKey}"
+                                BackgroundColor="{StaticResource DangerRed}"
+                                Command="{Binding RemoveKeyCommand}" />
+                    </HorizontalStackLayout>
                 </VerticalStackLayout>
             </Border>
         </VerticalStackLayout>
