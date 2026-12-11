@@ -29,6 +29,16 @@
         <!-- Scrollable Metadata Editor -->
         <ScrollView Grid.Row="1">
             <VerticalStackLayout Padding="12,6,12,16" Spacing="10">
+                <!-- Read-Only Source Folder / File Notice Banner (PRD FR-10.2) -->
+                <Border IsVisible="{Binding IsReadOnlyBlocked}"
+                        BackgroundColor="#FEF3C7"
+                        Stroke="#D97706"
+                        StrokeThickness="1"
+                        StrokeShape="RoundRectangle 12"
+                        Padding="12">
+                    <Label Text="{Binding ReadOnlyWarningText}" FontSize="12" FontAttributes="Bold" TextColor="#92400E" />
+                </Border>
+
                 <!-- ALBUM ART SECTION -->
                 <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
                     <Label Text="{Binding ArtSectionHeader}" Style="{StaticResource SectionHeaderLabel}" VerticalTextAlignment="Center" />
@@ -391,10 +401,10 @@
                             Style="{StaticResource SecondaryButton}"
                             MinimumWidthRequest="140"
                             FontAttributes="Bold"
-                            IsEnabled="{Binding HasUnsavedChanges}"
+                            IsEnabled="{Binding CanSaveChanges}"
                             Command="{Binding SaveChangesCommand}">
                         <Button.Triggers>
-                            <DataTrigger TargetType="Button" Binding="{Binding HasUnsavedChanges}" Value="True">
+                            <DataTrigger TargetType="Button" Binding="{Binding CanSaveChanges}" Value="True">
                                 <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
                                 <Setter Property="TextColor" Value="{StaticResource White}" />
                                 <Setter Property="BorderWidth" Value="0" />

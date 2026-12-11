@@ -28,6 +28,7 @@ public partial class LyricsSyncViewModel : ObservableObject, IQueryAttributable
     private LrcDocument _originalDocument = new();
     private LrcDocument _baseDocument = new();
     private string? _trackFilePath;
+    private string? _languageCode;
     private Action<LyricsSyncResult>? _onSyncApplied;
     private bool _isSubscribed;
     private bool _suppressOffsetSync;
@@ -148,6 +149,7 @@ public partial class LyricsSyncViewModel : ObservableObject, IQueryAttributable
 
         _onSyncApplied = request.OnSyncApplied;
         _trackFilePath = request.TrackFilePath;
+        _languageCode = string.IsNullOrWhiteSpace(request.LanguageCode) ? null : request.LanguageCode.Trim();
 
         TrackHeaderText = string.IsNullOrWhiteSpace(request.ArtistName)
             ? request.TrackTitle
@@ -449,6 +451,10 @@ public partial class LyricsSyncViewModel : ObservableObject, IQueryAttributable
                 var metadata = await _tagService.ReadMetadataAsync(_trackFilePath);
                 metadata.Lyrics = serialized;
                 metadata.IsSyncedLyrics = true;
+                if (!string.IsNullOrWhiteSpace(_languageCode))
+                {
+                    metadata.LyricsLanguageCode = _languageCode;
+                }
 
                 var settings = _settingsService != null ? await _settingsService.LoadAsync() : new AppSettings();
                 var writeRequest = new FileWriteRequest

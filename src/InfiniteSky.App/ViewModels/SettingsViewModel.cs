@@ -6,6 +6,29 @@ using InfiniteSky.Core.Models;
 
 namespace InfiniteSky.App.ViewModels;
 
+public partial class SettingsSourceFolderItem : ObservableObject
+{
+    public SourceFolderConfig Config { get; }
+    public string Path => Config.Path;
+
+    public string AccessSummary => !Config.IsAccessible || !Config.CanRead
+        ? "Access lost ⚠ (folder unreachable or permissions revoked)"
+        : Config.CanWrite
+            ? "Can read ✓ • Can write ✓"
+            : "Can read ✓ • Read-only ⚠ (in-place saving disabled)";
+
+    public Color StatusColor => !Config.IsAccessible || !Config.CanRead
+        ? Color.FromArgb("#DC2626")
+        : Config.CanWrite
+            ? Color.FromArgb("#16A34A")
+            : Color.FromArgb("#D97706");
+
+    public SettingsSourceFolderItem(SourceFolderConfig config)
+    {
+        Config = config;
+    }
+}
+
 public partial class SettingsViewModel : ObservableObject
 {
     private readonly ISettingsService _settingsService;
@@ -15,7 +38,7 @@ public partial class SettingsViewModel : ObservableObject
     private AppSettings _settings = new();
     private bool _isLoading;
 
-    public ObservableCollection<SourceFolderConfig> SourceFolders { get; } = new();
+    public ObservableCollection<SettingsSourceFolderItem> SourceFolders { get; } = new();
     public ObservableCollection<DestinationFolderConfig> DestinationFolders { get; } = new();
     public ObservableCollection<SmartFolderRule> SmartFolderRules { get; } = new();
 
@@ -51,8 +74,25 @@ public partial class SettingsViewModel : ObservableObject
             _settings = await _settingsService.LoadAsync();
 
             SourceFolders.Clear();
+            var accessChanged = false;
             foreach (var f in _settings.SourceFolders)
-                SourceFolders.Add(f);
+            {
+                var check = await _platformFolderService.CheckFolderAccessAsync(f.Path);
+                var nextAccessible = check.Exists && check.CanRead;
+                if (f.CanRead != check.CanRead || f.CanWrite != check.CanWrite || f.IsAccessible != nextAccessible)
+                {
+                    f.CanRead = check.CanRead;
+                    f.CanWrite = check.CanWrite;
+                    f.IsAccessible = nextAccessible;
+                    accessChanged = true;
+                }
+                SourceFolders.Add(new SettingsSourceFolderItem(f));
+            }
+
+            if (accessChanged)
+            {
+                await _settingsService.SaveAsync(_settings);
+            }
 
             DestinationFolders.Clear();
             foreach (var d in _settings.DestinationFolders.OrderBy(d => d.SortOrder))
@@ -110,7 +150,7 @@ public partial class SettingsViewModel : ObservableObject
         };
 
         _settings.SourceFolders.Add(folder);
-        SourceFolders.Add(folder);
+        SourceFolders.Add(new SettingsSourceFolderItem(folder));
         await _settingsService.SaveAsync(_settings);
         StatusMessage = $"Added folder: {picked}. Scanning…";
         await RescanAllFoldersAsync();
@@ -132,6 +172,12 @@ public partial class SettingsViewModel : ObservableObject
                 });
             });
             var result = await _scanner.ScanAllFoldersAsync(progress);
+            _settings = await _settingsService.LoadAsync();
+            SourceFolders.Clear();
+            foreach (var f in _settings.SourceFolders)
+            {
+                SourceFolders.Add(new SettingsSourceFolderItem(f));
+            }
             StatusMessage = $"✓ Scan complete: {result.ScannedFiles} scanned (+{result.AddedFiles} added, ~{result.UpdatedFiles} updated, -{result.RemovedFiles} removed).";
         }
         catch (Exception ex)
@@ -145,14 +191,15 @@ public partial class SettingsViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private async Task RemoveSourceFolderAsync(SourceFolderConfig? folder)
+    private async Task RemoveSourceFolderAsync(SettingsSourceFolderItem? item)
     {
-        if (folder == null) return;
+        if (item == null) return;
+        var folder = item.Config;
         _settings = await _settingsService.LoadAsync();
         _settings.SourceFolders.RemoveAll(f =>
             f.Id == folder.Id ||
             string.Equals(f.Path, folder.Path, StringComparison.OrdinalIgnoreCase));
-        SourceFolders.Remove(folder);
+        SourceFolders.Remove(item);
         await _settingsService.SaveAsync(_settings);
 
         var removedCount = await _scanner.RemoveTracksForFolderAsync(folder.Path);

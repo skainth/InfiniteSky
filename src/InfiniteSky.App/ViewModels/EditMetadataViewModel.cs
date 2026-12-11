@@ -65,6 +65,8 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
     private string? _selectedDestinationLabel;
     private bool _destinationOverriddenByUser;
     private bool _isLoading;
+    private bool _isSourceFileReadOnly;
+    private bool _isSourceFolderReadOnly;
     private CancellationTokenSource? _artFetchCts;
 
     /// <summary>
@@ -93,12 +95,20 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
     [ObservableProperty] private string _filePath = string.Empty;
     [ObservableProperty] private string _originalExtension = ".mp3";
     [ObservableProperty] private bool _isBusy;
-    [ObservableProperty] private bool _hasUnsavedChanges;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanSaveChanges))]
+    private bool _hasUnsavedChanges;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanSaveChanges))]
+    private bool _isReadOnlyBlocked;
+    [ObservableProperty] private string _readOnlyWarningText = string.Empty;
     [ObservableProperty] private bool _isFileMissing;
     [ObservableProperty] private string _missingFileMessage = string.Empty;
     [ObservableProperty] private string _loadErrorMessage = string.Empty;
     [ObservableProperty] private string _yearValidationError = string.Empty;
     [ObservableProperty] private string _renameSkippedHint = string.Empty;
+
+    public bool CanSaveChanges => HasUnsavedChanges && !IsReadOnlyBlocked;
 
     // Essential fields
     [ObservableProperty] private string _titleText = string.Empty;
@@ -258,6 +268,10 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
         IsFileMissing = false;
         MissingFileMessage = string.Empty;
         LoadErrorMessage = string.Empty;
+        _isSourceFileReadOnly = false;
+        _isSourceFolderReadOnly = false;
+        IsReadOnlyBlocked = false;
+        ReadOnlyWarningText = string.Empty;
 
         _isLoading = true;
         IsBusy = true;
@@ -274,6 +288,17 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
             {
                 await HandleMissingFileAsync(path);
                 return;
+            }
+
+            var owningFolder = FindOwningSourceFolder(path, _settings.SourceFolders);
+            _isSourceFolderReadOnly = owningFolder is { CanWrite: false };
+            try
+            {
+                _isSourceFileReadOnly = (File.GetAttributes(path) & FileAttributes.ReadOnly) != 0;
+            }
+            catch
+            {
+                _isSourceFileReadOnly = false;
             }
 
             TrackMetadata meta;
@@ -444,6 +469,10 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
         RefreshSelectedArtPreview();
         UpdateLyricsDisplay();
         HasUnsavedChanges = false;
+        _isSourceFileReadOnly = false;
+        _isSourceFolderReadOnly = false;
+        IsReadOnlyBlocked = false;
+        ReadOnlyWarningText = string.Empty;
         IsFileMissing = true;
         MissingFileMessage = $"This file no longer exists on disk:\n{path}\n\nIt may have been moved, renamed, or deleted outside InfiniteSky.";
     }
@@ -479,6 +508,10 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
             IsFileMissing = false;
             MissingFileMessage = string.Empty;
             LoadErrorMessage = string.Empty;
+            _isSourceFileReadOnly = false;
+            _isSourceFolderReadOnly = false;
+            IsReadOnlyBlocked = false;
+            ReadOnlyWarningText = string.Empty;
             IsFetchingArt = false;
             ArtFetchStatus = string.Empty;
             HasOnlineArtCandidates = false;
@@ -971,6 +1004,7 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
             _selectedDestinationPath = null;
             _selectedDestinationLabel = null;
             DestinationPillText = "📁 In-place ▾";
+            UpdateReadOnlyStatus();
             return;
         }
 
@@ -983,6 +1017,7 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
             _selectedDestinationLabel = dest.Label;
             var isSmart = SmartMatchedFolders.Any(m => m.Id == dest.Id);
             DestinationPillText = isSmart ? $"✨ {dest.Label} ▾" : $"📁 {dest.Label} ▾";
+            UpdateReadOnlyStatus();
         }
     }
 
@@ -1066,6 +1101,7 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
             TrackTitle = TitleText,
             ArtistName = ArtistsText,
             LrcText = LyricsText ?? string.Empty,
+            LanguageCode = LyricsLanguageCode,
             OnSyncApplied = result =>
             {
                 MainThread.BeginInvokeOnMainThread(() =>
@@ -1087,7 +1123,7 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
     [RelayCommand]
     public async Task SaveChangesAsync()
     {
-        if (IsBusy) return;
+        if (IsBusy || IsReadOnlyBlocked) return;
         var page = Shell.Current?.CurrentPage;
 
         IsBusy = true;
@@ -1112,11 +1148,17 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
 
             var result = await _fileWriteService.SaveAndMoveAsync(request);
 
-            // Handle collision prompt loop
-            if (result.Status == FileWriteStatus.CollisionDetected && page != null)
+            // Handle collision prompt loop (supports repeated custom-filename retries, capped at 5 attempts)
+            const int maxCollisionAttempts = 5;
+            int collisionAttempts = 0;
+            while (result.Status == FileWriteStatus.CollisionDetected && page != null && collisionAttempts < maxCollisionAttempts)
             {
+                collisionAttempts++;
+                var conflictingName = !string.IsNullOrWhiteSpace(request.CustomTargetFileName)
+                    ? request.CustomTargetFileName
+                    : LiveResultFileName;
                 var action = await page.DisplayActionSheetAsync(
-                    $"A file named \"{LiveResultFileName}\" already exists.",
+                    $"A file named \"{conflictingName}\" already exists.",
                     "Cancel",
                     null,
                     $"Append Number ({result.SuggestedCollisionFileName})",
@@ -1132,7 +1174,10 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
                 }
                 else if (action == "Enter Custom Filename")
                 {
-                    var customName = await page.DisplayPromptAsync("Custom Filename", "Enter target filename:", initialValue: result.SuggestedCollisionFileName ?? LiveResultFileName);
+                    var customName = await page.DisplayPromptAsync(
+                        "Custom Filename",
+                        "Enter target filename:",
+                        initialValue: result.SuggestedCollisionFileName ?? conflictingName);
                     if (string.IsNullOrWhiteSpace(customName)) return;
                     request.CollisionAction = FileCollisionAction.CustomFileName;
                     request.CustomTargetFileName = customName;
@@ -1161,11 +1206,7 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
 
             if (result.Status == FileWriteStatus.Success && !string.IsNullOrWhiteSpace(result.FinalFilePath))
             {
-                await _scanner.UpdateTrackAfterAppWriteAsync(FilePath, result.FinalFilePath, metadataToWrite);
-                await _scanner.AddSuggestionsAsync(
-                    metadataToWrite.Artists.Concat(metadataToWrite.AlbumArtists),
-                    metadataToWrite.Genres);
-
+                // SafeFileWriteService.SaveAndMoveAsync already updates the library index & suggestion cache.
                 HasUnsavedChanges = false;
 
                 if (result.AlbumArtResizeInfo?.WasResized == true && page != null)
@@ -1178,9 +1219,18 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
 
                 HomeViewModel.PendingSelectedFilePath = result.FinalFilePath;
                 var savedName = Path.GetFileName(result.FinalFilePath);
-                var toastMsg = !string.IsNullOrWhiteSpace(_selectedDestinationLabel)
-                    ? $"✓ Saved & moved to {_selectedDestinationLabel}: {savedName}"
-                    : $"✓ Saved: {savedName}";
+                string toastMsg;
+                if (!string.IsNullOrWhiteSpace(_selectedDestinationLabel))
+                {
+                    var isInConfiguredSource = FindOwningSourceFolder(result.FinalFilePath, _settings.SourceFolders) != null;
+                    toastMsg = isInConfiguredSource
+                        ? $"✓ Saved & moved to {_selectedDestinationLabel}: {savedName}"
+                        : $"✓ Saved & moved to {_selectedDestinationLabel} (folder not in Source Folders)";
+                }
+                else
+                {
+                    toastMsg = $"✓ Saved: {savedName}";
+                }
                 ToastRequested?.Invoke(this, toastMsg);
                 FileSaved?.Invoke(this, result.FinalFilePath);
 
@@ -1422,6 +1472,124 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
                 _selectedDestinationLabel = null;
                 DestinationPillText = "📁 In-place ▾";
             }
+        }
+
+        UpdateReadOnlyStatus();
+    }
+
+    private void UpdateReadOnlyStatus()
+    {
+        if (string.IsNullOrWhiteSpace(FilePath) || IsFileMissing)
+        {
+            IsReadOnlyBlocked = false;
+            ReadOnlyWarningText = string.Empty;
+            return;
+        }
+
+        var fileDir = Path.GetDirectoryName(FilePath) ?? string.Empty;
+        var comparison = OperatingSystem.IsWindows()
+            ? StringComparison.OrdinalIgnoreCase
+            : StringComparison.Ordinal;
+
+        var hasWritableDestination = false;
+        var selectedDestIsReadOnly = false;
+
+        if (!string.IsNullOrWhiteSpace(_selectedDestinationPath))
+        {
+            var normalizedSelected = NormalizePath(_selectedDestinationPath);
+            var normalizedFileDir = NormalizePath(fileDir);
+            if (!string.Equals(normalizedSelected, normalizedFileDir, comparison))
+            {
+                var destConfig = _settings.DestinationFolders.FirstOrDefault(d =>
+                    string.Equals(NormalizePath(d.LocalPath), normalizedSelected, comparison));
+                if (destConfig is { CanWrite: false })
+                {
+                    selectedDestIsReadOnly = true;
+                }
+                else
+                {
+                    hasWritableDestination = true;
+                }
+            }
+        }
+
+        if (selectedDestIsReadOnly)
+        {
+            IsReadOnlyBlocked = true;
+            ReadOnlyWarningText = "⚠ Selected destination folder is read-only — choose another writable destination folder to save.";
+        }
+        else if (hasWritableDestination)
+        {
+            IsReadOnlyBlocked = false;
+            ReadOnlyWarningText = string.Empty;
+        }
+        else if (_isSourceFolderReadOnly)
+        {
+            IsReadOnlyBlocked = true;
+            ReadOnlyWarningText = "⚠ Read-only source folder — in-place saving is disabled. Choose a writable Destination Folder below to save.";
+        }
+        else if (_isSourceFileReadOnly)
+        {
+            IsReadOnlyBlocked = true;
+            ReadOnlyWarningText = "⚠ This file is marked read-only — in-place saving is disabled. Choose a writable Destination Folder below or clear its read-only attribute.";
+        }
+        else
+        {
+            IsReadOnlyBlocked = false;
+            ReadOnlyWarningText = string.Empty;
+        }
+    }
+
+    private static SourceFolderConfig? FindOwningSourceFolder(string filePath, IEnumerable<SourceFolderConfig> sourceFolders)
+    {
+        if (string.IsNullOrWhiteSpace(filePath))
+            return null;
+
+        var normalizedFile = NormalizePath(filePath);
+        var comparison = OperatingSystem.IsWindows()
+            ? StringComparison.OrdinalIgnoreCase
+            : StringComparison.Ordinal;
+
+        SourceFolderConfig? bestMatch = null;
+        int bestLength = -1;
+
+        foreach (var sf in sourceFolders)
+        {
+            if (string.IsNullOrWhiteSpace(sf.Path))
+                continue;
+
+            var normalizedSf = NormalizePath(sf.Path);
+            var prefix = normalizedSf.EndsWith(Path.DirectorySeparatorChar)
+                ? normalizedSf
+                : normalizedSf + Path.DirectorySeparatorChar;
+
+            if (normalizedFile.StartsWith(prefix, comparison) && normalizedSf.Length > bestLength)
+            {
+                bestMatch = sf;
+                bestLength = normalizedSf.Length;
+            }
+        }
+
+        return bestMatch;
+    }
+
+    private static string NormalizePath(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+            return string.Empty;
+
+        try
+        {
+            var full = Path.GetFullPath(path);
+            if (full.Length > 3)
+            {
+                full = full.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            }
+            return full;
+        }
+        catch
+        {
+            return path.Trim();
         }
     }
 }

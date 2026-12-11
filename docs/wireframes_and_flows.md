@@ -417,7 +417,7 @@ flowchart LR
 - **Live Feedback:** Adjusting the slider, nudge buttons, or custom `ms` input immediately updates the displayed timestamps and shifts the highlighted lyric line during active playback—no need to restart the song.
 - **Clamping:** If a negative offset pushes an early lyric line below `00:00.00`, it is clamped to `00:00.00`.
 - **Apply Preview (Stay on Screen):** Commits the current offset into the live preview timestamps (resetting the relative slider to `0 ms` while showing total unsaved shift) **without** writing to the file and **without** leaving Screen 6, so users can iteratively test and fine-tune different offset values.
-- **Save to File (Return to Home):** Only when satisfied does the user tap **Save to File**, which writes the final shifted LRC timestamps directly to the audio file via the Safe Write protocol and returns to the **Home** screen.
+- **Save to File (Return to Home):** Only when satisfied does the user tap **Save to File**, which writes the final shifted LRC timestamps (preserving the selected/auto-detected ISO 639-2 language code) directly to the audio file via the Safe Write protocol and returns to the **Home** screen. Pressing **Back** while unsaved sync edits exist prompts `"Discard Sync Changes?"` before leaving.
 
 ---
 
@@ -430,8 +430,10 @@ flowchart LR
 +------------------------------------------+
 | SOURCE FOLDERS (Scan for MP3 / FLAC)     |
 |  📁 /Internal/Music/Downloads       [ ✕ ]|
+|     Can read ✓ • Can write ✓             |
 |  📁 /SDCard/Unsorted Audio          [ ✕ ]|
-|  [ + Add Source Folder ]                 |
+|     Can read ✓ • Read-only ⚠             |
+|  [ + Add Source Folder ] [ ↻ Rescan ]    |
 +------------------------------------------+
 | PRECONFIGURED DESTINATION FOLDERS        |
 |  (Shown as move targets on Save)         |
@@ -617,10 +619,10 @@ flowchart LR
 | Shortcuts: Ctrl+F Search • Ctrl+S Save • F5 Refresh • Space Play/Pause       |
 +------------------------------------------------------------------------------+
 ```
-- **Button Prominence & State:** **`Search`** is the primary accent CTA in the right-pane header; **`↻ Refresh`**, **`+ Folder`**, **`Sources`**, **`Settings`**, **`All`/`MP3`/`FLAC`**, **`🔍 Find Art`**, **`Inspect ⤢`**, **`Change Art`**, and inactive **`Save (Ctrl+S)`** use calm secondary buttons. **`Save (Ctrl+S)`** enables and highlights in primary accent color only when `HasUnsavedChanges == true`.
+- **Button Prominence & State:** **`Search`** is the primary accent CTA in the right-pane header; **`↻ Refresh`**, **`+ Folder`**, **`Sources`**, **`Settings`**, **`All`/`MP3`/`FLAC`**, **`🔍 Find Art`**, **`Inspect ⤢`**, **`Change Art`**, and inactive **`Save (Ctrl+S)`** use calm secondary buttons. **`Save (Ctrl+S)`** enables and highlights in primary accent color only when `CanSaveChanges == true` (`HasUnsavedChanges && !IsReadOnlyBlocked`).
 - **Inline Desktop Search Return:** Clicking **`Search`** opens Screen 3 (`TrackIdentificationPage`); selecting a match enriches metadata and applies it directly back into the right-hand inspector pane (showing `•` diff dots, `↺` reverts, lighting up `Save`, and displaying a non-blocking toast) without pushing a duplicate full-screen `EditMetadataPage`.
 - **On-Demand Album Art Picker:** Online album art is fetched only when clicking **`🔍 Find Art`**, showing a horizontal selectable tile strip inside the Album Art card (with dimensions, source badge, and `⤢` lightbox expand).
-- **Unified Aligned Column & Recovery:** Right-pane header, sticky audio scrubber, scrollable cards, and bottom destination bar share a single `≤840 px` aligned column; missing/deleted tracks show an inline recovery card (`↻ Rescan Folders` / `Remove from Index`), and a floating bottom toast confirms saves, refreshes, and invalid drop payloads.
+- **Desktop Parity & Recovery:** The left pane renders the Access-Lost recovery banner (`Re-grant` / `Retry` / `Remove`) above the track list when any source folder becomes unreachable. The right pane renders inline auto-suggest dropdowns under `Artists`, `Genre`, and `Album Artist`, an amber Read-Only notice banner when a track or its owning source folder is read-only (unblocking when a writable destination folder is selected), and an inline missing-file recovery card (`↻ Rescan Folders` / `Remove from Index`), all within a single `≤840 px` aligned column with a floating bottom confirmation toast.
 
 ---
 

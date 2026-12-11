@@ -70,7 +70,7 @@
             <!-- LEFT PANE: Library List + Drop Zone -->
             <Grid x:Name="LeftPaneGrid"
                   Grid.Column="0"
-                  RowDefinitions="Auto,Auto,Auto,Auto,*,Auto"
+                  RowDefinitions="Auto,Auto,Auto,Auto,Auto,*,Auto"
                   Padding="10"
                   RowSpacing="6">
                 <SearchBar x:Name="DesktopSearchBar"
@@ -130,8 +130,39 @@
                     </HorizontalStackLayout>
                 </Border>
 
+                <!-- Access-Lost Recovery Banner -->
+                <VerticalStackLayout Grid.Row="4"
+                                     IsVisible="{Binding HasAccessLostFolders}"
+                                     BindableLayout.ItemsSource="{Binding AccessLostFolders}"
+                                     Spacing="4">
+                    <BindableLayout.ItemTemplate>
+                        <DataTemplate x:DataType="models:SourceFolderConfig">
+                            <Border BackgroundColor="#FEF3C7" Stroke="#D97706" StrokeThickness="1" StrokeShape="RoundRectangle 8" Padding="8">
+                                <VerticalStackLayout Spacing="4">
+                                    <Label Text="{Binding Path, StringFormat='⚠ Access lost: {0}'}"
+                                           TextColor="#92400E"
+                                           FontAttributes="Bold"
+                                           FontSize="12"
+                                           LineBreakMode="MiddleTruncation" />
+                                    <HorizontalStackLayout Spacing="6">
+                                        <Button Text="Re-grant" FontSize="11" Padding="8,3" MinimumHeightRequest="26"
+                                                Command="{Binding Source={RelativeSource AncestorType={x:Type vm:HomeViewModel}}, Path=RegrantFolderCommand}"
+                                                CommandParameter="{Binding .}" />
+                                        <Button Text="Retry" FontSize="11" Padding="8,3" MinimumHeightRequest="26" BackgroundColor="#475569"
+                                                Command="{Binding Source={RelativeSource AncestorType={x:Type vm:HomeViewModel}}, Path=RetryFolderCommand}"
+                                                CommandParameter="{Binding .}" />
+                                        <Button Text="Remove" FontSize="11" Padding="8,3" MinimumHeightRequest="26" BackgroundColor="{StaticResource DangerRed}"
+                                                Command="{Binding Source={RelativeSource AncestorType={x:Type vm:HomeViewModel}}, Path=RemoveLostFolderCommand}"
+                                                CommandParameter="{Binding .}" />
+                                    </HorizontalStackLayout>
+                                </VerticalStackLayout>
+                            </Border>
+                        </DataTemplate>
+                    </BindableLayout.ItemTemplate>
+                </VerticalStackLayout>
+
                 <CollectionView x:Name="DesktopTracksCollection"
-                                Grid.Row="4"
+                                Grid.Row="5"
                                 ItemsSource="{Binding Tracks}"
                                 SelectionMode="Single"
                                 SelectedItem="{Binding SelectedTrack, Mode=TwoWay}"
@@ -238,7 +269,7 @@
 
                 <!-- Drag & Drop Zone -->
                 <Border x:Name="DropZoneBorder"
-                        Grid.Row="5"
+                        Grid.Row="6"
                         Stroke="{StaticResource Primary}"
                         StrokeDashArray="4,3"
                         StrokeThickness="1.5"
@@ -273,10 +304,10 @@
                             IsEnabled="{Binding FilePath, Converter={StaticResource StrNotEmpty}}"
                             Command="{Binding ReSearchCommand}" />
                     <Button Grid.Column="2" Text="Save (Ctrl+S)" FontSize="12" Style="{StaticResource SecondaryButton}"
-                            IsEnabled="{Binding HasUnsavedChanges}"
+                            IsEnabled="{Binding CanSaveChanges}"
                             Command="{Binding SaveChangesCommand}">
                         <Button.Triggers>
-                            <DataTrigger TargetType="Button" Binding="{Binding HasUnsavedChanges}" Value="True">
+                            <DataTrigger TargetType="Button" Binding="{Binding CanSaveChanges}" Value="True">
                                 <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
                                 <Setter Property="TextColor" Value="{StaticResource White}" />
                                 <Setter Property="BorderWidth" Value="0" />
@@ -328,6 +359,16 @@
                                 StrokeShape="RoundRectangle 12"
                                 Padding="12">
                             <Label Text="{Binding LoadErrorMessage}" FontSize="12" TextColor="#991B1B" />
+                        </Border>
+
+                        <!-- Read-Only Source Folder / File Notice Banner (PRD FR-10.2) -->
+                        <Border IsVisible="{Binding IsReadOnlyBlocked}"
+                                BackgroundColor="#FEF3C7"
+                                Stroke="#D97706"
+                                StrokeThickness="1"
+                                StrokeShape="RoundRectangle 12"
+                                Padding="12">
+                            <Label Text="{Binding ReadOnlyWarningText}" FontSize="12" FontAttributes="Bold" TextColor="#92400E" />
                         </Border>
 
                         <VerticalStackLayout IsVisible="{Binding FilePath, Converter={StaticResource StrNotEmpty}}" Spacing="10">
@@ -505,6 +546,32 @@
                                                     ToolTipProperties.Text="Revert Artists"
                                                     IsVisible="{Binding IsArtistsChanged}" Command="{Binding RevertFieldCommand}" CommandParameter="Artists" />
                                         </Grid>
+                                        <!-- Artist Auto-Suggest Dropdown -->
+                                        <Border IsVisible="{Binding ShowArtistSuggestions}"
+                                                Margin="110,0,42,0"
+                                                MaximumWidthRequest="540"
+                                                HorizontalOptions="Fill"
+                                                Stroke="{StaticResource Primary}"
+                                                StrokeThickness="1"
+                                                StrokeShape="RoundRectangle 8"
+                                                BackgroundColor="{AppThemeBinding Light={StaticResource CardLight}, Dark={StaticResource CardDark}}"
+                                                Padding="4">
+                                            <VerticalStackLayout BindableLayout.ItemsSource="{Binding ArtistSuggestions}" Spacing="2">
+                                                <BindableLayout.ItemTemplate>
+                                                    <DataTemplate x:DataType="x:String">
+                                                        <Button Text="{Binding .}"
+                                                                HorizontalOptions="Fill"
+                                                                BackgroundColor="Transparent"
+                                                                TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}"
+                                                                Padding="8,4"
+                                                                MinimumHeightRequest="28"
+                                                                FontSize="12"
+                                                                Command="{Binding Source={RelativeSource AncestorType={x:Type vm:EditMetadataViewModel}}, Path=AcceptArtistSuggestionCommand}"
+                                                                CommandParameter="{Binding .}" />
+                                                    </DataTemplate>
+                                                </BindableLayout.ItemTemplate>
+                                            </VerticalStackLayout>
+                                        </Border>
                                         <Label Text="{Binding ParsedArtistsPreview}" FontSize="12" TextColor="{StaticResource Primary}" Margin="110,0,0,0" />
 
                                         <Grid ColumnDefinitions="102,*,Auto" ColumnSpacing="8">
@@ -539,6 +606,34 @@
                                         <Label Text="{Binding YearValidationError}"
                                                IsVisible="{Binding YearValidationError, Converter={StaticResource StrNotEmpty}}"
                                                FontSize="11" TextColor="{StaticResource WarningAmber}" Margin="110,0,0,0" />
+                                        <!-- Genre Auto-Suggest Dropdown -->
+                                        <Grid ColumnDefinitions="102,96,Auto,62,*,Auto" ColumnSpacing="8"
+                                              IsVisible="{Binding ShowGenreSuggestions}">
+                                            <Border Grid.Column="4"
+                                                    MaximumWidthRequest="320"
+                                                    HorizontalOptions="Fill"
+                                                    Stroke="{StaticResource Primary}"
+                                                    StrokeThickness="1"
+                                                    StrokeShape="RoundRectangle 8"
+                                                    BackgroundColor="{AppThemeBinding Light={StaticResource CardLight}, Dark={StaticResource CardDark}}"
+                                                    Padding="4">
+                                                <VerticalStackLayout BindableLayout.ItemsSource="{Binding GenreSuggestions}" Spacing="2">
+                                                    <BindableLayout.ItemTemplate>
+                                                        <DataTemplate x:DataType="x:String">
+                                                            <Button Text="{Binding .}"
+                                                                    HorizontalOptions="Fill"
+                                                                    BackgroundColor="Transparent"
+                                                                    TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}"
+                                                                    Padding="8,4"
+                                                                    MinimumHeightRequest="28"
+                                                                    FontSize="12"
+                                                                    Command="{Binding Source={RelativeSource AncestorType={x:Type vm:EditMetadataViewModel}}, Path=AcceptGenreSuggestionCommand}"
+                                                                    CommandParameter="{Binding .}" />
+                                                        </DataTemplate>
+                                                    </BindableLayout.ItemTemplate>
+                                                </VerticalStackLayout>
+                                            </Border>
+                                        </Grid>
 
                                         <Grid ColumnDefinitions="102,Auto,Auto,Auto,*" ColumnSpacing="8" Margin="0,4,0,0">
                                             <Label Text="Lyrics:" VerticalTextAlignment="Center" FontAttributes="Bold" />
@@ -582,6 +677,32 @@
                                                 <Button Grid.Column="2" Text="↺" WidthRequest="34" Padding="0" Style="{StaticResource SecondaryButton}"
                                                         IsVisible="{Binding IsAlbumArtistChanged}" Command="{Binding RevertFieldCommand}" CommandParameter="AlbumArtist" />
                                             </Grid>
+                                            <!-- Album Artist Auto-Suggest Dropdown -->
+                                            <Border IsVisible="{Binding ShowAlbumArtistSuggestions}"
+                                                    Margin="110,0,42,0"
+                                                    MaximumWidthRequest="540"
+                                                    HorizontalOptions="Fill"
+                                                    Stroke="{StaticResource Primary}"
+                                                    StrokeThickness="1"
+                                                    StrokeShape="RoundRectangle 8"
+                                                    BackgroundColor="{AppThemeBinding Light={StaticResource CardLight}, Dark={StaticResource CardDark}}"
+                                                    Padding="4">
+                                                <VerticalStackLayout BindableLayout.ItemsSource="{Binding AlbumArtistSuggestions}" Spacing="2">
+                                                    <BindableLayout.ItemTemplate>
+                                                        <DataTemplate x:DataType="x:String">
+                                                            <Button Text="{Binding .}"
+                                                                    HorizontalOptions="Fill"
+                                                                    BackgroundColor="Transparent"
+                                                                    TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}"
+                                                                    Padding="8,4"
+                                                                    MinimumHeightRequest="28"
+                                                                    FontSize="12"
+                                                                    Command="{Binding Source={RelativeSource AncestorType={x:Type vm:EditMetadataViewModel}}, Path=AcceptAlbumArtistSuggestionCommand}"
+                                                                    CommandParameter="{Binding .}" />
+                                                        </DataTemplate>
+                                                    </BindableLayout.ItemTemplate>
+                                                </VerticalStackLayout>
+                                            </Border>
 
                                             <Grid ColumnDefinitions="102,72,Auto,72,*,Auto" ColumnSpacing="8">
                                                 <HorizontalStackLayout Spacing="3" VerticalOptions="Center">

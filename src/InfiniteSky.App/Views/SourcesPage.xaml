@@ -23,12 +23,12 @@
                 <BindableLayout.ItemTemplate>
                     <DataTemplate x:DataType="models:ProviderConfig">
                         <Border Style="{StaticResource CardBorder}" Padding="12">
-                            <Border.GestureRecognizers>
-                                <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:SourcesViewModel}}, Path=OpenProviderDetailCommand}"
-                                                      CommandParameter="{Binding .}" />
-                            </Border.GestureRecognizers>
                             <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
                                 <VerticalStackLayout Grid.Column="0" Spacing="2">
+                                    <VerticalStackLayout.GestureRecognizers>
+                                        <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:SourcesViewModel}}, Path=OpenProviderDetailCommand}"
+                                                              CommandParameter="{Binding .}" />
+                                    </VerticalStackLayout.GestureRecognizers>
                                     <HorizontalStackLayout Spacing="8">
                                         <Label Text="{Binding DisplayName}" FontAttributes="Bold" FontSize="15" />
                                         <Label Text="{Binding TierDescription}" FontSize="11" VerticalTextAlignment="Center"
@@ -39,7 +39,12 @@
                                            FontSize="12" />
                                 </VerticalStackLayout>
                                 <Switch Grid.Column="1" IsToggled="{Binding IsEnabled}" Toggled="OnProviderSwitchToggled" VerticalOptions="Center" />
-                                <Label Grid.Column="2" Text="›" FontSize="20" VerticalTextAlignment="Center" />
+                                <Label Grid.Column="2" Text="›" FontSize="20" Padding="6,2" VerticalTextAlignment="Center">
+                                    <Label.GestureRecognizers>
+                                        <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:SourcesViewModel}}, Path=OpenProviderDetailCommand}"
+                                                              CommandParameter="{Binding .}" />
+                                    </Label.GestureRecognizers>
+                                </Label>
                             </Grid>
                         </Border>
                     </DataTemplate>
@@ -52,10 +57,6 @@
                 <BindableLayout.ItemTemplate>
                     <DataTemplate x:DataType="models:ProviderConfig">
                         <Border Style="{StaticResource CardBorder}" Padding="12">
-                            <Border.GestureRecognizers>
-                                <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:SourcesViewModel}}, Path=OpenProviderDetailCommand}"
-                                                      CommandParameter="{Binding .}" />
-                            </Border.GestureRecognizers>
                             <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto" ColumnSpacing="6">
                                 <Button Grid.Column="0" Text="↑" WidthRequest="30" HeightRequest="30" Padding="0" BackgroundColor="#475569"
                                         Command="{Binding Source={RelativeSource AncestorType={x:Type vm:SourcesViewModel}}, Path=MoveLyricsUpCommand}"
@@ -64,13 +65,22 @@
                                         Command="{Binding Source={RelativeSource AncestorType={x:Type vm:SourcesViewModel}}, Path=MoveLyricsDownCommand}"
                                         CommandParameter="{Binding .}" />
                                 <VerticalStackLayout Grid.Column="2" Spacing="2" Margin="4,0,0,0">
+                                    <VerticalStackLayout.GestureRecognizers>
+                                        <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:SourcesViewModel}}, Path=OpenProviderDetailCommand}"
+                                                              CommandParameter="{Binding .}" />
+                                    </VerticalStackLayout.GestureRecognizers>
                                     <Label Text="{Binding DisplayName}" FontAttributes="Bold" FontSize="15" />
                                     <Label Text="{Binding Status, Converter={StaticResource StatusText}}"
                                            TextColor="{Binding Status, Converter={StaticResource StatusColor}}"
                                            FontSize="12" />
                                 </VerticalStackLayout>
                                 <Switch Grid.Column="3" IsToggled="{Binding IsEnabled}" Toggled="OnProviderSwitchToggled" VerticalOptions="Center" />
-                                <Label Grid.Column="4" Text="›" FontSize="20" VerticalTextAlignment="Center" />
+                                <Label Grid.Column="4" Text="›" FontSize="20" Padding="6,2" VerticalTextAlignment="Center">
+                                    <Label.GestureRecognizers>
+                                        <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:SourcesViewModel}}, Path=OpenProviderDetailCommand}"
+                                                              CommandParameter="{Binding .}" />
+                                    </Label.GestureRecognizers>
+                                </Label>
                             </Grid>
                         </Border>
                     </DataTemplate>
@@ -83,10 +93,6 @@
                 <BindableLayout.ItemTemplate>
                     <DataTemplate x:DataType="models:ProviderConfig">
                         <Border Style="{StaticResource CardBorder}" Padding="12">
-                            <Border.GestureRecognizers>
-                                <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:SourcesViewModel}}, Path=OpenProviderDetailCommand}"
-                                                      CommandParameter="{Binding .}" />
-                            </Border.GestureRecognizers>
                             <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto" ColumnSpacing="6">
                                 <Button Grid.Column="0" Text="↑" WidthRequest="30" HeightRequest="30" Padding="0" BackgroundColor="#475569"
                                         Command="{Binding Source={RelativeSource AncestorType={x:Type vm:SourcesViewModel}}, Path=MoveArtUpCommand}"
@@ -95,13 +101,22 @@
                                         Command="{Binding Source={RelativeSource AncestorType={x:Type vm:SourcesViewModel}}, Path=MoveArtDownCommand}"
                                         CommandParameter="{Binding .}" />
                                 <VerticalStackLayout Grid.Column="2" Spacing="2" Margin="4,0,0,0">
+                                    <VerticalStackLayout.GestureRecognizers>
+                                        <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:SourcesViewModel}}, Path=OpenProviderDetailCommand}"
+                                                              CommandParameter="{Binding .}" />
+                                    </VerticalStackLayout.GestureRecognizers>
                                     <Label Text="{Binding DisplayName}" FontAttributes="Bold" FontSize="15" />
                                     <Label Text="{Binding Status, Converter={StaticResource StatusText}}"
                                            TextColor="{Binding Status, Converter={StaticResource StatusColor}}"
                                            FontSize="12" />
                                 </VerticalStackLayout>
                                 <Switch Grid.Column="3" IsToggled="{Binding IsEnabled}" Toggled="OnProviderSwitchToggled" VerticalOptions="Center" />
-                                <Label Grid.Column="4" Text="›" FontSize="20" VerticalTextAlignment="Center" />
+                                <Label Grid.Column="4" Text="›" FontSize="20" Padding="6,2" VerticalTextAlignment="Center">
+                                    <Label.GestureRecognizers>
+                                        <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:SourcesViewModel}}, Path=OpenProviderDetailCommand}"
+                                                              CommandParameter="{Binding .}" />
+                                    </Label.GestureRecognizers>
+                                </Label>
                             </Grid>
                         </Border>
                     </DataTemplate>

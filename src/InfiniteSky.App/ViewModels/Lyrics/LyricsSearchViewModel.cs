@@ -571,6 +571,7 @@ public partial class LyricsSearchViewModel : ObservableObject, IQueryAttributabl
             TrackTitle = _request.Title,
             ArtistName = _request.Artists,
             LrcText = EditableLyricsText,
+            LanguageCode = SelectedLanguage?.Code ?? _request.ExistingLanguageCode,
             OnSyncApplied = syncResult =>
             {
                 EditableLyricsText = syncResult.SyncedLrcText;

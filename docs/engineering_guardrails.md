@@ -37,7 +37,7 @@ This document captures mandatory platform-specific and UX engineering guardrails
 - **File Handle Release Before Save:**
   - `ReleaseFileHandleAsync()` must pause, clear `Source = null`, dispose the WinRT `MediaSource`, and yield briefly (~75 ms) before the 4-step Safe Write protocol overwrites/moves the file.
 - **Click-to-Seek on Windows Sliders:**
-  - WinUI 3 `Slider` does **not** fire `DragStarted`/`DragCompleted` when clicking directly on the track. Every scrubber (`AudioScrubberView`, `LyricsSyncPage.TopScrubber`) must also handle `ValueChanged` guarded by an `_isUpdatingSlider` flag so clicks seek immediately without programmatic feedback loops.
+  - WinUI 3 `Slider` does **not** fire `DragStarted`/`DragCompleted` when clicking directly on the track. Every scrubber (`AudioScrubberView`, `LyricsSyncPage.TopScrubber`, `LyricsSearchPage.StickyScrubber`, and `LyricsPreviewModal.PreviewScrubber`) must avoid XAML `Value` binding, update `Slider.Value` from code-behind behind an `_isUpdatingScrubber` / `_isUpdatingSlider` flag, and handle `DragStarted`, `DragCompleted`, and guarded `ValueChanged` (seeking when `!_isDragging && Math.Abs(e.NewValue - currentPos) >= 0.75`) so clicks seek immediately without programmatic feedback loops.
   - Re-subscribe `AudioScrubberView` events on `Loaded` after `Unloaded` so playback UI stays live when navigating back.
 
 ---
@@ -63,7 +63,9 @@ This document captures mandatory platform-specific and UX engineering guardrails
 - **Modal-to-Sync Navigation:**
   - When opening `LyricsSyncPage` from `LyricsPreviewModal`, pop all open modals (`PopModalAsync`) **before** pushing `LyricsSyncPage`.
 - **Iterative Preview vs. Explicit Save:**
-  - `Apply Preview` shifts the working preview timestamps while keeping the user on Screen 6 without touching disk. Only `Save to File` writes to disk via `IFileWriteService` (with `RenameFile = false`) and navigates back to `//MainPage` with the edited file pre-selected.
+  - `Apply Preview` shifts the working preview timestamps while keeping the user on Screen 6 without touching disk. Only `Save to File` writes to disk via `IFileWriteService` (with `RenameFile = false`), preserves `LyricsSyncRequest.LanguageCode` in `metadata.LyricsLanguageCode`, and navigates back to `//MainPage` with the edited file pre-selected.
+- **Unsaved Back-Button Guard:**
+  - `LyricsSyncPage.OnBackButtonPressed()` must intercept Back navigation when `_viewModel.HasUnsavedSyncChanges == true` and route through `_viewModel.CancelCommand` so timing adjustments are never silently discarded.
 
 ---
 
@@ -77,7 +79,8 @@ This document captures mandatory platform-specific and UX engineering guardrails
 
 - **Labels:** Online lookup = `Search`; manual edit = `Edit`.
 - **Prominence:** `Search` = primary accent button; `+ Folder`, `Sources`, `Settings`, `Save`, `All`/`MP3`/`FLAC` = calm secondary buttons.
-- **Save Gating:** `Save` and `Ctrl+S` enabled only when `HasUnsavedChanges == true` (disabled state `Opacity = 0.42`; enabled dirty state highlights in primary accent color).
+- **Save Gating & Read-Only Pre-Check:** `Save` and `Ctrl+S` enabled only when `CanSaveChanges == true` (`HasUnsavedChanges && !IsReadOnlyBlocked`) (disabled state `Opacity = 0.42`; enabled dirty state highlights in primary accent color). Show an amber read-only banner when the owning source folder (`!owningFolder.CanWrite`) or file (`FileAttributes.ReadOnly`) blocks in-place writes, clearing automatically when a writable destination folder is selected.
+- **Gesture Scoping on Control Rows:** In `SourcesPage.xaml`, attach `TapGestureRecognizer` (`OpenProviderDetailCommand`) to the provider info column and `›` chevron—never to an outer `<Border>` wrapping `Switch` or `↑`/`↓` reorder buttons, which causes accidental detail navigation on Windows.
 - **Credits & More:** Expanded by default on both Desktop and Mobile, with dynamic `Collapse ▲` / `Expand ▾` button text.
 - **Desktop Proportions:** Non-home content max-width `680–840 px` centered; right-pane header, audio scrubber, form cards, and bottom destination bar share one unified `HorizontalOptions="Fill"` + `MaximumWidthRequest="868"` column (never set `HorizontalOptions="Start"` on `AudioScrubberView` on WinUI 3, which shrink-wraps its width); primary text inputs `≤ 540 px`; `Year` `96 px`, `Track #/Total` `72–84 px`; action buttons content-sized.
 
@@ -99,7 +102,14 @@ This document captures mandatory platform-specific and UX engineering guardrails
   - Run a non-blocking incremental startup scan once per session in `HomeViewModel.InitializeAsync()` so externally moved/deleted tracks reconcile automatically.
   - On Windows (`#if WINDOWS`), hook `AppWindow.Closing` on `DesktopMainPage` to cancel close and confirm `"Discard unsaved changes?"` when `HasUnsavedChanges == true`.
 - **Verified-Only API Key Status:**
-  - Never set `ProviderConnectionStatus.Connected` on raw key save without verification. Save with `ProviderConnectionStatus.KeySavedUnverified` and automatically run `TestConnectionAsync()` (leaving `KeySavedUnverified` if offline rather than falsely reporting `Connected` or `KeyInvalid`).
-- **Source Folder Removal & Orphan Index Sweeping:**
+  - Never set `ProviderConnectionStatus.Connected` on raw key save or key load without verification. `ProviderDetailViewModel`, `OnboardingViewModel.CompleteOnboardingAsync()`, and `SourcesViewModel.LoadAsync()` (when promoting `KeyRequiredNotSet` for a stored key) must use `ProviderConnectionStatus.KeySavedUnverified` until `TestConnectionAsync()` verifies it (leaving `KeySavedUnverified` if offline rather than falsely reporting `Connected` or `KeyInvalid`).
+- **Single Index/Suggestion Write & Collision Retry Loop:**
+  - `SafeFileWriteService.SaveAndMoveAsync()` already updates SQLite (`UpdateTrackAfterAppWriteAsync`) and suggestions (`AddSuggestionsAsync`); callers such as `EditMetadataViewModel.SaveChangesAsync()` must **not** call them a second time.
+  - Handle `FileWriteStatus.CollisionDetected` in a `while` loop (capped at 5 attempts) rather than a single `if` so repeated custom-filename collisions re-prompt cleanly.
+- **Source Folder Removal, Destination Moves & Nested Filtering:**
   - Removing a source folder in `SettingsViewModel` or `HomeViewModel` **must** reload the latest `AppSettings` before mutating, save, and immediately call `ILibraryScanner.RemoveTracksForFolderAsync(folderPath)` (re-homing tracks if they still fall under another remaining configured folder, otherwise deleting them from SQLite).
   - `LibraryScannerService.ScanAllFoldersAsync()` **must** sweep and purge any orphan `TrackRecord` rows whose `SourceFolderPath` is no longer in `settings.SourceFolders`, and `QueryTracksAsync()` must filter out orphan rows whenever `settings.SourceFolders` is non-empty so removed-folder tracks never appear stale in the library list.
+  - In `LibraryScannerService.UpdateTrackAfterAppWriteAsync()`, when a track is moved outside all configured `SourceFolders`, **never** fall back to `existing.SourceFolderPath`—set `SourceFolderPath` via `FindBestOwningSourceFolder(...) ?? NormalizePath(Path.GetDirectoryName(normalizedNew))` so moved tracks never linger as phantom rows under the old source folder.
+  - In `LibraryScannerService.QueryTracksAsync()`, when `sourceFolderFilter` is set, match tracks where `SourceFolderPath == normalizedFilter` **OR** `NormalizePath(r.FilePath)` starts with `normalizedFilter + Path.DirectorySeparatorChar` (using platform path comparison) so parent folder filters include nested/overlapping subfolder tracks.
+- **Singleton Event Subscription Lifecycle:**
+  - Transient ViewModels observing singleton `IAudioPlaybackService` (`FileDetailsViewModel`, `LyricsSearchViewModel`, `LyricsPreviewViewModel`, `LyricsSyncViewModel`) must subscribe/unsubscribe in `OnAppearing()` / `OnDisappearing()` (guarded by `_isSubscribed`), never in their constructors, to prevent memory leaks.

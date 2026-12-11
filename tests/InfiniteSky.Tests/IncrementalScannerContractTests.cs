@@ -253,4 +253,89 @@ public class IncrementalScannerContractTests
         Assert.Equal(1, removed);
         Assert.Empty(await scanner.QueryTracksAsync());
     }
+
+    [Fact]
+    public async Task UpdateTrackAfterAppWriteAsync_MovedOutsideSourceFolders_DoesNotRetainOldSourceFolder()
+    {
+        using var temp = new TempTestDirectory("MoveOutsideSources");
+        string dataDir = temp.Combine("appdata");
+        string sourceB = temp.Combine("SourceB");
+        string destRock = temp.Combine("DestRock");
+        Directory.CreateDirectory(destRock);
+
+        string oldPath = TestAudioFileGenerator.CreateMinimalMp3(Path.Combine(sourceB, "Special_Chars_Track.mp3"));
+
+        var settingsService = TestServiceFactory.TryCreateSettingsService(dataDir);
+        var scanner = TestServiceFactory.TryCreateLibraryScanner(dataDir, settingsService);
+        if (settingsService == null || scanner == null) return;
+
+        var settings = await settingsService.LoadAsync();
+        settings.SourceFolders.Add(new SourceFolderConfig { Path = sourceB, IsAccessible = true });
+        await settingsService.SaveAsync(settings);
+
+        await scanner.ScanAllFoldersAsync();
+        Assert.Single(await scanner.QueryTracksAsync(sourceFolderFilter: sourceB));
+
+        // Move file to DestRock, which is NOT in configured SourceFolders
+        string newPath = Path.Combine(destRock, "Moved Song - Artist One.mp3");
+        File.Move(oldPath, newPath);
+
+        var writtenMetadata = new TrackMetadata
+        {
+            Title = "Moved Song",
+            Artists = new List<string> { "Artist One" }
+        };
+
+        await scanner.UpdateTrackAfterAppWriteAsync(oldPath, newPath, writtenMetadata);
+
+        // Must NOT appear as a phantom track under old SourceB or All configured sources
+        Assert.Empty(await scanner.QueryTracksAsync(sourceFolderFilter: sourceB));
+        Assert.Empty(await scanner.QueryTracksAsync());
+
+        // Direct lookup still finds the updated record with its new directory as SourceFolderPath
+        var updated = await scanner.GetTrackByPathAsync(newPath);
+        Assert.NotNull(updated);
+        Assert.Equal(Path.GetFullPath(destRock), Path.GetFullPath(updated!.SourceFolderPath), ignoreCase: true);
+    }
+
+    [Fact]
+    public async Task QueryTracksAsync_NestedOverlappingSourceFolders_ParentFilterIncludesSubfolderTracks()
+    {
+        using var temp = new TempTestDirectory("NestedSourceFilter");
+        string dataDir = temp.Combine("appdata");
+        string sourceA = temp.Combine("SourceA");
+        string subAlbum = temp.Combine("SourceA", "SubAlbum");
+        string siblingA2 = temp.Combine("SourceA2");
+
+        string rootTrack1 = TestAudioFileGenerator.CreateMinimalMp3(Path.Combine(sourceA, "track1.mp3"));
+        string rootTrack2 = TestAudioFileGenerator.CreateMinimalMp3(Path.Combine(sourceA, "track2.mp3"));
+        string nestedTrack = TestAudioFileGenerator.CreateMinimalFlac(Path.Combine(subAlbum, "under_pressure.flac"));
+        string siblingTrack = TestAudioFileGenerator.CreateMinimalMp3(Path.Combine(siblingA2, "sibling.mp3"));
+
+        var settingsService = TestServiceFactory.TryCreateSettingsService(dataDir);
+        var scanner = TestServiceFactory.TryCreateLibraryScanner(dataDir, settingsService);
+        if (settingsService == null || scanner == null) return;
+
+        var settings = await settingsService.LoadAsync();
+        settings.SourceFolders.Add(new SourceFolderConfig { Path = sourceA, IsAccessible = true });
+        settings.SourceFolders.Add(new SourceFolderConfig { Path = subAlbum, IsAccessible = true });
+        settings.SourceFolders.Add(new SourceFolderConfig { Path = siblingA2, IsAccessible = true });
+        await settingsService.SaveAsync(settings);
+
+        await scanner.ScanAllFoldersAsync();
+
+        // Filtering by parent SourceA must include both root tracks AND nested SubAlbum track,
+        // while excluding sibling SourceA2.
+        var parentFiltered = await scanner.QueryTracksAsync(sourceFolderFilter: sourceA);
+        Assert.Equal(3, parentFiltered.Count);
+        Assert.Contains(parentFiltered, t => string.Equals(Path.GetFullPath(t.FilePath), Path.GetFullPath(rootTrack1), StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(parentFiltered, t => string.Equals(Path.GetFullPath(t.FilePath), Path.GetFullPath(rootTrack2), StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(parentFiltered, t => string.Equals(Path.GetFullPath(t.FilePath), Path.GetFullPath(nestedTrack), StringComparison.OrdinalIgnoreCase));
+        Assert.DoesNotContain(parentFiltered, t => string.Equals(Path.GetFullPath(t.FilePath), Path.GetFullPath(siblingTrack), StringComparison.OrdinalIgnoreCase));
+
+        // Filtering by child SubAlbum returns only the nested track.
+        var childFiltered = await scanner.QueryTracksAsync(sourceFolderFilter: subAlbum);
+        Assert.Single(childFiltered);
+        Assert.Equal(Path.GetFullPath(nestedTrack), Path.GetFullPath(childFiltered[0].FilePath), ignoreCase: true);
+    }
 }

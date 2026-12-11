@@ -74,6 +74,7 @@ public sealed class LyricsSyncRequest
     public string TrackTitle { get; set; } = string.Empty;
     public string ArtistName { get; set; } = string.Empty;
     public string LrcText { get; set; } = string.Empty;
+    public string? LanguageCode { get; set; }
 
     /// <summary>
     /// Callback invoked when the user confirms "Apply Offset" on Screen 6.

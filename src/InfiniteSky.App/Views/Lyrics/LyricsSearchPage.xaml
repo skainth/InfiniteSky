@@ -175,8 +175,9 @@
                         x:Name="StickyScrubber"
                         Minimum="0"
                         Maximum="{Binding PlaybackDurationSeconds}"
-                        Value="{Binding PlaybackPositionSeconds, Mode=OneWay}"
+                        DragStarted="OnScrubberDragStarted"
                         DragCompleted="OnScrubberDragCompleted"
+                        ValueChanged="OnScrubberValueChanged"
                         VerticalOptions="Center"
                         MinimumTrackColor="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
                 <Label Grid.Column="3"

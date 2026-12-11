@@ -14,6 +14,18 @@ public partial class FileDetailsPage : ContentPage
         BindingContext = _viewModel;
     }
 
+    protected override void OnAppearing()
+    {
+        base.OnAppearing();
+        _viewModel.OnAppearing();
+    }
+
+    protected override void OnDisappearing()
+    {
+        base.OnDisappearing();
+        _viewModel.OnDisappearing();
+    }
+
     private async void OnAlbumArtTapped(object? sender, TappedEventArgs e)
     {
         var embedded = _viewModel.CreateEmbeddedArtCandidate();

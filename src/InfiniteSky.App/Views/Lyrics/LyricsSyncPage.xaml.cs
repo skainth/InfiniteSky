@@ -43,6 +43,23 @@ public partial class LyricsSyncPage : ContentPage
         _viewModel.OnDisappearing();
     }
 
+    protected override bool OnBackButtonPressed()
+    {
+        if (_viewModel.HasUnsavedSyncChanges)
+        {
+            MainThread.BeginInvokeOnMainThread(async () =>
+            {
+                if (_viewModel.CancelCommand.CanExecute(null))
+                {
+                    await _viewModel.CancelCommand.ExecuteAsync(null);
+                }
+            });
+            return true;
+        }
+
+        return base.OnBackButtonPressed();
+    }
+
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(LyricsSyncViewModel.SliderValue))

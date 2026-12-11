@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using InfiniteSky.App.ViewModels.Lyrics;
 
 namespace InfiniteSky.App.Views.Lyrics;
@@ -6,6 +7,8 @@ public partial class LyricsPreviewModal : ContentPage
 {
     private readonly LyricsPreviewViewModel _viewModel;
     private bool _isProgrammaticScroll;
+    private bool _isUpdatingScrubber;
+    private bool _isDraggingScrubber;
 
     public LyricsPreviewModal(LyricsPreviewViewModel viewModel)
     {
@@ -13,6 +16,7 @@ public partial class LyricsPreviewModal : ContentPage
         _viewModel = viewModel;
         BindingContext = _viewModel;
 
+        _viewModel.PropertyChanged += OnViewModelPropertyChanged;
         _viewModel.ScrollToActiveLineRequested += OnScrollToActiveLineRequested;
         _viewModel.CloseRequested += OnCloseRequested;
     }
@@ -20,12 +24,14 @@ public partial class LyricsPreviewModal : ContentPage
     public void Initialize(LyricsPreviewRequest request)
     {
         _viewModel.Initialize(request);
+        SyncScrubberFromViewModel();
     }
 
     protected override void OnAppearing()
     {
         base.OnAppearing();
         _viewModel.OnAppearing();
+        SyncScrubberFromViewModel();
     }
 
     protected override void OnDisappearing()
@@ -62,9 +68,55 @@ public partial class LyricsPreviewModal : ContentPage
         }
     }
 
+    private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(LyricsPreviewViewModel.PlaybackPositionSeconds) ||
+            e.PropertyName == nameof(LyricsPreviewViewModel.PlaybackDurationSeconds))
+        {
+            if (!_isDraggingScrubber)
+            {
+                SyncScrubberFromViewModel();
+            }
+        }
+    }
+
+    private void SyncScrubberFromViewModel()
+    {
+        MainThread.BeginInvokeOnMainThread(() =>
+        {
+            _isUpdatingScrubber = true;
+            try
+            {
+                var max = Math.Max(1.0, _viewModel.PlaybackDurationSeconds);
+                if (Math.Abs(PreviewScrubber.Maximum - max) > 0.5)
+                    PreviewScrubber.Maximum = max;
+                PreviewScrubber.Value = Math.Clamp(_viewModel.PlaybackPositionSeconds, 0, max);
+            }
+            finally
+            {
+                _isUpdatingScrubber = false;
+            }
+        });
+    }
+
+    private void OnScrubberDragStarted(object? sender, EventArgs e)
+    {
+        _isDraggingScrubber = true;
+    }
+
     private async void OnScrubberDragCompleted(object? sender, EventArgs e)
     {
+        _isDraggingScrubber = false;
         await _viewModel.SeekToSecondsAsync(PreviewScrubber.Value);
+    }
+
+    private async void OnScrubberValueChanged(object? sender, ValueChangedEventArgs e)
+    {
+        if (_isUpdatingScrubber || _isDraggingScrubber) return;
+        if (Math.Abs(e.NewValue - _viewModel.PlaybackPositionSeconds) >= 0.75)
+        {
+            await _viewModel.SeekToSecondsAsync(e.NewValue);
+        }
     }
 
     private async void OnCloseRequested(object? sender, EventArgs e)

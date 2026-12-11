@@ -43,7 +43,7 @@ public partial class SourcesViewModel : ObservableObject
                     }
                     else if (p.Status == ProviderConnectionStatus.KeyRequiredNotSet)
                     {
-                        p.Status = ProviderConnectionStatus.Connected;
+                        p.Status = ProviderConnectionStatus.KeySavedUnverified;
                     }
                 }
                 else

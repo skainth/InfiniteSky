@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using InfiniteSky.App.ViewModels.Lyrics;
 using InfiniteSky.Core.Interfaces;
 
@@ -7,6 +8,8 @@ public partial class LyricsSearchPage : ContentPage
 {
     private readonly LyricsSearchViewModel _viewModel;
     private readonly IServiceProvider? _serviceProvider;
+    private bool _isUpdatingScrubber;
+    private bool _isDraggingScrubber;
 
     public LyricsSearchPage(LyricsSearchViewModel viewModel, IServiceProvider? serviceProvider = null)
     {
@@ -15,17 +18,23 @@ public partial class LyricsSearchPage : ContentPage
         _serviceProvider = serviceProvider;
         BindingContext = _viewModel;
 
+        _viewModel.PropertyChanged += OnViewModelPropertyChanged;
         _viewModel.OpenPreviewModalRequested += OnOpenPreviewModalRequested;
         _viewModel.OpenSyncPageRequested += OnOpenSyncPageRequested;
         _viewModel.NavigationCloseRequested += OnNavigationCloseRequested;
     }
 
-    public Task InitializeAsync(LyricsSearchRequest request) => _viewModel.InitializeAsync(request);
+    public async Task InitializeAsync(LyricsSearchRequest request)
+    {
+        await _viewModel.InitializeAsync(request);
+        SyncScrubberFromViewModel();
+    }
 
     protected override void OnAppearing()
     {
         base.OnAppearing();
         _viewModel.OnAppearing();
+        SyncScrubberFromViewModel();
     }
 
     protected override void OnDisappearing()
@@ -34,9 +43,55 @@ public partial class LyricsSearchPage : ContentPage
         _viewModel.OnDisappearing();
     }
 
+    private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(LyricsSearchViewModel.PlaybackPositionSeconds) ||
+            e.PropertyName == nameof(LyricsSearchViewModel.PlaybackDurationSeconds))
+        {
+            if (!_isDraggingScrubber)
+            {
+                SyncScrubberFromViewModel();
+            }
+        }
+    }
+
+    private void SyncScrubberFromViewModel()
+    {
+        MainThread.BeginInvokeOnMainThread(() =>
+        {
+            _isUpdatingScrubber = true;
+            try
+            {
+                var max = Math.Max(1.0, _viewModel.PlaybackDurationSeconds);
+                if (Math.Abs(StickyScrubber.Maximum - max) > 0.5)
+                    StickyScrubber.Maximum = max;
+                StickyScrubber.Value = Math.Clamp(_viewModel.PlaybackPositionSeconds, 0, max);
+            }
+            finally
+            {
+                _isUpdatingScrubber = false;
+            }
+        });
+    }
+
+    private void OnScrubberDragStarted(object? sender, EventArgs e)
+    {
+        _isDraggingScrubber = true;
+    }
+
     private async void OnScrubberDragCompleted(object? sender, EventArgs e)
     {
+        _isDraggingScrubber = false;
         await _viewModel.SeekToSecondsAsync(StickyScrubber.Value);
+    }
+
+    private async void OnScrubberValueChanged(object? sender, ValueChangedEventArgs e)
+    {
+        if (_isUpdatingScrubber || _isDraggingScrubber) return;
+        if (Math.Abs(e.NewValue - _viewModel.PlaybackPositionSeconds) >= 0.75)
+        {
+            await _viewModel.SeekToSecondsAsync(e.NewValue);
+        }
     }
 
     private async void OnOpenPreviewModalRequested(object? sender, LyricsPreviewRequest request)

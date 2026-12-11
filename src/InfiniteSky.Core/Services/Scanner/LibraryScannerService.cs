@@ -307,8 +307,16 @@ public class LibraryScannerService : ILibraryScanner
         if (!string.IsNullOrWhiteSpace(sourceFolderFilter))
         {
             var normalizedFilter = NormalizePath(sourceFolderFilter);
+            var filterPrefix = normalizedFilter.EndsWith(Path.DirectorySeparatorChar)
+                ? normalizedFilter
+                : normalizedFilter + Path.DirectorySeparatorChar;
+            var pathComparison = IsWindowsPlatform()
+                ? StringComparison.OrdinalIgnoreCase
+                : StringComparison.Ordinal;
+
             filtered = filtered.Where(r =>
-                pathComparer.Equals(NormalizePath(r.SourceFolderPath), normalizedFilter));
+                pathComparer.Equals(NormalizePath(r.SourceFolderPath), normalizedFilter) ||
+                NormalizePath(r.FilePath).StartsWith(filterPrefix, pathComparison));
         }
 
         if (!string.IsNullOrWhiteSpace(searchQuery))
@@ -586,10 +594,8 @@ public class LibraryScannerService : ILibraryScanner
             // Fall back to TechDetails values if file stat fails.
         }
 
-        var sourceFolderPath = ResolveOwningSourceFolder(
-            normalizedNew,
-            settings.SourceFolders,
-            existing?.SourceFolderPath ?? Path.GetDirectoryName(normalizedNew) ?? string.Empty);
+        var sourceFolderPath = FindBestOwningSourceFolder(normalizedNew, settings.SourceFolders)
+            ?? NormalizePath(Path.GetDirectoryName(normalizedNew) ?? string.Empty);
 
         var targetRecord = existing ?? existingAtNew ?? new TrackRecord();
         targetRecord.FilePath = normalizedNew;
@@ -1012,38 +1018,6 @@ public class LibraryScannerService : ILibraryScanner
         var all = await conn.Table<TrackRecord>().ToListAsync().ConfigureAwait(false);
         return all.FirstOrDefault(t =>
             string.Equals(NormalizePath(t.FilePath), normalizedPath, StringComparison.OrdinalIgnoreCase));
-    }
-
-    private string ResolveOwningSourceFolder(
-        string normalizedFilePath,
-        List<SourceFolderConfig> sourceFolders,
-        string fallbackSourceFolder)
-    {
-        var comparison = IsWindowsPlatform()
-            ? StringComparison.OrdinalIgnoreCase
-            : StringComparison.Ordinal;
-
-        string? bestMatch = null;
-        foreach (var sf in sourceFolders)
-        {
-            if (string.IsNullOrWhiteSpace(sf.Path))
-                continue;
-
-            var normalizedSf = NormalizePath(sf.Path);
-            var prefix = normalizedSf.EndsWith(Path.DirectorySeparatorChar)
-                ? normalizedSf
-                : normalizedSf + Path.DirectorySeparatorChar;
-
-            if (normalizedFilePath.StartsWith(prefix, comparison))
-            {
-                if (bestMatch == null || normalizedSf.Length > bestMatch.Length)
-                {
-                    bestMatch = normalizedSf;
-                }
-            }
-        }
-
-        return bestMatch ?? NormalizePath(fallbackSourceFolder);
     }
 
     private static (bool IsAccessible, bool IsReadOnly) ResolveFolderFlags(

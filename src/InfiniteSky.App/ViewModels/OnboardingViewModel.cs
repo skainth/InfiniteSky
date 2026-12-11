@@ -158,6 +158,12 @@ public partial class OnboardingViewModel : ObservableObject
             if (!string.IsNullOrWhiteSpace(AcoustIdKeyInput))
             {
                 await _keyStore.SetKeyAsync("acoustid", AcoustIdKeyInput.Trim());
+                var acoustIdProvider = _settings.Providers.FirstOrDefault(p =>
+                    string.Equals(p.Id, "acoustid", StringComparison.OrdinalIgnoreCase));
+                if (acoustIdProvider != null)
+                {
+                    acoustIdProvider.Status = ProviderConnectionStatus.KeySavedUnverified;
+                }
             }
 
             _settings.OnboardingCompleted = true;

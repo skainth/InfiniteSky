@@ -27,6 +27,7 @@ public partial class FileDetailsViewModel : ObservableObject, IQueryAttributable
 
     private LrcDocument? _lrcDocument;
     private int _lastActiveLineIndex = -1;
+    private bool _isSubscribed;
 
     public IAudioPlaybackService PlaybackService => _playbackService;
 
@@ -82,8 +83,21 @@ public partial class FileDetailsViewModel : ObservableObject, IQueryAttributable
         _lrcParser = lrcParser;
         _artworkVisuals = artworkVisuals;
 
-        _playbackService.PositionChanged += OnPlaybackPositionChanged;
         ApplyArtworkTint(null);
+    }
+
+    public void OnAppearing()
+    {
+        if (_isSubscribed) return;
+        _playbackService.PositionChanged += OnPlaybackPositionChanged;
+        _isSubscribed = true;
+    }
+
+    public void OnDisappearing()
+    {
+        if (!_isSubscribed) return;
+        _playbackService.PositionChanged -= OnPlaybackPositionChanged;
+        _isSubscribed = false;
     }
 
     private void ApplyArtworkTint(byte[]? imageBytes)
