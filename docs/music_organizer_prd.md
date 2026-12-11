@@ -135,8 +135,8 @@ The app must fetch, display, allow editing of, and embed the following metadata 
     - *Example (single artist):* `Bohemian Rhapsody - Queen.flac`
     - *Example (multiple artists):* `Under Pressure - Queen, David Bowie.mp3`
   - **Extension Preservation:** Preserve the original lowercase extension (`.mp3` or `.flac`).
-- **FR-6.3 Default Save Location:** Rename **in-place** within the file's current folder.
-- **FR-6.4 Optional Move to Preconfigured Folder:** On the Save action (or via a toggle/selector on the Edit screen), allow the user to choose a destination folder from their **preconfigured list of folders** and move the newly tagged & renamed file there.
+- **FR-6.3 Default Save Location (No Auto-Move):** Always default to saving/renaming **in-place** within the file's current folder. Matching Smart Folder Rules are shown strictly as passive suggestions on the destination selector pill (e.g., `📁 In-place (✨ Suggest: Rock Classics) ▾`) and **never** automatically move files.
+- **FR-6.4 Optional Move to Preconfigured Folder (Explicit Confirmation Required):** Allow the user to explicitly choose a destination folder from their **preconfigured list of folders**. Whenever saving will move a file to a different folder, display an explicit **`Confirm File Move`** dialog showing the complete `Current` and `Move to` paths (`Move & Save` / `Cancel`) before moving anything on disk.
 - **FR-6.5 Preview Complete Paths & Post-Save View:** Display both the **complete current file path** (`Current: <full path>`) and the **complete target save/move path** (`Save to: <full destination folder + resulting filename>`, highlighted in the accent color whenever the filename or destination folder changes) in the sticky bottom bar before the user confirms Save. Explicitly choosing a different destination folder enables Save even when tags are unchanged. Upon successful save, navigate back to the **Home** screen with the recently edited file pre-selected (and scrolled into view) so the user can immediately see the updated file name, tags, and artwork in context.
 
 ### FR-7: Single-Screen File Details View

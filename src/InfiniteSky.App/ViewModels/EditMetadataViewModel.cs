@@ -1133,6 +1133,24 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
         if (IsBusy || IsReadOnlyBlocked) return;
         var page = Shell.Current?.CurrentPage;
 
+        // Require explicit user confirmation before moving a file to a different folder.
+        var currentDir = Path.GetDirectoryName(FilePath) ?? string.Empty;
+        var pathComparison = OperatingSystem.IsWindows()
+            ? StringComparison.OrdinalIgnoreCase
+            : StringComparison.Ordinal;
+        var willMoveFolder = !string.IsNullOrWhiteSpace(_selectedDestinationPath) &&
+                             !string.Equals(NormalizePath(_selectedDestinationPath), NormalizePath(currentDir), pathComparison);
+        if (willMoveFolder && page != null)
+        {
+            var confirmed = await page.DisplayAlertAsync(
+                "Confirm File Move",
+                $"Move and save this file to the selected destination folder?\n\nCurrent:\n{CurrentFileFullPath}\n\nMove to:\n{TargetSaveFullPath}",
+                "Move & Save",
+                "Cancel");
+            if (!confirmed)
+                return;
+        }
+
         IsBusy = true;
         try
         {
@@ -1459,24 +1477,23 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
         foreach (var m in matches)
             SmartMatchedFolders.Add(m);
 
+        // Never auto-move files to a destination folder: always default to In-place and only
+        // display Smart Folder matches as passive suggestions until the user explicitly picks one.
         if (!_destinationOverriddenByUser)
         {
+            _selectedDestinationPath = null;
+            _selectedDestinationLabel = null;
+
             if (matches.Count == 1)
             {
-                _selectedDestinationPath = matches[0].LocalPath;
-                _selectedDestinationLabel = matches[0].Label;
-                DestinationPillText = $"✨ {matches[0].Label} ▾";
+                DestinationPillText = $"📁 In-place (✨ Suggest: {matches[0].Label}) ▾";
             }
             else if (matches.Count > 1)
             {
-                _selectedDestinationPath = matches[0].LocalPath;
-                _selectedDestinationLabel = matches[0].Label;
-                DestinationPillText = $"✨ {matches.Count} matching folders ▾";
+                DestinationPillText = $"📁 In-place (✨ {matches.Count} suggested) ▾";
             }
             else
             {
-                _selectedDestinationPath = null;
-                _selectedDestinationLabel = null;
                 DestinationPillText = "📁 In-place ▾";
             }
         }
