@@ -338,4 +338,49 @@ public class IncrementalScannerContractTests
         Assert.Single(childFiltered);
         Assert.Equal(Path.GetFullPath(nestedTrack), Path.GetFullPath(childFiltered[0].FilePath), ignoreCase: true);
     }
+
+    [Fact]
+    public async Task QueryTracksAsync_FiltersByLyricsPresence()
+    {
+        using var temp = new TempTestDirectory("LyricsFilter");
+        string dataDir = temp.Combine("appdata");
+        string musicDir = temp.Combine("music");
+
+        string withLyricsPath = TestAudioFileGenerator.CreateMinimalMp3(Path.Combine(musicDir, "has_lyrics.mp3"));
+        using (var tf = TagLib.File.Create(withLyricsPath))
+        {
+            tf.Tag.Title = "Has Lyrics";
+            tf.Tag.Performers = new[] { "Artist A" };
+            tf.Tag.Lyrics = "[00:01.00]Hello world";
+            tf.Save();
+        }
+
+        string withoutLyricsPath = TestAudioFileGenerator.CreateMinimalFlac(Path.Combine(musicDir, "no_lyrics.flac"));
+        using (var tf = TagLib.File.Create(withoutLyricsPath))
+        {
+            tf.Tag.Title = "No Lyrics";
+            tf.Tag.Performers = new[] { "Artist B" };
+            tf.Save();
+        }
+
+        var settingsService = TestServiceFactory.TryCreateSettingsService(dataDir);
+        var scanner = TestServiceFactory.TryCreateLibraryScanner(dataDir, settingsService);
+        if (settingsService == null || scanner == null) return;
+
+        var settings = await settingsService.LoadAsync();
+        settings.SourceFolders.Add(new SourceFolderConfig { Path = musicDir, IsAccessible = true });
+        await settingsService.SaveAsync(settings);
+        await scanner.ScanAllFoldersAsync();
+
+        var all = await scanner.QueryTracksAsync(lyricsFilter: LyricsFilter.All);
+        Assert.Equal(2, all.Count);
+
+        var withLyrics = await scanner.QueryTracksAsync(lyricsFilter: LyricsFilter.WithLyrics);
+        Assert.Single(withLyrics);
+        Assert.Equal(Path.GetFullPath(withLyricsPath), Path.GetFullPath(withLyrics[0].FilePath), ignoreCase: true);
+
+        var withoutLyrics = await scanner.QueryTracksAsync(lyricsFilter: LyricsFilter.WithoutLyrics);
+        Assert.Single(withoutLyrics);
+        Assert.Equal(Path.GetFullPath(withoutLyricsPath), Path.GetFullPath(withoutLyrics[0].FilePath), ignoreCase: true);
+    }
 }

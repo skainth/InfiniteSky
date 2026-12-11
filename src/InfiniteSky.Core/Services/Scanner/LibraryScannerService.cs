@@ -268,6 +268,7 @@ public class LibraryScannerService : ILibraryScanner
         string? sourceFolderFilter = null,
         AudioFormat? formatFilter = null,
         TrackSortOrder sortOrder = TrackSortOrder.DateAddedNewest,
+        LyricsFilter lyricsFilter = LyricsFilter.All,
         CancellationToken ct = default)
     {
         var conn = await _database.GetConnectionAsync(ct).ConfigureAwait(false);
@@ -317,6 +318,15 @@ public class LibraryScannerService : ILibraryScanner
             filtered = filtered.Where(r =>
                 pathComparer.Equals(NormalizePath(r.SourceFolderPath), normalizedFilter) ||
                 NormalizePath(r.FilePath).StartsWith(filterPrefix, pathComparison));
+        }
+
+        if (lyricsFilter == LyricsFilter.WithLyrics)
+        {
+            filtered = filtered.Where(r => r.HasLyrics);
+        }
+        else if (lyricsFilter == LyricsFilter.WithoutLyrics)
+        {
+            filtered = filtered.Where(r => !r.HasLyrics);
         }
 
         if (!string.IsNullOrWhiteSpace(searchQuery))

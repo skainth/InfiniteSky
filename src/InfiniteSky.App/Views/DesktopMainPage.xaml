@@ -78,36 +78,70 @@
                            Placeholder="Search (Ctrl+F)…"
                            Text="{Binding SearchQuery}" />
 
-                <Grid Grid.Row="1" ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="4">
-                    <Picker Grid.Column="0" ItemsSource="{Binding SourceFolderOptions}" SelectedItem="{Binding SelectedSourceFolder}" />
-                    <Button Grid.Column="1" Text="All" FontSize="11" Padding="9,4" MinimumHeightRequest="30" Style="{StaticResource SecondaryButton}"
-                            Command="{Binding SelectFormatFilterCommand}" CommandParameter="All">
-                        <Button.Triggers>
-                            <DataTrigger TargetType="Button" Binding="{Binding SelectedFormatFilter}" Value="All">
-                                <Setter Property="BorderColor" Value="{StaticResource Primary}" />
-                                <Setter Property="FontAttributes" Value="Bold" />
-                            </DataTrigger>
-                        </Button.Triggers>
-                    </Button>
-                    <Button Grid.Column="2" Text="MP3" FontSize="11" Padding="9,4" MinimumHeightRequest="30" Style="{StaticResource SecondaryButton}"
-                            Command="{Binding SelectFormatFilterCommand}" CommandParameter="MP3">
-                        <Button.Triggers>
-                            <DataTrigger TargetType="Button" Binding="{Binding SelectedFormatFilter}" Value="MP3">
-                                <Setter Property="BorderColor" Value="{StaticResource Primary}" />
-                                <Setter Property="FontAttributes" Value="Bold" />
-                            </DataTrigger>
-                        </Button.Triggers>
-                    </Button>
-                    <Button Grid.Column="3" Text="FLAC" FontSize="11" Padding="9,4" MinimumHeightRequest="30" Style="{StaticResource SecondaryButton}"
-                            Command="{Binding SelectFormatFilterCommand}" CommandParameter="FLAC">
-                        <Button.Triggers>
-                            <DataTrigger TargetType="Button" Binding="{Binding SelectedFormatFilter}" Value="FLAC">
-                                <Setter Property="BorderColor" Value="{StaticResource Primary}" />
-                                <Setter Property="FontAttributes" Value="Bold" />
-                            </DataTrigger>
-                        </Button.Triggers>
-                    </Button>
-                </Grid>
+                <VerticalStackLayout Grid.Row="1" Spacing="5">
+                    <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="4">
+                        <Picker Grid.Column="0" ItemsSource="{Binding SourceFolderOptions}" SelectedItem="{Binding SelectedSourceFolder}" />
+                        <Button Grid.Column="1" Text="All" FontSize="11" Padding="9,4" MinimumHeightRequest="30" Style="{StaticResource SecondaryButton}"
+                                Command="{Binding SelectFormatFilterCommand}" CommandParameter="All">
+                            <Button.Triggers>
+                                <DataTrigger TargetType="Button" Binding="{Binding SelectedFormatFilter}" Value="All">
+                                    <Setter Property="BorderColor" Value="{StaticResource Primary}" />
+                                    <Setter Property="FontAttributes" Value="Bold" />
+                                </DataTrigger>
+                            </Button.Triggers>
+                        </Button>
+                        <Button Grid.Column="2" Text="MP3" FontSize="11" Padding="9,4" MinimumHeightRequest="30" Style="{StaticResource SecondaryButton}"
+                                Command="{Binding SelectFormatFilterCommand}" CommandParameter="MP3">
+                            <Button.Triggers>
+                                <DataTrigger TargetType="Button" Binding="{Binding SelectedFormatFilter}" Value="MP3">
+                                    <Setter Property="BorderColor" Value="{StaticResource Primary}" />
+                                    <Setter Property="FontAttributes" Value="Bold" />
+                                </DataTrigger>
+                            </Button.Triggers>
+                        </Button>
+                        <Button Grid.Column="3" Text="FLAC" FontSize="11" Padding="9,4" MinimumHeightRequest="30" Style="{StaticResource SecondaryButton}"
+                                Command="{Binding SelectFormatFilterCommand}" CommandParameter="FLAC">
+                            <Button.Triggers>
+                                <DataTrigger TargetType="Button" Binding="{Binding SelectedFormatFilter}" Value="FLAC">
+                                    <Setter Property="BorderColor" Value="{StaticResource Primary}" />
+                                    <Setter Property="FontAttributes" Value="Bold" />
+                                </DataTrigger>
+                            </Button.Triggers>
+                        </Button>
+                    </Grid>
+
+                    <!-- Lyrics Filter Pills: All | With Lyrics | No Lyrics -->
+                    <Grid ColumnDefinitions="Auto,Auto,Auto,Auto" ColumnSpacing="4">
+                        <Label Grid.Column="0" Text="Lyrics:" VerticalTextAlignment="Center" FontSize="12" FontAttributes="Bold" Margin="0,0,2,0" />
+                        <Button Grid.Column="1" Text="All" FontSize="11" Padding="9,3" MinimumHeightRequest="28" Style="{StaticResource SecondaryButton}"
+                                Command="{Binding SelectLyricsFilterCommand}" CommandParameter="All">
+                            <Button.Triggers>
+                                <DataTrigger TargetType="Button" Binding="{Binding SelectedLyricsFilter}" Value="All">
+                                    <Setter Property="BorderColor" Value="{StaticResource Primary}" />
+                                    <Setter Property="FontAttributes" Value="Bold" />
+                                </DataTrigger>
+                            </Button.Triggers>
+                        </Button>
+                        <Button Grid.Column="2" Text="With Lyrics" FontSize="11" Padding="9,3" MinimumHeightRequest="28" Style="{StaticResource SecondaryButton}"
+                                Command="{Binding SelectLyricsFilterCommand}" CommandParameter="WithLyrics">
+                            <Button.Triggers>
+                                <DataTrigger TargetType="Button" Binding="{Binding SelectedLyricsFilter}" Value="WithLyrics">
+                                    <Setter Property="BorderColor" Value="{StaticResource Primary}" />
+                                    <Setter Property="FontAttributes" Value="Bold" />
+                                </DataTrigger>
+                            </Button.Triggers>
+                        </Button>
+                        <Button Grid.Column="3" Text="No Lyrics" FontSize="11" Padding="9,3" MinimumHeightRequest="28" Style="{StaticResource SecondaryButton}"
+                                Command="{Binding SelectLyricsFilterCommand}" CommandParameter="WithoutLyrics">
+                            <Button.Triggers>
+                                <DataTrigger TargetType="Button" Binding="{Binding SelectedLyricsFilter}" Value="WithoutLyrics">
+                                    <Setter Property="BorderColor" Value="{StaticResource Primary}" />
+                                    <Setter Property="FontAttributes" Value="Bold" />
+                                </DataTrigger>
+                            </Button.Triggers>
+                        </Button>
+                    </Grid>
+                </VerticalStackLayout>
 
                 <Grid Grid.Row="2" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
                     <Label Text="Sort:" VerticalTextAlignment="Center" FontSize="12" FontAttributes="Bold" />

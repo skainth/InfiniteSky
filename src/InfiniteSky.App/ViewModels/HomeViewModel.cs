@@ -46,6 +46,7 @@ public partial class HomeViewModel : ObservableObject, IQueryAttributable
     [ObservableProperty] private string _searchQuery = string.Empty;
     [ObservableProperty] private string _selectedSourceFolder = "All";
     [ObservableProperty] private string _selectedFormatFilter = "All";
+    [ObservableProperty] private string _selectedLyricsFilter = "All";
     [ObservableProperty] private int _selectedSortIndex;
     [ObservableProperty] private bool _isRefreshing;
     [ObservableProperty] private bool _isBusy;
@@ -90,6 +91,12 @@ public partial class HomeViewModel : ObservableObject, IQueryAttributable
     }
 
     partial void OnSelectedFormatFilterChanged(string value)
+    {
+        if (_isInitializing) return;
+        _ = QueryTracksAsync();
+    }
+
+    partial void OnSelectedLyricsFilterChanged(string value)
     {
         if (_isInitializing) return;
         _ = QueryTracksAsync();
@@ -268,6 +275,12 @@ public partial class HomeViewModel : ObservableObject, IQueryAttributable
     private void SelectFormatFilter(string format)
     {
         SelectedFormatFilter = format;
+    }
+
+    [RelayCommand]
+    private void SelectLyricsFilter(string filter)
+    {
+        SelectedLyricsFilter = filter;
     }
 
     [RelayCommand]
@@ -550,6 +563,13 @@ public partial class HomeViewModel : ObservableObject, IQueryAttributable
             _ => null
         };
 
+        LyricsFilter lyricsFilter = SelectedLyricsFilter switch
+        {
+            "WithLyrics" => LyricsFilter.WithLyrics,
+            "WithoutLyrics" => LyricsFilter.WithoutLyrics,
+            _ => LyricsFilter.All
+        };
+
         var folderFilter = string.Equals(SelectedSourceFolder, "All", StringComparison.OrdinalIgnoreCase)
             ? null
             : SelectedSourceFolder;
@@ -562,6 +582,7 @@ public partial class HomeViewModel : ObservableObject, IQueryAttributable
                 folderFilter,
                 format,
                 CurrentSortOrder,
+                lyricsFilter,
                 ct);
         }
         catch (OperationCanceledException)

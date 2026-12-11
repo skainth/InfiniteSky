@@ -63,7 +63,7 @@ flowchart LR
 - **Tap `[Tag]`:** Launches **Track Identification Sheet** (Screen 3) directly.
 - **Tap `[ ⋮ ]`:** Quick menu (`View Details`, `Edit`, `Search`).
 - **Track row visuals:** `44×44` rounded cached album art thumbnail (indigo-violet gradient `♪` fallback) + metadata completeness pills (`Art ✓`, `Synced ♪` / `Lyrics`, `Needs Tags`).
-- **Filter buttons (`All`, `MP3`, `FLAC`):** Calm secondary buttons with accent border + bold text on the active filter.
+- **Filter buttons (`All`, `MP3`, `FLAC` and Lyrics: `All`, `With Lyrics`, `No Lyrics`):** Calm secondary buttons with accent border + bold text on the active filter so users can browse all tracks, only tracks with embedded lyrics, or only tracks missing lyrics.
 - **Source dropdown:** Switch between all configured source folders or filter to a specific folder.
 - **Access Lost banner:** Shown only when a granted folder becomes unavailable (revoked Android All Files Access permission or externally deleted/moved folder); its files appear greyed out until restored.
 
@@ -593,8 +593,8 @@ flowchart LR
 +-----------------------------------+------------------------------------------+
 | [🔍 Search (Ctrl+F)            ]  | File Details / Edit  [*Search*] [Save]   |
 | Source: [All v] [All][MP3][FLAC]  |------------------------------------------|
-| Sort:   [Date Added ↓ v]  142     | [STICKY] [ ▶ ] 00:42 ━━●━━━━━━━━━ 04:08  |
-| [Scanning… 42 files] (when active)|------------------------------------------|
+| Lyrics: [All][With Lyrics][No Lyr]| [STICKY] [ ▶ ] 00:42 ━━●━━━━━━━━━ 04:08  |
+| Sort:   [Date Added ↓ v]  142     |------------------------------------------|
 |-----------------------------------|  +--------+  Under Pressure        [FLAC]|
 | > [ART] Under Pressure - Queen…   |  |  ART ⤢ |  Queen / David Bowie         |
 |   FLAC • 984 kbps • Queen         |  | 112×112|  Hot Space (1982)            |

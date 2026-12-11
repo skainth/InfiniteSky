@@ -64,6 +64,38 @@
                 </Button>
             </Grid>
 
+            <!-- Lyrics Filter Pills: All | With Lyrics | No Lyrics -->
+            <HorizontalStackLayout Spacing="6">
+                <Label Text="Lyrics:" VerticalTextAlignment="Center" FontAttributes="Bold" FontSize="13" />
+                <Button Text="All" Padding="10,5" FontSize="12" MinimumHeightRequest="30" Style="{StaticResource SecondaryButton}"
+                        Command="{Binding SelectLyricsFilterCommand}" CommandParameter="All">
+                    <Button.Triggers>
+                        <DataTrigger TargetType="Button" Binding="{Binding SelectedLyricsFilter}" Value="All">
+                            <Setter Property="BorderColor" Value="{StaticResource Primary}" />
+                            <Setter Property="FontAttributes" Value="Bold" />
+                        </DataTrigger>
+                    </Button.Triggers>
+                </Button>
+                <Button Text="With Lyrics" Padding="10,5" FontSize="12" MinimumHeightRequest="30" Style="{StaticResource SecondaryButton}"
+                        Command="{Binding SelectLyricsFilterCommand}" CommandParameter="WithLyrics">
+                    <Button.Triggers>
+                        <DataTrigger TargetType="Button" Binding="{Binding SelectedLyricsFilter}" Value="WithLyrics">
+                            <Setter Property="BorderColor" Value="{StaticResource Primary}" />
+                            <Setter Property="FontAttributes" Value="Bold" />
+                        </DataTrigger>
+                    </Button.Triggers>
+                </Button>
+                <Button Text="No Lyrics" Padding="10,5" FontSize="12" MinimumHeightRequest="30" Style="{StaticResource SecondaryButton}"
+                        Command="{Binding SelectLyricsFilterCommand}" CommandParameter="WithoutLyrics">
+                    <Button.Triggers>
+                        <DataTrigger TargetType="Button" Binding="{Binding SelectedLyricsFilter}" Value="WithoutLyrics">
+                            <Setter Property="BorderColor" Value="{StaticResource Primary}" />
+                            <Setter Property="FontAttributes" Value="Bold" />
+                        </DataTrigger>
+                    </Button.Triggers>
+                </Button>
+            </HorizontalStackLayout>
+
             <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
                 <Label Grid.Column="0" Text="Sort:" VerticalTextAlignment="Center" FontAttributes="Bold" FontSize="13" />
                 <Picker Grid.Column="1"

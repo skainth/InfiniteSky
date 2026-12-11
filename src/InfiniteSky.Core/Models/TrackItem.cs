@@ -19,6 +19,13 @@ public enum TrackSortOrder
     DateModifiedNewest = 5
 }
 
+public enum LyricsFilter
+{
+    All = 0,
+    WithLyrics = 1,
+    WithoutLyrics = 2
+}
+
 public class TrackItem : INotifyPropertyChanged
 {
     private string? _thumbnailPath;

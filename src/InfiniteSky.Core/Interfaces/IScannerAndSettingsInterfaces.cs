@@ -16,7 +16,7 @@ public interface ILibraryScanner
 {
     Task<ScanProgress> ScanAllFoldersAsync(IProgress<ScanProgress>? progress = null, CancellationToken ct = default);
     Task<ScanProgress> ScanFolderAsync(SourceFolderConfig folder, IProgress<ScanProgress>? progress = null, CancellationToken ct = default);
-    Task<List<TrackItem>> QueryTracksAsync(string? searchQuery = null, string? sourceFolderFilter = null, AudioFormat? formatFilter = null, TrackSortOrder sortOrder = TrackSortOrder.DateAddedNewest, CancellationToken ct = default);
+    Task<List<TrackItem>> QueryTracksAsync(string? searchQuery = null, string? sourceFolderFilter = null, AudioFormat? formatFilter = null, TrackSortOrder sortOrder = TrackSortOrder.DateAddedNewest, LyricsFilter lyricsFilter = LyricsFilter.All, CancellationToken ct = default);
     Task<TrackItem?> GetTrackByPathAsync(string filePath, CancellationToken ct = default);
     Task RemoveTrackByPathAsync(string filePath, CancellationToken ct = default);
     Task<int> RemoveTracksForFolderAsync(string sourceFolderPath, CancellationToken ct = default);
