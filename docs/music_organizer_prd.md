@@ -110,8 +110,8 @@ The app must fetch, display, allow editing of, and embed the following metadata 
 
 ### FR-5: Preview, Edit & Lightweight Audio Player
 - **FR-5.1 Full Preview, Structured Grouping, Sticky Save Bar & Per-Field Revert:** Before writing anything to disk, present all fetched/current metadata fields, lyrics, and selected album art in an editable screen.
-  - **Field Grouping:** Display **Essential Fields** (`Title`, `Artists`, `Album`, `Year`, `Genre`) immediately at the top, and group **Credits & More** (`Album Artist`, `Track`, `Lyricist`, `Composer`, `Comments`) into a clean collapsible section (auto-expanded whenever any field inside it has an online change).
-  - **Sticky Bottom Save & Destination Bar:** Pin a compact bar at the bottom of the Edit screen displaying the live resulting filename, a tappable destination pill (`📁 In-place ▾` or `✨ Rock Classics ▾` opening a quick destination picker sheet), and the primary **`Save`** button so users never have to scroll to save. On Android, **automatically hide this bottom bar while the soft keyboard is open** (restoring it on dismiss) so text inputs, auto-suggest dropdowns, and the `Will save as:` preview have ample vertical room.
+  - **Field Grouping:** Display **Essential Fields** (`Title`, `Artists`, `Album`, `Year`, `Genre`) immediately at the top, and group **Credits & More** (`Album Artist`, `Track`, `Lyricist`, `Composer`, `Comments`) into a collapsible section that is **expanded by default** on both Desktop and Mobile so users can inspect and edit credits without an extra click.
+  - **Sticky Bottom Save & Destination Bar:** Pin a compact bar at the bottom of the Edit screen displaying the live resulting filename, a tappable destination pill (`📁 In-place ▾` or `✨ Rock Classics ▾` opening a quick destination picker sheet), and the **`Save`** button (styled as a secondary button and **enabled only when at least one attribute has changed**, visually dimmed at ~42% opacity when unchanged). On Android, **automatically hide this bottom bar while the soft keyboard is open** (restoring it on dismiss) so text inputs, auto-suggest dropdowns, and the `Will save as:` preview have ample vertical room.
   - **Unsaved Changes Guard:** Prompt with a `Discard unsaved changes?` confirmation if the user presses Back after modifying metadata, album art, or lyrics.
   - Highlight fields that changed compared to the file's original tags and provide a **per-field Revert (`↺`) button** next to each changed field to restore its original embedded value with one tap.
   - Directly below the **Artists** text box, display a compact read-only **Parsed Preview** line (e.g., `Will save as: [Queen] • [David Bowie]`) so the user immediately spots accidental separator splits before saving.
@@ -144,7 +144,7 @@ A dedicated, scrollable single screen displaying all information about a selecte
 2. **Embedded Metadata:** Title, Artists, Album, Album Artist, Year, Track, Genre, Lyricist, Composer, Comments, and expandable Lyrics section (with Synced/Regular badge).
 3. **File Information:** File name, full folder path, file size (e.g., `34.2 MB`), format/container (`MP3` / `FLAC`), last modified timestamp.
 4. **Audio Technical Details:** Bit rate (e.g., `320 kbps CBR` / `984 kbps`), sample rate (e.g., `44.1 kHz` / `96 kHz`), bit depth (e.g., `16-bit` / `24-bit` for FLAC), channels (`Stereo` / `Mono`), duration (`mm:ss`), codec/encoder info, and tag standard/version (e.g., `ID3v2.4`, `Vorbis Comments`).
-5. **Quick Actions:** Button to jump directly into **Edit / Fetch Metadata** for this file.
+5. **Quick Actions:** Consistent toolbar actions labeled **`Search`** (primary online lookup / fingerprinting) and **`Edit`** (manual tag editing).
 
 ### FR-8: Sources & API Keys Management
 - **FR-8.1 Sources Screen:** A dedicated **Sources & API Keys** screen (under Settings) lists every metadata, lyrics, and album art provider with:
@@ -236,16 +236,16 @@ To ensure maximum compatibility across Android music players (Poweramp, Musicole
 
 ## 6. Screen Inventory (v1)
 
-1. **Home / Library Screen:** Selected source folders, search bar, filter by MP3/FLAC, **sort menu (default: Date Added, newest first)**, access-lost banners, list of tracks with quick actions (Details / Edit & Tag). On desktop, shown as the left pane of a two-pane layout.
-2. **File Details Screen:** Single-screen comprehensive view of metadata, file properties, technical audio specs, and audio scrubber.
-3. **Track Identification Modal/Sheet:** Fingerprint progress → fallback tag search → manual search form (Title, Artist, Album) → candidate match picker.
-4. **Metadata Preview & Edit Screen:** Essential fields + collapsible Credits & More section, diff indicators + per-field Revert (`↺`), album art picker (with dimensions, file size, and full-screen swipeable lightbox), lyrics summary card with buttons to **Search / Select / Edit Lyrics** or **Adjust Sync**, sticky top lightweight audio scrubber, and a **sticky bottom Save & Destination bar** with live filename preview.
+1. **Home / Library Screen:** Selected source folders, search bar, filter by MP3/FLAC (calm secondary buttons), **sort menu (default: Date Added, newest first)**, access-lost banners, list of tracks with cached `42–44 px` album art thumbnails (gradient `♪` fallback), metadata completeness pills (`Art ✓`, `Synced ♪` / `Lyrics`, `Needs Tags`), and quick actions (`View Details`, `Edit`, `Search`). On desktop, shown as the left pane of a two-pane layout.
+2. **File Details Screen:** Single-screen comprehensive view of album art (with dimensions/size/format pill and subtle dominant-color backdrop tinting), metadata, file properties, technical audio specs, and audio scrubber, with **`Search`** and **`Edit`** actions.
+3. **Track Identification Modal/Sheet:** Fingerprint progress → fallback tag search → manual search form (Title, Artist, Album) → candidate match picker, with **`Edit`** fallback action.
+4. **Metadata Preview & Edit Screen:** Essential fields + **Credits & More** (expanded by default), diff indicators + per-field Revert (`↺`), album art picker (with dimensions, file size, and full-screen swipeable lightbox), lyrics summary card with buttons to **Search / Select / Edit Lyrics** or **Adjust Sync**, sticky top lightweight audio scrubber, and a **sticky bottom Save & Destination bar** (Save enabled only when modified) with live filename preview.
 5. **Lyrics Search, Select & Edit Screen:** Multi-source lyrics search and picker (strictly ordered: **Time-Synced** results first, **Regular** results below), live preview & full text editor for the chosen lyrics, and quick handoff to the Lyrics Sync Adjustment Screen.
-6. **Lyrics Sync Adjustment Screen:** Dedicated screen for time-synced lyrics featuring a live auto-scrolling, highlighted lyric preview with tap-to-seek, play/pause audio scrubber with **`[-5s]` / `[+5s]`** skip controls, **`Now!` tap-to-align** (with automatic 2-second rewind to verify), a `-3.0s` to `+3.0s` offset slider (500 ms ticks), fine-tune `[-100ms]` / `[+100ms]` buttons, custom millisecond offset input, Reset, and Apply actions.
+6. **Lyrics Sync Adjustment Screen:** Dedicated screen for time-synced lyrics featuring a live auto-scrolling, highlighted lyric preview with tap-to-seek, play/pause audio scrubber with **`[-5s]` / `[+5s]`** skip controls, **`Now!` tap-to-align** (with automatic 2-second rewind to verify), a `-3.0s` to `+3.0s` offset slider (500 ms ticks), fine-tune `[-100ms]` / `[+100ms]` buttons, custom millisecond offset input, Reset, **Apply Preview** (stays on screen without saving), and **Save to File** (writes safely and returns Home).
 7. **Settings & Folder Manager Screen:** Manage source folders, manage preconfigured destination folders (labels + per-device paths), configure **Smart Folder Rules** (auto-suggest destination by Genre/Artist), tag separator preference (`/`, `,`, `;`), filename sanitization preferences, settings export/import, and an entry point to Sources & API Keys.
 8. **Sources & API Keys Screen:** Provider list (category, tier, status, enable toggle, priority order) and a provider detail screen for key entry and connection testing.
 9. **Onboarding & Permissions Screens:** First-run onboarding plus platform-specific local folder access screens (**Android All Files Access** and **Windows**) and the access-lost recovery flow.
-10. **Windows Desktop Main Window:** Two-pane layout combining the file list with the File Details / Edit view, plus drag-and-drop and keyboard shortcuts.
+10. **Windows Desktop Main Window:** Two-pane layout combining the file list (left) with the Album Art & Track Header Card, inline Essential + expanded **Credits & More** edit form, and collapsible two-column **File Info & Audio Technical Details** card (right), plus native drag-and-drop and keyboard shortcuts (`Ctrl+F`, `Ctrl+S`, `Space`).
 
 ---
 
@@ -265,13 +265,14 @@ To ensure maximum compatibility across Android music players (Poweramp, Musicole
   - **Distribution:** Personal use only (sideloaded APK on Android; local executable/installer on Windows — no Play Store / Microsoft Store submission).
   - **Android:** Minimum **Android 11 (API 30)**, targeting the latest stable Android SDK (local storage via `MANAGE_EXTERNAL_STORAGE` — no SAF).
   - **Windows:** Windows 10 and 11 (64-bit) (local disk storage only).
-  - **Tech Stack:** **`.NET MAUI (C#)`** for maximum stability, single-language maintainability, and minimal native wrappers:
+  - **Tech Stack:** **`.NET 10 MAUI (C#)`** (`net10.0-android` + `net10.0-windows10.0.19041.0`) for maximum stability, single-language maintainability, and minimal native wrappers:
     - **MP3 & FLAC Tagging:** `TagLibSharp` (100% managed C#, native ID3v2.4 UTF-8 + FLAC Vorbis + `METADATA_BLOCK_PICTURE`).
-    - **Audio Playback:** `CommunityToolkit.Maui.MediaElement` (native ExoPlayer on Android + Windows MediaPlayer, both decode MP3 & FLAC natively).
-    - **Secure Key Storage:** Built-in `Microsoft.Maui.Storage.SecureStorage`.
-    - **Image Resizing:** `SkiaSharp` / `Microsoft.Maui.Graphics`.
+    - **Audio Playback:** Native WinRT `Windows.Media.Playback.MediaPlayer` on Windows + `CommunityToolkit.Maui.MediaElement` (ExoPlayer) on Android (both decode MP3 & FLAC natively, with guaranteed handle release before disk writes).
+    - **Secure Key Storage:** Built-in `Microsoft.Maui.Storage.SecureStorage` (with DPAPI fallback on unpackaged Windows).
+    - **Image Resizing & Color Tinting:** `SkiaSharp` (2 MB / ≤1200 px art resize, `80×80` disk-cached track thumbnails, dominant accent color extraction).
     - **Local Index & Cache:** `SQLite` (`sqlite-net-pcl`).
-    - **Fingerprinting:** `AcoustID.NET` / `fpcalc.exe`.
+    - **Fingerprinting:** Bundled `fpcalc.exe` (`libchromaprint`, 15 s timeout) on Windows; streaming `MediaExtractor` + `MediaCodec` PCM decode into **`AcoustID.NET` (`ChromaContext` Algorithm 2 / `TEST2`)** on Android.
+    - **Implementation Guardrails:** See [`docs/engineering_guardrails.md`](engineering_guardrails.md) for mandatory platform fixes (DPI awareness, WinUI scrolling, drag-and-drop, slider sync, etc.).
   - **Out of scope for v1:** USB storage, macOS, Linux, iOS, network shares/NAS, and cloud-synced folders.
 - **Pluggable Metadata & Media Providers:**
   - **Audio Fingerprinting & Core Metadata:** AcoustID (Chromaprint) + MusicBrainz.
@@ -282,4 +283,27 @@ To ensure maximum compatibility across Android music players (Poweramp, Musicole
   - **Tag Version & Encoding:** ID3v2.4 with UTF-8 text encoding for all frames.
   - **Lyrics Frame:** `USLT` for both regular and time-synced (LRC-formatted) lyrics, with an ISO 639-2 language code and an empty description.
   - **Multi-Value Separators (Artists, Album Artist, Genre)**: Support **comma (`,`)**, **forward slash (`/`)**, and **semicolon (`;`)** for parsing existing tags, auto-suggest segment matching, and as a configurable write separator in Settings (defaulting to `/`). Filenames always format multiple artists as comma-separated: `<Title> - <Artist 1, Artist 2>.<ext>`.
+
+---
+
+## 9. UI Design System, Visual Hierarchy & Responsive Proportions
+
+To ensure consistent, professional UX across Desktop, Android, and any future wide-screen/web targets:
+
+1. **Consistent Action Labels:**
+   - Online track lookup / fingerprint action is always labeled **`Search`** (not *"Edit / Tag"* or *"Search Tags"*).
+   - Manual tag editing is always labeled **`Edit`** (not *"Manual Edit"* or *"Edit Tags Manually"*).
+2. **Button Visual Hierarchy:**
+   - **`Search`** is highlighted with the primary accent style as the key CTA on track details/edit headers (enabled when a track is selected).
+   - Utility and filter controls (**`+ Folder`**, **`Sources`**, **`Settings`**, **`Save`**, **`All`**, **`MP3`**, **`FLAC`**) use calm secondary button styling (neutral surface + crisp `1 px` border). Active format filters are distinguished with an accent border and bold label rather than a loud filled primary background.
+   - **`Save`** (and `Ctrl+S`) is **enabled only when `HasUnsavedChanges == true`**; when disabled, buttons render at `0.42` opacity so their inactive state is unmistakable.
+3. **Proportional Wide-Screen Sizing (No Stretched Controls):**
+   - All non-home screens constrain main content containers to **`680–840 px` max-width** (centered on wide desktop screens, fluid on mobile).
+   - Form fields use bounded, content-appropriate widths on desktop: text inputs (`Title`, `Artists`, `Album`, `Credits`) ≤ `520 px`, `Year` ~`96 px`, `Genre` ~`260 px`, `Track # / Total` ~`72–84 px`.
+   - Action buttons are content-sized (`Start`/`End` aligned) rather than stretching 50%–100% across wide windows.
+4. **Visual Polish & Scannability:**
+   - **Track List Thumbnails:** Every track row displays a rounded `42–44 px` album art thumbnail loaded asynchronously from an `80×80` disk cache (`SkiaSharp`), with an indigo-violet gradient `♪` fallback when art is absent.
+   - **Metadata Completeness Pills:** Every track row displays compact status pills: **`Art ✓`** (green), **`Synced ♪`** (accent) or **`Lyrics`** (neutral), and **`Needs Tags`** (amber when Title or Artists is blank).
+   - **Subtle Artwork Color Tinting:** Extract the dominant vibrant accent color from the selected track's album art (via `SkiaSharp`) to softly tint the Album Art Header Card backdrop/border and the active audio scrubber's play button & progress track (adapting to light/dark themes).
+   - **Crisp Cards & Text:** Use clean `1 px` borders without offscreen rasterized shadows over text so ClearType / font rendering stays razor-sharp on desktop displays.
 

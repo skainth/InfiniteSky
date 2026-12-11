@@ -6,11 +6,11 @@
 flowchart LR
     Onboard["9. Onboarding & Permissions"] -->|Folders granted| Home["1. Home / Library"]
     Home -->|Tap file| Details["2. File Details"]
-    Home -->|Tap 'Tag' action| Identify["3. Track Identification Sheet"]
+    Home -->|Tap 'Search' action| Identify["3. Track Identification Sheet"]
     Home -->|Tap Settings icon| Settings["7. Settings & Folders"]
     Settings -->|Tap 'Sources & API Keys'| ApiKeys["8. Sources & API Keys"]
-    Details -->|Tap 'Edit / Tag'| Identify
-    Details -->|Tap 'Manual Edit'| Edit["4. Metadata Preview & Edit"]
+    Details -->|Tap 'Search'| Identify
+    Details -->|Tap 'Edit'| Edit["4. Metadata Preview & Edit"]
     Identify -->|Pick match or Skip| Edit
     Edit -->|Tap 'Search / Edit Lyrics'| LyricSelect["5. Lyrics Search / Select / Edit"]
     LyricSelect -->|Tap 'Adjust Sync' (if synced)| LyricSync["6. Lyrics Sync Adjustment"]
@@ -60,7 +60,9 @@ flowchart LR
 - **Sort menu:** Defaults to **Date Added (Newest first)** so newly added files appear at the top. Other options: `Date Added (Oldest)`, `File Name (A–Z)`, `Title`, `Artist`, `Date Modified`. Renaming/moving via the app preserves original Date Added.
 - **Tap a row:** Opens **File Details Screen** (Screen 2).
 - **Tap `[Tag]`:** Launches **Track Identification Sheet** (Screen 3) directly.
-- **Tap `[ ⋮ ]`:** Quick menu (`View Details`, `Edit Tags Manually`, `Fetch Online Metadata`).
+- **Tap `[ ⋮ ]`:** Quick menu (`View Details`, `Edit`, `Search`).
+- **Track row visuals:** `44×44` rounded cached album art thumbnail (indigo-violet gradient `♪` fallback) + metadata completeness pills (`Art ✓`, `Synced ♪` / `Lyrics`, `Needs Tags`).
+- **Filter buttons (`All`, `MP3`, `FLAC`):** Calm secondary buttons with accent border + bold text on the active filter.
 - **Source dropdown:** Switch between all configured source folders or filter to a specific folder.
 - **Access Lost banner:** Shown only when a granted folder becomes unavailable (revoked Android All Files Access permission or externally deleted/moved folder); its files appear greyed out until restored.
 
@@ -71,7 +73,7 @@ flowchart LR
 
 ```text
 +------------------------------------------+
-| ←  File Details             [Edit / Tag] |
+| ←  File Details         [Edit]  [Search]   |
 +------------------------------------------+
 |           +------------------+           |
 |           |    ALBUM ART     |           |
@@ -79,6 +81,7 @@ flowchart LR
 |           +------------------+           |
 |       Under Pressure                     |
 |       Queen, David Bowie                 |
+|    ( 1000×1000 px • JPG • 310 KB )       |
 |                                          |
 |  [ ▶ ] 01:14 ━━━●━━━━━━━━━━ 04:08        |
 +------------------------------------------+
@@ -230,9 +233,9 @@ flowchart LR
 | Under Pressure - Queen, David Bowie.flac |
 +==========================================+
 ```
-- **Sticky Bottom Save & Destination Bar:** Always visible at the bottom of the screen with the live resulting filename, a tappable destination pill (`📁 In-place ▾` or `✨ Rock Classics ▾` opening a quick destination bottom sheet), and the primary `Save Changes` button. On Android, **automatically hides while the soft keyboard is open** (and reappears when dismissed) so inputs, autocomplete dropdowns, and `Will save as:` stay unobstructed.
+- **Sticky Bottom Save & Destination Bar:** Always visible at the bottom of the screen with the live resulting filename, a tappable destination pill (`📁 In-place ▾` or `✨ Rock Classics ▾` opening a quick destination bottom sheet), and the **`Save Changes`** button (secondary style, **enabled only when `HasUnsavedChanges == true`**). On Android, **automatically hides while the soft keyboard is open** (and reappears when dismissed) so inputs, autocomplete dropdowns, and `Will save as:` stay unobstructed.
 - **Unsaved Changes Guard:** Pressing Back (`←`) after making edits prompts `Discard unsaved changes?` (`[Keep Editing]` / `[Discard]`).
-- **Essential Fields vs. Collapsible Credits & More:** Keeps the top of the screen focused on core tags (`Title`, `Artists`, `Album`, `Year`, `Genre`); `Credits & More` (`Album Artist`, `Track`, `Lyricist`, `Composer`, `Comments`) starts collapsed unless any field inside it has an online change (auto-expanded).
+- **Essential Fields vs. Collapsible Credits & More:** Keeps the top of the screen focused on core tags (`Title`, `Artists`, `Album`, `Year`, `Genre`); `Credits & More` (`Album Artist`, `Track`, `Lyricist`, `Composer`, `Comments`) starts **expanded by default** and remains collapsible.
 - **Album Art Full-Screen Lightbox (`⤢`):** Tapping `⤢` or long-pressing any album art tile opens a swipeable full-screen lightbox showing full visual sharpness, dimensions, file size, source, and `[Select This Cover]`.
 - **Per-field Revert (`↺`):** Any field modified from the file's original tags shows a `↺` button to restore its original value with a single tap.
 - **Parsed Artists Preview:** Read-only preview (`Will save as: [Queen] • [David Bowie]`) right below the Artists input so accidental separator splits are caught before saving.
@@ -577,37 +580,52 @@ flowchart LR
 ---
 
 ### Screen 10: Windows Desktop Main Window (Two-Pane Layout)
-*Goal: Take advantage of wider Windows desktop screens with side-by-side browsing and editing, drag-and-drop, and keyboard shortcuts.*
+*Goal: Take advantage of wider Windows desktop screens with side-by-side browsing and editing, full Album Art + Credits + Tech Specs parity, drag-and-drop, and keyboard shortcuts.*
 
 ```text
 +------------------------------------------------------------------------------+
-|  Music Organizer      [+ Folder]  [🔑 Sources]  [⚙ Settings]                 |
+|  InfiniteSky Music Organizer    [+ Folder]  [🔑 Sources]  [⚙ Settings]       |
 +-----------------------------------+------------------------------------------+
-| [🔍 Search (Ctrl+F)            ]  | ← File Details / Edit      [Tag] [Save]  |
-| Source: [All v] [MP3][FLAC]       |------------------------------------------|
-| Sort:   [Date Added ↓ v]          | [STICKY] [ ▶ ] 00:42 ━━●━━━━━ 04:08      |
+| [🔍 Search (Ctrl+F)            ]  | File Details / Edit  [*Search*] [Save]   |
+| Source: [All v] [All][MP3][FLAC]  |------------------------------------------|
+| Sort:   [Date Added ↓ v]  142     | [STICKY] [ ▶ ] 00:42 ━━●━━━━━ 04:08      |
 |-----------------------------------|------------------------------------------|
-| > track_01_unknown.flac           |  +--------+  Under Pressure              |
-|   FLAC • 984 kbps • Added today   |  |  ART   |  Queen, David Bowie          |
-|-----------------------------------|  |1200×1200| Hot Space (1982)            |
-|   Bohemian Rhapsody - Queen.mp3   |  +--------+                              |
-|   MP3 • 320 kbps • Dec 8          |                                          |
-|-----------------------------------|  EMBEDDED METADATA / EDIT FORM           |
-|   under_pressure_rip.flac         |  Title:   [ Under Pressure       ] [↺]   |
-|   FLAC • 1024 kbps • Dec 5        |  Artists: [ Queen/David Bowie    ] [↺]   |
+| > [ART] Under Pressure - Queen…   |  +--------+  Under Pressure        [FLAC]|
+|   FLAC • 984 kbps • Queen         |  |  ART ⤢ |  Queen / David Bowie         |
+|   [Art ✓] [Synced ♪]              |  | 112×112|  Hot Space (1982)            |
+|-----------------------------------|  +--------+  FLAC • 984 kbps • 44.1 kHz  |
+|   [ ♪ ] track_01_unknown.flac     |  [1200×1200 • 380KB JPG] [Inspect ⤢]     |
+|   FLAC • 1024 kbps                |  [Change Art] [Remove]                   |
+|   [Needs Tags]                    |------------------------------------------|
+|                                   |  EMBEDDED METADATA / EDIT FORM (≤840px)  |
+|                                   |  Title:   [ Under Pressure       ] [↺]   |
+|                                   |  Artists: [ Queen / David Bowie  ] [↺]   |
 |                                   |  Will save as: [Queen] • [David Bowie]   |
 |                                   |  Album:   [ Hot Space            ] [↺]   |
-|   [ Drop MP3 / FLAC file here ]   |  Lyrics:  [Time-Synced] [Search][⏱ Sync] |
+|                                   |  Year: [1982]  Genre: [ Rock          ]  |
+|                                   |  Lyrics:  ● Time-Synced [Search][⏱ Sync] |
+|                                   |------------------------------------------|
+|                                   |  CREDITS & MORE (Expanded by default) [▾]|
+|                                   |  Album Artist / Track / Lyricist /       |
+|                                   |  Composer / Comments (each w/ Revert ↺)  |
+|                                   |------------------------------------------|
+|                                   |  FILE INFO & AUDIO TECH (Collapsible) [▾]|
+|   [ Drop MP3 / FLAC file here ]   |  Left: File Info | Right: Audio Specs    |
 +-----------------------------------+------------------------------------------+
 | Shortcuts: Ctrl+F Search • Ctrl+S Save • Space Play/Pause                    |
 +------------------------------------------------------------------------------+
 ```
+- **Button Prominence & State:** **`Search`** is the primary accent CTA in the right-pane header; **`+ Folder`**, **`Sources`**, **`Settings`**, **`All`/`MP3`/`FLAC`**, and **`Save (Ctrl+S)`** are calm secondary buttons. **`Save (Ctrl+S)`** is enabled only when `HasUnsavedChanges == true`.
+- **Selected Track Album Art Header Card:** Displays the `112×112` clickable cover art (with `⤢` lightbox expand, gradient `♪` fallback when missing, dimensions/size badge, inline 2 MB resize notice, and subtle dominant-color backdrop tinting).
+- **Proportional Content Width:** Right-pane form cards are constrained to `≤840 px` (inputs `≤520 px`, `Year` `96 px`, `Genre` `260 px`, `Track #/Total` `72 px`) so controls never stretch awkwardly on wide monitors.
 
 ---
 
 ## 3. Confirmed UX & Interaction Decisions
 
-1. **Sticky Audio Scrubber:** Pinned to the top of the Edit screen so playback and time-synced lyrics verification remain accessible while scrolling.
+1. **Sticky Audio Scrubber:** Pinned to the top of the Edit screen so playback and time-synced lyrics verification remain accessible while scrolling, subtly tinted by the selected track's dominant artwork color.
 2. **Artists Input Style (v1 vs. v2):** Plain text input box in v1 (multiple artists separated by `/`, `,`, or `;`, with helper text and a Parsed Preview line). Interactive artist chips deferred to v2.
 3. **Post-Save Navigation:** After saving (and renaming/moving) a file, navigate back to the **Home** screen with the recently edited file pre-selected and scrolled into view so the user can immediately see its updated filename, tags, and artwork in context.
 4. **Source & Destination Folder Overlap:** Allowed — a preconfigured destination folder can also be configured as a source folder so users can browse and re-edit already organized tracks.
+5. **Iterative Lyrics Sync Preview Before Saving:** On Screen 6, adjusting or tapping **Apply Preview** updates the live preview timestamps without writing to disk or leaving the screen; only tapping **Save to File** writes to disk and returns to Home.
+6. **Consistent Button Hierarchy & Proportions:** Across Desktop and Mobile, **`Search`** is the primary CTA, **`Edit`** opens manual editing, utility/filter buttons stay calm secondary, **`Save`** enables only when attributes change, **Credits & More** starts expanded by default, and non-home screens cap content width to `680–840 px` on wide displays.
