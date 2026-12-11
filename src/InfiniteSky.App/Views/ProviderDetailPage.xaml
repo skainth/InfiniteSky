@@ -14,7 +14,7 @@
     </ContentPage.Resources>
 
     <ScrollView>
-        <VerticalStackLayout Padding="16" Spacing="12" MaximumWidthRequest="680" HorizontalOptions="Center">
+        <VerticalStackLayout Padding="16" Spacing="12" MaximumWidthRequest="680" HorizontalOptions="{OnPlatform Default=Center, Android=Fill}">
             <!-- Overview Card -->
             <Border Style="{StaticResource CardBorder}">
                 <VerticalStackLayout Spacing="8">
@@ -37,9 +37,9 @@
             <Border Style="{StaticResource CardBorder}" IsVisible="{Binding RequiresApiKey}">
                 <VerticalStackLayout Spacing="8">
                     <Label Text="API KEY" Style="{StaticResource SectionHeaderLabel}" Margin="0" />
-                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6" MaximumWidthRequest="500" HorizontalOptions="Start">
+                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6" MaximumWidthRequest="500" HorizontalOptions="Fill">
                         <Entry Grid.Column="0"
-                               WidthRequest="360"
+                               HorizontalOptions="Fill"
                                Text="{Binding ApiKeyInput}"
                                IsPassword="{Binding IsApiKeyMasked}"
                                Placeholder="Paste your API key" />
@@ -66,8 +66,7 @@
                     <Entry Text="{Binding ContactEmailInput}"
                            Keyboard="Email"
                            MaximumWidthRequest="440"
-                           HorizontalOptions="Start"
-                           WidthRequest="360"
+                           HorizontalOptions="Fill"
                            Placeholder="you@example.com (required by MusicBrainz API etiquette)" />
                 </VerticalStackLayout>
             </Border>
@@ -90,14 +89,15 @@
 
                     <ActivityIndicator IsRunning="{Binding IsTesting}" IsVisible="{Binding IsTesting}" />
 
-                    <HorizontalStackLayout Spacing="10">
-                        <Button Text="Test Connection" Style="{StaticResource SecondaryButton}" MinimumWidthRequest="140" Command="{Binding TestConnectionCommand}" />
-                        <Button Text="Save" MinimumWidthRequest="110" Command="{Binding SaveKeyCommand}" />
+                    <FlexLayout Wrap="Wrap" JustifyContent="Start" AlignItems="Center">
+                        <Button Text="Test Connection" Style="{StaticResource SecondaryButton}" MinimumWidthRequest="130" Margin="0,0,8,8" Command="{Binding TestConnectionCommand}" />
+                        <Button Text="Save" MinimumWidthRequest="96" Margin="0,0,8,8" Command="{Binding SaveKeyCommand}" />
                         <Button Text="Remove Key"
                                 IsVisible="{Binding HasSavedKey}"
                                 BackgroundColor="{StaticResource DangerRed}"
+                                Margin="0,0,8,8"
                                 Command="{Binding RemoveKeyCommand}" />
-                    </HorizontalStackLayout>
+                    </FlexLayout>
                 </VerticalStackLayout>
             </Border>
         </VerticalStackLayout>

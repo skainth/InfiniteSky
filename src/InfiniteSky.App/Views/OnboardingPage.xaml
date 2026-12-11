@@ -16,7 +16,7 @@
     </ContentPage.Resources>
 
     <ScrollView>
-        <VerticalStackLayout Padding="18,24" Spacing="14" MaximumWidthRequest="680" HorizontalOptions="Center">
+        <VerticalStackLayout Padding="18,24" Spacing="14" MaximumWidthRequest="680" HorizontalOptions="{OnPlatform Default=Center, Android=Fill}">
             <Label Text="InfiniteSky Music Organizer" FontSize="24" FontAttributes="Bold" HorizontalTextAlignment="Center" />
             <Label Text="Set up local storage access and your music folders to start tagging MP3 and FLAC files."
                    FontSize="13" HorizontalTextAlignment="Center"
@@ -92,7 +92,7 @@
                     <Label Text="Enter a free AcoustID API key to enable acoustic fingerprinting for untagged tracks (you can also add this later in Sources &amp; API Keys)."
                            FontSize="12"
                            TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
-                    <Entry Text="{Binding AcoustIdKeyInput}" Placeholder="Optional AcoustID API key" MaximumWidthRequest="460" HorizontalOptions="Start" WidthRequest="360" />
+                    <Entry Text="{Binding AcoustIdKeyInput}" Placeholder="Optional AcoustID API key" MaximumWidthRequest="460" HorizontalOptions="Fill" />
                     <Button Text="🔗 Get a free AcoustID key ↗" Style="{StaticResource SecondaryButton}" HorizontalOptions="Start" FontSize="12" Command="{Binding OpenAcoustIdPortalCommand}" />
                 </VerticalStackLayout>
             </Border>

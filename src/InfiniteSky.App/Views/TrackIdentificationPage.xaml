@@ -19,7 +19,7 @@
         <ToolbarItem Text="Manual 🔍" Command="{Binding SkipToManualSearchCommand}" />
     </ContentPage.ToolbarItems>
 
-    <Grid Padding="16" RowDefinitions="Auto,Auto,*" MaximumWidthRequest="740" HorizontalOptions="Center">
+    <Grid Padding="16" RowDefinitions="Auto,Auto,*" MaximumWidthRequest="740" HorizontalOptions="{OnPlatform Default=Center, Android=Fill}">
         <!-- Missing AcoustID Key Notice -->
         <Border Grid.Row="0"
                 IsVisible="{Binding HasAcoustIdNotice}"
@@ -58,10 +58,10 @@
             <Label Text="{Binding ProgressTitle}" FontSize="17" FontAttributes="Bold" HorizontalTextAlignment="Center" />
             <Label Text="{Binding ProgressSubtitle}" FontSize="13" HorizontalTextAlignment="Center"
                    TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
-            <HorizontalStackLayout Spacing="10" HorizontalOptions="Center" Margin="0,12,0,0">
-                <Button Text="Skip to Manual Search" Command="{Binding SkipToManualSearchCommand}" />
-                <Button Text="Edit" Style="{StaticResource SecondaryButton}" Command="{Binding SkipToManualEditCommand}" />
-            </HorizontalStackLayout>
+            <FlexLayout Wrap="Wrap" JustifyContent="Center" AlignItems="Center" Margin="0,12,0,0">
+                <Button Text="Skip to Manual Search" Margin="4" Command="{Binding SkipToManualSearchCommand}" />
+                <Button Text="Edit" Style="{StaticResource SecondaryButton}" Margin="4" Command="{Binding SkipToManualEditCommand}" />
+            </FlexLayout>
         </VerticalStackLayout>
 
         <!-- STATE B: Candidate Match Picker -->
@@ -156,16 +156,16 @@
                 </CollectionView.ItemTemplate>
             </CollectionView>
 
-            <HorizontalStackLayout Grid.Row="3" Spacing="10" HorizontalOptions="End" VerticalOptions="Center">
-                <ActivityIndicator IsRunning="{Binding IsEnrichingCandidate}" IsVisible="{Binding IsEnrichingCandidate}" WidthRequest="24" HeightRequest="24" Color="{StaticResource Primary}" />
-                <Button Text="Edit" Style="{StaticResource SecondaryButton}" MinimumWidthRequest="110" Command="{Binding SkipToManualEditCommand}" />
-                <Button Text="Load Selected Metadata" MinimumWidthRequest="190" IsEnabled="{Binding IsEnrichingCandidate, Converter={StaticResource InvBool}}" Command="{Binding LoadSelectedMetadataCommand}" />
-            </HorizontalStackLayout>
+            <FlexLayout Grid.Row="3" Wrap="Wrap" JustifyContent="End" AlignItems="Center">
+                <ActivityIndicator IsRunning="{Binding IsEnrichingCandidate}" IsVisible="{Binding IsEnrichingCandidate}" WidthRequest="24" HeightRequest="24" Margin="0,0,8,4" Color="{StaticResource Primary}" />
+                <Button Text="Edit" Style="{StaticResource SecondaryButton}" MinimumWidthRequest="88" Margin="0,0,8,4" Command="{Binding SkipToManualEditCommand}" />
+                <Button Text="Load Selected Metadata" MinimumWidthRequest="160" Margin="0,0,0,4" IsEnabled="{Binding IsEnrichingCandidate, Converter={StaticResource InvBool}}" Command="{Binding LoadSelectedMetadataCommand}" />
+            </FlexLayout>
         </Grid>
 
         <!-- STATE C: Manual Search Form -->
         <ScrollView Grid.Row="2" IsVisible="{Binding IsStateC}">
-            <VerticalStackLayout Spacing="10" Padding="4" MaximumWidthRequest="520" HorizontalOptions="Start">
+            <VerticalStackLayout Spacing="10" Padding="4" MaximumWidthRequest="520" HorizontalOptions="Fill">
                 <Label Text="{Binding ManualSearchStatus}"
                        IsVisible="{Binding ManualSearchStatus, Converter={StaticResource StrNotEmpty}}"
                        FontSize="13"
@@ -182,10 +182,10 @@
 
                 <ActivityIndicator IsRunning="{Binding IsSearchingManual}" IsVisible="{Binding IsSearchingManual}" HorizontalOptions="Start" />
 
-                <HorizontalStackLayout Spacing="10" Margin="0,8,0,0">
-                    <Button Text="Search Online" MinimumWidthRequest="150" Command="{Binding RunManualSearchCommand}" />
-                    <Button Text="Skip → Edit Manually" Style="{StaticResource SecondaryButton}" Command="{Binding SkipToManualEditCommand}" />
-                </HorizontalStackLayout>
+                <FlexLayout Wrap="Wrap" JustifyContent="Start" AlignItems="Center" Margin="0,8,0,0">
+                    <Button Text="Search Online" MinimumWidthRequest="140" Margin="0,0,8,8" Command="{Binding RunManualSearchCommand}" />
+                    <Button Text="Skip → Edit Manually" Style="{StaticResource SecondaryButton}" Margin="0,0,8,8" Command="{Binding SkipToManualEditCommand}" />
+                </FlexLayout>
             </VerticalStackLayout>
         </ScrollView>
     </Grid>

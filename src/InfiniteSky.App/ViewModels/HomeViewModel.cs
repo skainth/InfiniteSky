@@ -380,6 +380,27 @@ public partial class HomeViewModel : ObservableObject, IQueryAttributable
         await QueryTracksAsync();
     }
 
+    public async Task RefreshAccessLostFoldersOnResumeAsync()
+    {
+        if (IsBusy || !HasAccessLostFolders)
+            return;
+
+        var previouslyLost = AccessLostFolders.Select(f => f.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        _settings = await _settingsService.LoadAsync();
+        await CheckAllSourceFoldersAccessAsync();
+
+        foreach (var folder in _settings.SourceFolders)
+        {
+            if (folder.IsAccessible && previouslyLost.Contains(folder.Path))
+            {
+                await _scanner.ScanFolderAsync(folder);
+            }
+        }
+
+        await _settingsService.SaveAsync(_settings);
+        await QueryTracksAsync();
+    }
+
     [RelayCommand]
     private async Task RemoveLostFolderAsync(SourceFolderConfig folder)
     {

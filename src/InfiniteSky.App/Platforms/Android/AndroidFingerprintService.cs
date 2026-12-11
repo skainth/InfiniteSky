@@ -2,6 +2,7 @@ using AcoustID;
 using Android.Media;
 using InfiniteSky.Core.Interfaces;
 using InfiniteSky.Core.Models;
+using InfiniteSky.Core.Services.Providers;
 
 namespace InfiniteSky.App.Platforms.Android;
 
@@ -9,9 +10,22 @@ namespace InfiniteSky.App.Platforms.Android;
 /// Android streaming audio fingerprint service using Android.Media.MediaExtractor + MediaCodec
 /// feeding up to maxDurationSeconds (default 120s) of decoded PCM audio directly into
 /// AcoustID.NET's exact Chromaprint Algorithm 2 (TEST2) ChromaContext.
+/// Supports 8-bit, 16-bit, 24-bit packed, 32-bit int, and 32-bit float PCM plus >2ch stereo downmix,
+/// guarded by a 20-second decode timeout and zero-size stall protection.
 /// </summary>
 public sealed class AndroidFingerprintService : IFingerprintService
 {
+    private static readonly TimeSpan DecodeTimeout = TimeSpan.FromSeconds(20);
+    private const int MaxConsecutiveZeroSampleReads = 32;
+    private const int MaxConsecutiveNoOutputSpins = 200;
+
+    // Android.Media.Encoding integer constants (avoids API-level analyzer warnings on older minSdk)
+    private const int EncodingPcm16Bit = 2;
+    private const int EncodingPcm8Bit = 3;
+    private const int EncodingPcmFloat = 4;
+    private const int EncodingPcm24BitPacked = 21;
+    private const int EncodingPcm32Bit = 22;
+
     public bool IsSupported => true;
 
     public Task<FingerprintResult?> GenerateFingerprintAsync(
@@ -24,7 +38,12 @@ public sealed class AndroidFingerprintService : IFingerprintService
             return Task.FromResult<FingerprintResult?>(null);
         }
 
-        return Task.Run(() => DecodeAndFingerprint(filePath, Math.Clamp(maxDurationSeconds, 10, 300), ct), ct);
+        return Task.Run(() =>
+        {
+            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeoutCts.CancelAfter(DecodeTimeout);
+            return DecodeAndFingerprint(filePath, Math.Clamp(maxDurationSeconds, 10, 300), timeoutCts.Token);
+        }, ct);
     }
 
     private static FingerprintResult? DecodeAndFingerprint(string filePath, int maxDurationSeconds, CancellationToken ct)
@@ -70,7 +89,7 @@ public sealed class AndroidFingerprintService : IFingerprintService
                 : 2;
             int pcmEncoding = selectedFormat.ContainsKey(MediaFormat.KeyPcmEncoding)
                 ? selectedFormat.GetInteger(MediaFormat.KeyPcmEncoding)
-                : (int)Encoding.Pcm16bit;
+                : EncodingPcm16Bit;
             double totalDurationSeconds = selectedFormat.ContainsKey(MediaFormat.KeyDuration)
                 ? selectedFormat.GetLong(MediaFormat.KeyDuration) / 1_000_000.0
                 : 0.0;
@@ -82,6 +101,7 @@ public sealed class AndroidFingerprintService : IFingerprintService
             // Exact Chromaprint Algorithm 2 (TEST2 default) — matches fpcalc.exe 1:1
             var chromaContext = new ChromaContext();
             bool contextStarted = false;
+            int startedChannels = Math.Clamp(Math.Max(1, channelCount), 1, 2);
 
             var bufferInfo = new MediaCodec.BufferInfo();
             long maxDecodeUs = maxDurationSeconds * 1_000_000L;
@@ -89,6 +109,8 @@ public sealed class AndroidFingerprintService : IFingerprintService
 
             bool inputDone = false;
             bool outputDone = false;
+            int consecutiveZeroSamples = 0;
+            int consecutiveNoOutputSpins = 0;
             byte[] pcmByteScratch = new byte[32768];
             short[] pcmShortScratch = new short[16384];
 
@@ -112,9 +134,23 @@ public sealed class AndroidFingerprintService : IFingerprintService
                                 codec.QueueInputBuffer(inputBufferIndex, 0, 0, 0, MediaCodecBufferFlags.EndOfStream);
                                 inputDone = true;
                             }
+                            else if (sampleSize == 0)
+                            {
+                                consecutiveZeroSamples++;
+                                if (!extractor.Advance() || consecutiveZeroSamples >= MaxConsecutiveZeroSampleReads)
+                                {
+                                    codec.QueueInputBuffer(inputBufferIndex, 0, 0, 0, MediaCodecBufferFlags.EndOfStream);
+                                    inputDone = true;
+                                }
+                                else
+                                {
+                                    codec.QueueInputBuffer(inputBufferIndex, 0, 0, Math.Max(0, sampleTimeUs), MediaCodecBufferFlags.None);
+                                }
+                            }
                             else
                             {
-                                codec.QueueInputBuffer(inputBufferIndex, 0, sampleSize, sampleTimeUs, MediaCodecBufferFlags.None);
+                                consecutiveZeroSamples = 0;
+                                codec.QueueInputBuffer(inputBufferIndex, 0, sampleSize, Math.Max(0, sampleTimeUs), MediaCodecBufferFlags.None);
                                 extractor.Advance();
                             }
                         }
@@ -124,18 +160,13 @@ public sealed class AndroidFingerprintService : IFingerprintService
                 int outputBufferIndex = codec.DequeueOutputBuffer(bufferInfo, 10_000);
                 if (outputBufferIndex >= 0)
                 {
+                    consecutiveNoOutputSpins = 0;
+
                     if (bufferInfo.Size > 0)
                     {
                         var outputBuffer = codec.GetOutputBuffer(outputBufferIndex);
                         if (outputBuffer != null)
                         {
-                            // Start ChromaContext lazily on first PCM frame so OutputFormatChanged has settled
-                            if (!contextStarted)
-                            {
-                                chromaContext.Start(Math.Max(8000, sampleRate), Math.Clamp(channelCount, 1, 2));
-                                contextStarted = true;
-                            }
-
                             outputBuffer.Position(bufferInfo.Offset);
                             outputBuffer.Limit(bufferInfo.Offset + bufferInfo.Size);
 
@@ -146,11 +177,27 @@ public sealed class AndroidFingerprintService : IFingerprintService
 
                             outputBuffer.Get(pcmByteScratch, 0, bufferInfo.Size);
 
-                            int sampleCount = ConvertToPcm16(pcmByteScratch, bufferInfo.Size, pcmEncoding, ref pcmShortScratch);
+                            var sampleFormat = MapPcmEncoding(pcmEncoding);
+                            int sampleCount = PcmConversionHelper.ConvertToPcm16(
+                                pcmByteScratch,
+                                bufferInfo.Size,
+                                sampleFormat,
+                                channelCount,
+                                out int outChannels,
+                                ref pcmShortScratch);
+
                             if (sampleCount > 0)
                             {
+                                // Start ChromaContext lazily on first PCM frame so OutputFormatChanged has settled
+                                if (!contextStarted)
+                                {
+                                    startedChannels = outChannels;
+                                    chromaContext.Start(Math.Max(8000, sampleRate), startedChannels);
+                                    contextStarted = true;
+                                }
+
                                 chromaContext.Feed(pcmShortScratch, sampleCount);
-                                decodedSeconds += (double)sampleCount / (Math.Max(1, channelCount) * Math.Max(1, sampleRate));
+                                decodedSeconds += (double)sampleCount / (Math.Max(1, startedChannels) * Math.Max(1, sampleRate));
                             }
                         }
                     }
@@ -165,6 +212,7 @@ public sealed class AndroidFingerprintService : IFingerprintService
                 }
                 else if (outputBufferIndex == (int)MediaCodecInfoState.OutputFormatChanged)
                 {
+                    consecutiveNoOutputSpins = 0;
                     var newFormat = codec.OutputFormat;
                     if (newFormat != null)
                     {
@@ -174,6 +222,17 @@ public sealed class AndroidFingerprintService : IFingerprintService
                             channelCount = newFormat.GetInteger(MediaFormat.KeyChannelCount);
                         if (newFormat.ContainsKey(MediaFormat.KeyPcmEncoding))
                             pcmEncoding = newFormat.GetInteger(MediaFormat.KeyPcmEncoding);
+                    }
+                }
+                else
+                {
+                    if (inputDone)
+                    {
+                        consecutiveNoOutputSpins++;
+                        if (consecutiveNoOutputSpins >= MaxConsecutiveNoOutputSpins)
+                        {
+                            outputDone = true;
+                        }
                     }
                 }
             }
@@ -214,29 +273,12 @@ public sealed class AndroidFingerprintService : IFingerprintService
         }
     }
 
-    private static int ConvertToPcm16(byte[] sourceBytes, int byteCount, int pcmEncoding, ref short[] destShorts)
+    private static PcmSampleFormat MapPcmEncoding(int pcmEncoding) => pcmEncoding switch
     {
-        if (pcmEncoding == (int)Encoding.PcmFloat)
-        {
-            int sampleCount = byteCount / 4;
-            if (destShorts.Length < sampleCount)
-                destShorts = new short[sampleCount];
-
-            for (int i = 0; i < sampleCount; i++)
-            {
-                float f = BitConverter.ToSingle(sourceBytes, i * 4);
-                int scaled = (int)Math.Round(Math.Clamp(f, -1.0f, 1.0f) * 32767.0f);
-                destShorts[i] = (short)Math.Clamp(scaled, short.MinValue, short.MaxValue);
-            }
-            return sampleCount;
-        }
-
-        // Default: standard 16-bit signed little-endian PCM (Encoding.Pcm16bit)
-        int count16 = byteCount / 2;
-        if (destShorts.Length < count16)
-            destShorts = new short[count16];
-
-        System.Buffer.BlockCopy(sourceBytes, 0, destShorts, 0, count16 * 2);
-        return count16;
-    }
+        EncodingPcmFloat => PcmSampleFormat.PcmFloat32,
+        EncodingPcm24BitPacked => PcmSampleFormat.Pcm24BitPacked,
+        EncodingPcm32Bit => PcmSampleFormat.Pcm32Bit,
+        EncodingPcm8Bit => PcmSampleFormat.Pcm8BitUnsigned,
+        _ => PcmSampleFormat.Pcm16Bit
+    };
 }

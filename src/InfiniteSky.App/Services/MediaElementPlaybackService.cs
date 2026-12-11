@@ -4,13 +4,18 @@ using InfiniteSky.Core.Interfaces;
 #if WINDOWS
 using Windows.Media.Playback;
 using WinMediaSource = Windows.Media.Core.MediaSource;
+#elif ANDROID
+using AndroidAudioAttributes = Android.Media.AudioAttributes;
+using AndroidAudioContentType = Android.Media.AudioContentType;
+using AndroidAudioUsageKind = Android.Media.AudioUsageKind;
+using AndroidMediaPlayer = Android.Media.MediaPlayer;
 #endif
 
 namespace InfiniteSky.App.Services;
 
 /// <summary>
-/// Coordinates audio playback across Android (CommunityToolkit.Maui MediaElement / ExoPlayer)
-/// and Windows (native WinRT Windows.Media.Playback.MediaPlayer for zero-XAML-race local MP3/FLAC playback).
+/// Coordinates audio playback across Windows (native WinRT Windows.Media.Playback.MediaPlayer)
+/// and Android (native Android.Media.MediaPlayer) with zero XAML MediaElement lifecycle coupling.
 /// Ensures OS file handles are cleanly released via ReleaseFileHandleAsync before any file write/move.
 /// </summary>
 public class MediaElementPlaybackService : IAudioPlaybackService
@@ -25,6 +30,12 @@ public class MediaElementPlaybackService : IAudioPlaybackService
     private MediaPlayer? _winPlayer;
     private WinMediaSource? _winSource;
     private System.Timers.Timer? _positionTimer;
+#elif ANDROID
+    private AndroidMediaPlayer? _androidPlayer;
+    private System.Timers.Timer? _androidPositionTimer;
+    private bool _androidPrepared;
+    private bool _androidPendingPlay;
+    private TimeSpan? _androidPendingSeek;
 #else
     private MediaElement? _mediaElement;
     private bool _pendingPlayAfterOpen;
@@ -39,11 +50,11 @@ public class MediaElementPlaybackService : IAudioPlaybackService
     public event EventHandler<bool>? PlaybackStateChanged;
 
     /// <summary>
-    /// Attaches the active UI-hosted MediaElement (used on Android; no-op on Windows which uses native MediaPlayer).
+    /// Attaches a UI-hosted MediaElement (no-op on Windows and Android, which use native MediaPlayer).
     /// </summary>
     public void AttachMediaElement(MediaElement mediaElement)
     {
-#if !WINDOWS
+#if !WINDOWS && !ANDROID
         if (ReferenceEquals(_mediaElement, mediaElement))
             return;
 
@@ -70,7 +81,7 @@ public class MediaElementPlaybackService : IAudioPlaybackService
 
     public void DetachMediaElement(MediaElement mediaElement)
     {
-#if !WINDOWS
+#if !WINDOWS && !ANDROID
         if (!ReferenceEquals(_mediaElement, mediaElement))
             return;
 
@@ -162,6 +173,197 @@ public class MediaElementPlaybackService : IAudioPlaybackService
             _isPlaying = playing;
             PlaybackStateChanged?.Invoke(this, _isPlaying);
         }
+    }
+#elif ANDROID
+    private AndroidMediaPlayer EnsureAndroidPlayer()
+    {
+        if (_androidPlayer != null)
+            return _androidPlayer;
+
+        var player = new AndroidMediaPlayer();
+        try
+        {
+            var attrs = new AndroidAudioAttributes.Builder()
+                .SetUsage(AndroidAudioUsageKind.Media)!
+                .SetContentType(AndroidAudioContentType.Music)!
+                .Build();
+            if (attrs != null)
+            {
+                player.SetAudioAttributes(attrs);
+            }
+        }
+        catch
+        {
+            // Ignore attribute errors on exotic devices; default audio stream still works.
+        }
+
+        player.Prepared += OnAndroidPrepared;
+        player.Completion += OnAndroidCompletion;
+        player.Error += OnAndroidError;
+        _androidPlayer = player;
+
+        if (_androidPositionTimer == null)
+        {
+            _androidPositionTimer = new System.Timers.Timer(200);
+            _androidPositionTimer.Elapsed += OnAndroidPositionTimerElapsed;
+            _androidPositionTimer.AutoReset = true;
+        }
+
+        return _androidPlayer;
+    }
+
+    private void OnAndroidPositionTimerElapsed(object? sender, System.Timers.ElapsedEventArgs e)
+    {
+        var player = _androidPlayer;
+        if (player == null || !_androidPrepared || !_isPlaying)
+            return;
+
+        try
+        {
+            int durMs = player.Duration;
+            if (durMs > 0)
+            {
+                _duration = TimeSpan.FromMilliseconds(durMs);
+            }
+
+            int posMs = player.CurrentPosition;
+            if (posMs >= 0)
+            {
+                var pos = TimeSpan.FromMilliseconds(posMs);
+                if (Math.Abs((pos - _position).TotalMilliseconds) >= 50)
+                {
+                    _position = pos;
+                    PositionChanged?.Invoke(this, _position);
+                }
+            }
+        }
+        catch
+        {
+            // Ignore transient native player state errors during reset/release.
+        }
+    }
+
+    private void OnAndroidPrepared(object? sender, EventArgs e)
+    {
+        try
+        {
+            if (sender is not AndroidMediaPlayer player || !ReferenceEquals(player, _androidPlayer))
+                return;
+
+            _androidPrepared = true;
+
+            int durMs = player.Duration;
+            if (durMs > 0)
+            {
+                _duration = TimeSpan.FromMilliseconds(durMs);
+            }
+
+            if (_androidPendingSeek.HasValue)
+            {
+                var target = _androidPendingSeek.Value;
+                _androidPendingSeek = null;
+                if (_duration > TimeSpan.Zero && target > _duration)
+                    target = _duration;
+                if (target < TimeSpan.Zero)
+                    target = TimeSpan.Zero;
+                player.SeekTo((int)target.TotalMilliseconds);
+                _position = target;
+            }
+            else
+            {
+                _position = TimeSpan.FromMilliseconds(Math.Max(0, player.CurrentPosition));
+            }
+
+            PositionChanged?.Invoke(this, _position);
+
+            if (_androidPendingPlay)
+            {
+                _androidPendingPlay = false;
+                player.Start();
+                _isPlaying = true;
+                _androidPositionTimer?.Start();
+                PlaybackStateChanged?.Invoke(this, true);
+            }
+        }
+        catch
+        {
+            _isPlaying = false;
+            _androidPendingPlay = false;
+            _androidPositionTimer?.Stop();
+            PlaybackStateChanged?.Invoke(this, false);
+        }
+    }
+
+    private void OnAndroidCompletion(object? sender, EventArgs e)
+    {
+        try
+        {
+            if (!ReferenceEquals(sender, _androidPlayer))
+                return;
+
+            _isPlaying = false;
+            _androidPendingPlay = false;
+            _androidPositionTimer?.Stop();
+
+            if (_duration > TimeSpan.Zero)
+            {
+                _position = _duration;
+                PositionChanged?.Invoke(this, _position);
+            }
+
+            PlaybackStateChanged?.Invoke(this, false);
+        }
+        catch
+        {
+            // Never throw unobserved exceptions from native Android callbacks.
+        }
+    }
+
+    private void OnAndroidError(object? sender, AndroidMediaPlayer.ErrorEventArgs e)
+    {
+        try
+        {
+            e.Handled = true;
+            if (!ReferenceEquals(sender, _androidPlayer))
+                return;
+
+            _isPlaying = false;
+            _androidPrepared = false;
+            _androidPendingPlay = false;
+            _androidPendingSeek = null;
+            _androidPositionTimer?.Stop();
+            PlaybackStateChanged?.Invoke(this, false);
+        }
+        catch
+        {
+            // Never throw unobserved exceptions from native Android callbacks.
+        }
+    }
+
+    private void ReleaseAndroidPlayerInternal()
+    {
+        _androidPositionTimer?.Stop();
+        _androidPrepared = false;
+        _androidPendingPlay = false;
+        _androidPendingSeek = null;
+
+        var player = _androidPlayer;
+        _androidPlayer = null;
+        if (player == null)
+            return;
+
+        try { player.Prepared -= OnAndroidPrepared; } catch { }
+        try { player.Completion -= OnAndroidCompletion; } catch { }
+        try { player.Error -= OnAndroidError; } catch { }
+        try
+        {
+            if (player.IsPlaying)
+                player.Stop();
+        }
+        catch { }
+        try { player.Reset(); } catch { }
+        try { player.Release(); } catch { }
+        try { player.Dispose(); } catch { }
     }
 #else
     private void Subscribe(MediaElement element)
@@ -255,6 +457,32 @@ public class MediaElementPlaybackService : IAudioPlaybackService
 
             PositionChanged?.Invoke(this, _position);
             PlaybackStateChanged?.Invoke(this, false);
+#elif ANDROID
+            if (string.Equals(_currentFilePath, filePath, StringComparison.OrdinalIgnoreCase) &&
+                _androidPlayer != null && (_androidPrepared || _androidPendingPlay))
+                return;
+
+            _currentFilePath = filePath;
+            _position = TimeSpan.Zero;
+            _duration = knownDuration.HasValue && knownDuration.Value > TimeSpan.Zero
+                ? knownDuration.Value
+                : ReadTagDurationFallback(filePath);
+            _isPlaying = false;
+
+            ReleaseAndroidPlayerInternal();
+            var player = EnsureAndroidPlayer();
+            try
+            {
+                player.SetDataSource(filePath);
+                player.PrepareAsync();
+            }
+            catch
+            {
+                ReleaseAndroidPlayerInternal();
+            }
+
+            PositionChanged?.Invoke(this, _position);
+            PlaybackStateChanged?.Invoke(this, false);
 #else
             if (string.Equals(_currentFilePath, filePath, StringComparison.OrdinalIgnoreCase) && _mediaElement?.Source != null)
                 return;
@@ -313,6 +541,51 @@ public class MediaElementPlaybackService : IAudioPlaybackService
         {
             _gate.Release();
         }
+#elif ANDROID
+        await _gate.WaitAsync();
+        try
+        {
+            if (_androidPlayer == null)
+            {
+                var player = EnsureAndroidPlayer();
+                _androidPendingPlay = true;
+                try
+                {
+                    player.SetDataSource(_currentFilePath);
+                    player.PrepareAsync();
+                }
+                catch
+                {
+                    ReleaseAndroidPlayerInternal();
+                    PlaybackStateChanged?.Invoke(this, false);
+                }
+                return;
+            }
+
+            if (!_androidPrepared)
+            {
+                _androidPendingPlay = true;
+                return;
+            }
+
+            try
+            {
+                _androidPlayer.Start();
+                _isPlaying = true;
+                _androidPositionTimer?.Start();
+                PlaybackStateChanged?.Invoke(this, true);
+            }
+            catch
+            {
+                _isPlaying = false;
+                _androidPositionTimer?.Stop();
+                PlaybackStateChanged?.Invoke(this, false);
+            }
+        }
+        finally
+        {
+            _gate.Release();
+        }
 #else
         if (_mediaElement == null)
             return;
@@ -340,6 +613,31 @@ public class MediaElementPlaybackService : IAudioPlaybackService
         {
             _winPlayer?.Pause();
             _positionTimer?.Stop();
+            _isPlaying = false;
+            PlaybackStateChanged?.Invoke(this, false);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+#elif ANDROID
+        await _gate.WaitAsync();
+        try
+        {
+            _androidPendingPlay = false;
+            _androidPositionTimer?.Stop();
+            if (_androidPlayer != null && _androidPrepared)
+            {
+                try
+                {
+                    if (_androidPlayer.IsPlaying)
+                    {
+                        _androidPlayer.Pause();
+                    }
+                }
+                catch { }
+            }
+
             _isPlaying = false;
             PlaybackStateChanged?.Invoke(this, false);
         }
@@ -377,6 +675,33 @@ public class MediaElementPlaybackService : IAudioPlaybackService
             _winPlayer.PlaybackSession.Position = position;
             _position = position;
             PositionChanged?.Invoke(this, _position);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+#elif ANDROID
+        await _gate.WaitAsync();
+        try
+        {
+            if (_androidPlayer == null)
+                return;
+
+            if (!_androidPrepared)
+            {
+                _androidPendingSeek = position;
+                _position = position;
+                PositionChanged?.Invoke(this, _position);
+                return;
+            }
+
+            try
+            {
+                _androidPlayer.SeekTo((int)position.TotalMilliseconds);
+                _position = position;
+                PositionChanged?.Invoke(this, _position);
+            }
+            catch { }
         }
         finally
         {
@@ -424,6 +749,11 @@ public class MediaElementPlaybackService : IAudioPlaybackService
 
             // Brief yield so Windows Media Foundation releases the OS file handle cleanly before overwrite/move.
             await Task.Delay(75);
+#elif ANDROID
+            ReleaseAndroidPlayerInternal();
+
+            // Brief yield so Android MediaPlayer releases the file descriptor cleanly before overwrite/move.
+            await Task.Delay(50);
 #else
             _pendingPlayAfterOpen = false;
             if (_mediaElement != null)

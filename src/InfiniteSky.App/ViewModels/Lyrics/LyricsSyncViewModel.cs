@@ -168,8 +168,8 @@ public partial class LyricsSyncViewModel : ObservableObject, IQueryAttributable
         PreviewStatusBanner = string.Empty;
         IsPreviewBannerError = false;
 
-        HasFoldedOffsetNotice = _baseDocument.HadOffsetHeader;
-        FoldedOffsetNotice = _baseDocument.HadOffsetHeader
+        HasFoldedOffsetNotice = _baseDocument.HadOffsetHeader && _baseDocument.FoldedOffsetMs != 0;
+        FoldedOffsetNotice = HasFoldedOffsetNotice
             ? $"Applied existing file offset: {FormatSignedMs(_baseDocument.FoldedOffsetMs)}"
             : string.Empty;
 

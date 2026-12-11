@@ -11,6 +11,7 @@ public partial class LyricsSyncPage : ContentPage
     private bool _isDraggingOffsetSlider;
     private bool _isUpdatingScrubber;
     private bool _isDraggingScrubber;
+    private bool? _isCompactLayout;
 
     public LyricsSyncPage(LyricsSyncViewModel viewModel)
     {
@@ -28,6 +29,44 @@ public partial class LyricsSyncPage : ContentPage
     {
         _viewModel.Initialize(request);
         SyncSlidersFromViewModel();
+    }
+
+    protected override void OnSizeAllocated(double width, double height)
+    {
+        base.OnSizeAllocated(width, height);
+        if (width <= 0) return;
+
+        bool compact = width < 860;
+        if (_isCompactLayout == compact) return;
+        _isCompactLayout = compact;
+
+        ApplyResponsiveLayout(compact);
+    }
+
+    private void ApplyResponsiveLayout(bool compact)
+    {
+        if (compact)
+        {
+            WorkspaceGrid.Padding = new Thickness(10, 8, 10, 10);
+            SyncControlsCard.Padding = new Thickness(12, 10);
+            WorkspaceGrid.ColumnDefinitions = new ColumnDefinitionCollection { new ColumnDefinition(GridLength.Star) };
+            WorkspaceGrid.RowDefinitions = new RowDefinitionCollection { new RowDefinition(GridLength.Star), new RowDefinition(GridLength.Auto) };
+            Grid.SetRow(LyricsPreviewCard, 0);
+            Grid.SetColumn(LyricsPreviewCard, 0);
+            Grid.SetRow(SyncControlsCard, 1);
+            Grid.SetColumn(SyncControlsCard, 0);
+        }
+        else
+        {
+            WorkspaceGrid.Padding = new Thickness(16, 10, 16, 14);
+            SyncControlsCard.Padding = new Thickness(16, 14);
+            WorkspaceGrid.ColumnDefinitions = new ColumnDefinitionCollection { new ColumnDefinition(GridLength.Star), new ColumnDefinition(new GridLength(420)) };
+            WorkspaceGrid.RowDefinitions = new RowDefinitionCollection { new RowDefinition(GridLength.Star) };
+            Grid.SetRow(LyricsPreviewCard, 0);
+            Grid.SetColumn(LyricsPreviewCard, 0);
+            Grid.SetRow(SyncControlsCard, 0);
+            Grid.SetColumn(SyncControlsCard, 1);
+        }
     }
 
     protected override void OnAppearing()

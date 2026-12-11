@@ -9,8 +9,9 @@ This document captures mandatory platform-specific and UX engineering guardrails
 - **Android (`AndroidFingerprintService`):**
   - **MUST** use the real **`AcoustID.NET`** NuGet package (`AcoustID.ChromaContext`, default Algorithm 2 / `TEST2`) fed by streaming `Android.Media.MediaExtractor` + `MediaCodec` PCM decoding (capped at 120 seconds).
   - **NEVER** substitute a custom hand-written Chromaprint/Haar approximation — AcoustID matches by exact bit-level Hamming distance against `libchromaprint`'s trained classifiers.
-  - Lazily call `chromaContext.Start(sampleRate, channelCount)` on the **first non-empty PCM output buffer** (after `MediaCodecInfoState.OutputFormatChanged` has settled).
-  - Handle both `Encoding.Pcm16bit` and `Encoding.PcmFloat` (converting float32 to int16) so 24-bit/Hi-Res FLACs fingerprint reliably.
+  - Lazily call `chromaContext.Start(sampleRate, outputChannels)` on the **first non-empty PCM output buffer** (after `MediaCodecInfoState.OutputFormatChanged` has settled).
+  - Use `PcmConversionHelper` (`InfiniteSky.Core`) to convert `Pcm16bit`, `PcmFloat` (float32), `Pcm24bitPacked` (3-byte signed LE), `Pcm32bit` (4-byte signed LE), and `Pcm8bit` (unsigned 8-bit) to signed 16-bit PCM, and downmix `>2` channels (e.g., 5.1) to stereo matching `outputChannels` passed to `chromaContext.Start(...)`.
+  - Guard the `MediaCodec` decode loop with a linked **20-second timeout** `CancellationTokenSource` plus consecutive zero-size sample and post-EOS spin guards so corrupt files never hang.
 - **Windows (`WindowsFingerprintService`):**
   - Bundle official `fpcalc.exe` (`acoustid/chromaprint`, `win-x86_64`) under `Platforms/Windows/Tools/fpcalc.exe` with `<Content ... Link="fpcalc.exe" CopyToOutputDirectory="PreserveNewest" />` for Windows builds so it is always copied next to `InfiniteSky.App.exe`.
   - Run `fpcalc.exe -length 120 -json <file>` with a 15-second subprocess timeout and fall back cleanly to tag/manual search if unavailable.
@@ -33,9 +34,11 @@ This document captures mandatory platform-specific and UX engineering guardrails
 
 - **Windows Native `MediaPlayer`:**
   - On Windows (`#if WINDOWS`), use native WinRT `Windows.Media.Playback.MediaPlayer` + `Windows.Media.Core.MediaSource.CreateFromUri(new Uri(Path.GetFullPath(filePath)))` inside `MediaElementPlaybackService` rather than relying on a hidden `1×1` XAML `MediaElement` host (which races async `FileMediaSource` open against `Play()` and detaches on page unload).
-  - On Android, use `CommunityToolkit.Maui.Views.MediaElement` with pending-play-on-`MediaOpened` handling.
+- **Android Native `MediaPlayer` (No XAML `MediaElement` Coupling):**
+  - On Android (`#elif ANDROID`), use native `Android.Media.MediaPlayer` directly inside `MediaElementPlaybackService` with a 200 ms `System.Timers.Timer` for `PositionChanged`, handling `Prepared`, `Completion`, and `Error` (`e.Handled = true`) safely so playback works identically across `LyricsSearchPage`, `LyricsPreviewModal`, `LyricsSyncPage`, and `EditMetadataPage` without requiring a mounted `AudioScrubberView`.
+  - Keep `AttachMediaElement` / `DetachMediaElement` as no-ops on both Windows and Android.
 - **File Handle Release Before Save:**
-  - `ReleaseFileHandleAsync()` must pause, clear `Source = null`, dispose the WinRT `MediaSource`, and yield briefly (~75 ms) before the 4-step Safe Write protocol overwrites/moves the file.
+  - `ReleaseFileHandleAsync()` must stop/pause, clear `Source = null` (Windows: dispose WinRT `MediaSource`; Android: `Stop()` + `Reset()` + `Release()` + `Dispose()` `MediaPlayer`), and yield briefly (~50–75 ms) before the 4-step Safe Write protocol overwrites/moves the file.
 - **Click-to-Seek on Windows Sliders:**
   - WinUI 3 `Slider` does **not** fire `DragStarted`/`DragCompleted` when clicking directly on the track. Every scrubber (`AudioScrubberView`, `LyricsSyncPage.TopScrubber`, `LyricsSearchPage.StickyScrubber`, and `LyricsPreviewModal.PreviewScrubber`) must avoid XAML `Value` binding, update `Slider.Value` from code-behind behind an `_isUpdatingScrubber` / `_isUpdatingSlider` flag, and handle `DragStarted`, `DragCompleted`, and guarded `ValueChanged` (seeking when `!_isDragging && Math.Abs(e.NewValue - currentPos) >= 0.75`) so clicks seek immediately without programmatic feedback loops.
   - Re-subscribe `AudioScrubberView` events on `Loaded` after `Unloaded` so playback UI stays live when navigating back.
@@ -66,6 +69,8 @@ This document captures mandatory platform-specific and UX engineering guardrails
   - `Apply Preview` shifts the working preview timestamps while keeping the user on Screen 6 without touching disk. Only `Save to File` writes to disk via `IFileWriteService` (with `RenameFile = false`), preserves `LyricsSyncRequest.LanguageCode` in `metadata.LyricsLanguageCode`, and navigates back to `//MainPage` with the edited file pre-selected.
 - **Unsaved Back-Button Guard:**
   - `LyricsSyncPage.OnBackButtonPressed()` must intercept Back navigation when `_viewModel.HasUnsavedSyncChanges == true` and route through `_viewModel.CancelCommand` so timing adjustments are never silently discarded.
+- **Responsive Two-Column Desktop Layout (No Shrink-Wrapped Bottom Dock):**
+  - On WinUI 3, setting `HorizontalOptions="Center"` on a `VerticalStackLayout` inside an unconstrained full-width `<Border>` shrink-wraps the controls (including `OffsetSlider`) to their narrowest child width, paints empty white slabs on both sides, and crushes the lyrics preview vertically. Use a full-height two-column `WorkspaceGrid` (`*, 420` at `width >= 860`, stacking to `*, Auto` below `860 px` via `OnSizeAllocated`) where the left column gives 100% window height to the lyrics preview and the right `420 px` column holds track title, transport/scrubber, sync controls, and pinned action buttons. Only show `HasFoldedOffsetNotice` when `HadOffsetHeader && FoldedOffsetMs != 0`.
 - **Lyrics Provider Performance & Caching:**
   - Run `LrcLibLyricsProvider` `/api/get` and `/api/search` concurrently via `Task.WhenAll` (omitting `album_name` from `/api/search` so deluxe/remaster album suffixes don't miss matches on the first round-trip).
   - Never persist empty (`0` candidates) `LyricsAggregationResult` responses into `LyricsCacheStore` so transient offline failures are never cached for 7 days.
@@ -92,8 +97,8 @@ This document captures mandatory platform-specific and UX engineering guardrails
 ## 8. Data-Flow, Concurrency & Desktop Lifecycle Guardrails
 
 - **On-Demand Album Art Fetching (No Click Spam / No Cross-Track Races):**
-  - Never call `FetchOnlineAlbumArtAsync()` automatically inside `EditMetadataViewModel.LoadFileAsync()`.
-  - Trigger online art lookup only via the explicit `FetchOnlineAlbumArtCommand` (`🔍 Find Art`), cancel any prior `CancellationTokenSource` when switching tracks, filter by `ProviderConfig.IsEnabled` + `Priority`, run enabled providers in parallel via `Task.WhenAll`, and verify `FilePath == targetPath` before mutating `ArtCandidates`.
+  - Never call `FetchOnlineAlbumArtAsync()` automatically on plain track selection (`EditMetadataViewModel.LoadFileAsync(path, candidate: null)`).
+  - Trigger online art lookup only when the user explicitly searches for a track (automatically after a `Search` match is applied in `ApplyMatchCandidate()` or `LoadFileAsync(path, candidate)` when `candidate != null`) or clicks `FetchOnlineAlbumArtCommand` (`🔍 Find Art`). Always cancel any prior `CancellationTokenSource` when switching tracks, filter by `ProviderConfig.IsEnabled` + `Priority`, run enabled providers in parallel via `Task.WhenAll`, and verify `FilePath == targetPath` before mutating `ArtCandidates`.
 - **Prevent Duplicate Queries, Loads & Scroll Resets:**
   - Guard `HomeViewModel.InitializeAsync()` with `_isInitializing` so setting `SelectedSortIndex` and rebuilding `SourceFolderOptions` never fires redundant `QueryTracksAsync()` or `SaveAsync()` calls.
   - Debounce `OnSearchQueryChanged` (`160 ms`) and cancel superseded SQLite queries via `_queryCts`.
@@ -116,3 +121,16 @@ This document captures mandatory platform-specific and UX engineering guardrails
   - In `LibraryScannerService.QueryTracksAsync()`, when `sourceFolderFilter` is set, match tracks where `SourceFolderPath == normalizedFilter` **OR** `NormalizePath(r.FilePath)` starts with `normalizedFilter + Path.DirectorySeparatorChar` (using platform path comparison) so parent folder filters include nested/overlapping subfolder tracks.
 - **Singleton Event Subscription Lifecycle:**
   - Transient ViewModels observing singleton `IAudioPlaybackService` (`FileDetailsViewModel`, `LyricsSearchViewModel`, `LyricsPreviewViewModel`, `LyricsSyncViewModel`) must subscribe/unsubscribe in `OnAppearing()` / `OnDisappearing()` (guarded by `_isSubscribed`), never in their constructors, to prevent memory leaks.
+
+---
+
+## 9. Android Lifecycle, Input & 360 dp Responsive Layout Guardrails
+
+- **All Files Access Return (`Window.Resumed`):**
+  - Returning from Android's external `ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION` Settings screen triggers `Window.Resumed`, not `ContentPage.OnAppearing()`. Both `OnboardingPage` and `HomePage` must subscribe to `this.Window.Resumed` in `OnAppearing()` (and unsubscribe in `OnDisappearing()`) to immediately refresh `HasAllFilesAccess` and re-check Access-Lost folders.
+- **Soft Keyboard Resize (`SoftInput.AdjustResize`):**
+  - Declare `WindowSoftInputMode = SoftInput.AdjustResize` on `[Activity(...)]` in `Platforms/Android/MainActivity.cs` so the soft keyboard never obscures bottom controls on `LyricsSyncPage`, `LyricsSearchPage`, or `ProviderDetailPage`.
+- **Main-Thread Picker Dispatch:**
+  - Wrap `FolderPicker.Default.PickAsync` and `FilePicker.Default.PickAsync` in `AndroidPlatformFolderService` with `MainThread.InvokeOnMainThreadAsync(...)`.
+- **360 dp–412 dp Phone Width Compliance:**
+  - Never hardcode `WidthRequest="360"` on `Entry` inputs or place 2–3 wide action buttons in non-wrapping `HorizontalStackLayout` rows. Use `HorizontalOptions="Fill"` inside `MaximumWidthRequest` containers (`HorizontalOptions="{OnPlatform Default=Center, Android=Fill}"` on page roots), `FlexLayout Wrap="Wrap"` for multi-button action rows (`SettingsPage`, `ProviderDetailPage`, `TrackIdentificationPage`), and compact responsive `Grid` widths (`MinimumWidthRequest="0"`, `Padding="8,7"`, `FontSize="12"`) on `LyricsSyncPage`.

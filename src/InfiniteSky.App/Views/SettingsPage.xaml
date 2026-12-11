@@ -16,7 +16,7 @@
     </ContentPage.Resources>
 
     <ScrollView>
-        <VerticalStackLayout Padding="16" Spacing="10" MaximumWidthRequest="760" HorizontalOptions="Center">
+        <VerticalStackLayout Padding="16" Spacing="10" MaximumWidthRequest="760" HorizontalOptions="{OnPlatform Default=Center, Android=Fill}">
             <!-- Status Feedback Banner -->
             <Border IsVisible="{Binding StatusMessage, Converter={StaticResource StrNotEmpty}}"
                     Style="{StaticResource CardBorder}"
@@ -49,12 +49,12 @@
                             </DataTemplate>
                         </BindableLayout.ItemTemplate>
                     </VerticalStackLayout>
-                    <HorizontalStackLayout Spacing="8">
-                        <Button Text="+ Add Source Folder" HorizontalOptions="Start" MinimumWidthRequest="170" Command="{Binding AddSourceFolderCommand}" />
-                        <Button Text="↻ Rescan All Folders" Style="{StaticResource SecondaryButton}" HorizontalOptions="Start"
+                    <FlexLayout Wrap="Wrap" JustifyContent="Start" AlignItems="Center">
+                        <Button Text="+ Add Source Folder" MinimumWidthRequest="160" Margin="0,0,8,6" Command="{Binding AddSourceFolderCommand}" />
+                        <Button Text="↻ Rescan All Folders" Style="{StaticResource SecondaryButton}" Margin="0,0,8,6"
                                 IsEnabled="{Binding IsScanning, Converter={StaticResource InvBool}}"
                                 Command="{Binding RescanAllFoldersCommand}" />
-                    </HorizontalStackLayout>
+                    </FlexLayout>
                 </VerticalStackLayout>
             </Border>
 
@@ -151,10 +151,10 @@
             <Border Style="{StaticResource CardBorder}">
                 <VerticalStackLayout Spacing="8">
                     <Button Text="🔑 Sources &amp; API Keys" HorizontalOptions="Start" MinimumWidthRequest="200" Command="{Binding OpenSourcesCommand}" />
-                    <HorizontalStackLayout Spacing="8">
-                        <Button Text="Export Settings JSON" Style="{StaticResource SecondaryButton}" Command="{Binding ExportSettingsCommand}" />
-                        <Button Text="Import Settings JSON" Style="{StaticResource SecondaryButton}" Command="{Binding ImportSettingsCommand}" />
-                    </HorizontalStackLayout>
+                    <FlexLayout Wrap="Wrap" JustifyContent="Start" AlignItems="Center">
+                        <Button Text="Export Settings JSON" Style="{StaticResource SecondaryButton}" Margin="0,0,8,6" Command="{Binding ExportSettingsCommand}" />
+                        <Button Text="Import Settings JSON" Style="{StaticResource SecondaryButton}" Margin="0,0,8,6" Command="{Binding ImportSettingsCommand}" />
+                    </FlexLayout>
                 </VerticalStackLayout>
             </Border>
         </VerticalStackLayout>

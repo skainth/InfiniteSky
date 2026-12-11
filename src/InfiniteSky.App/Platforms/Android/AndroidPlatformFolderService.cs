@@ -60,7 +60,7 @@ public class AndroidPlatformFolderService : IPlatformFolderService
     {
         try
         {
-            var result = await FolderPicker.Default.PickAsync(ct);
+            var result = await MainThread.InvokeOnMainThreadAsync(() => FolderPicker.Default.PickAsync(ct));
             if (result.IsSuccessful && result.Folder != null && !string.IsNullOrWhiteSpace(result.Folder.Path))
             {
                 return result.Folder.Path;
@@ -78,11 +78,11 @@ public class AndroidPlatformFolderService : IPlatformFolderService
     {
         try
         {
-            var result = await FilePicker.Default.PickAsync(new PickOptions
+            var result = await MainThread.InvokeOnMainThreadAsync(() => FilePicker.Default.PickAsync(new PickOptions
             {
                 PickerTitle = "Select Album Art",
                 FileTypes = FilePickerFileType.Images
-            });
+            }));
 
             return result?.FullPath;
         }

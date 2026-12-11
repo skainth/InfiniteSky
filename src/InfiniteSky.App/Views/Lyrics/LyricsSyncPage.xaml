@@ -17,362 +17,427 @@
         <ToolbarItem Text="Save to File" Command="{Binding SaveToFileCommand}" />
     </ContentPage.ToolbarItems>
 
-    <!-- Upper Half: Live Auto-Scrolling Preview | Lower Half: One-Handed Bottom Thumb-Zone Control Dock -->
-    <Grid RowDefinitions="Auto,*,Auto" RowSpacing="0">
+    <!-- Responsive Two-Column Layout: Left = Full-Height Lyrics | Right = Track, Transport & Sync Controls -->
+    <Grid x:Name="WorkspaceGrid"
+          ColumnDefinitions="*,420"
+          RowDefinitions="*"
+          ColumnSpacing="14"
+          RowSpacing="10"
+          Padding="16,10,16,14"
+          HorizontalOptions="Fill"
+          VerticalOptions="Fill">
 
-        <!-- Track Title + Compact Top Progress Scrubber (Aligned 820px Column) -->
-        <VerticalStackLayout Grid.Row="0" Padding="16,10,16,6" Spacing="4" MaximumWidthRequest="820" HorizontalOptions="Fill">
-            <Label Text="{Binding TrackHeaderText}"
-                   FontSize="15"
-                   FontAttributes="Bold"
-                   LineBreakMode="TailTruncation" />
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                <Slider Grid.Column="0"
-                        x:Name="TopScrubber"
-                        Minimum="0"
-                        Maximum="{Binding PlaybackDurationSeconds}"
-                        DragStarted="OnScrubberDragStarted"
-                        DragCompleted="OnScrubberDragCompleted"
-                        ValueChanged="OnScrubberValueChanged"
-                        MinimumTrackColor="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
-                <Label Grid.Column="1"
-                       Text="{Binding FormattedPosition}"
-                       FontSize="12"
-                       FontFamily="Monospace"
-                       VerticalOptions="Center"
-                       TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
-            </Grid>
-            <Label Text="LIVE SYNCED PREVIEW (Tap any line to seek &amp; set target)"
-                   Style="{StaticResource SectionHeaderLabel}"
-                   Margin="0,2,0,0" />
-        </VerticalStackLayout>
-
-        <!-- Upper Half: Live Auto-Scrolling Highlighted Lyrics Preview (Aligned 820px Column) -->
-        <Grid Grid.Row="1" Padding="12,0" MaximumWidthRequest="820" HorizontalOptions="Fill">
-            <CollectionView x:Name="SyncLinesCollection"
-                            ItemsSource="{Binding Lines}"
-                            Scrolled="OnLinesScrolled"
-                            SelectionMode="None">
-                <CollectionView.ItemTemplate>
-                    <DataTemplate x:DataType="vm:SyncLyricLineItem">
-                        <Grid Padding="2,4">
-                            <Border StrokeShape="RoundRectangle 12"
-                                    StrokeThickness="1"
-                                    Stroke="Transparent"
-                                    Padding="12,10"
-                                    BackgroundColor="Transparent">
-                                <Border.Triggers>
-                                    <DataTrigger TargetType="Border" Binding="{Binding IsTargetLine}" Value="True">
-                                        <Setter Property="Stroke"
-                                                Value="{AppThemeBinding Light={StaticResource BorderLight}, Dark={StaticResource BorderDark}}" />
-                                    </DataTrigger>
-                                    <DataTrigger TargetType="Border" Binding="{Binding IsActive}" Value="True">
-                                        <Setter Property="BackgroundColor"
-                                                Value="{AppThemeBinding Light={StaticResource PrimaryContainerLight}, Dark={StaticResource PrimaryContainerDark}}" />
-                                        <Setter Property="Stroke"
-                                                Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
-                                    </DataTrigger>
-                                </Border.Triggers>
-                                <Border.GestureRecognizers>
-                                    <TapGestureRecognizer
-                                        Command="{Binding Source={RelativeSource AncestorType={x:Type vm:LyricsSyncViewModel}}, Path=SeekToLineCommand}"
-                                        CommandParameter="{Binding .}" />
-                                </Border.GestureRecognizers>
-
-                                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
-                                    <Label Grid.Column="0"
-                                           Text="{Binding FormattedTimestamp}"
-                                           FontSize="12"
-                                           FontFamily="Monospace"
-                                           Opacity="{Binding TextOpacity}"
-                                           VerticalOptions="Center"
-                                           TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}">
-                                        <Label.Triggers>
-                                            <DataTrigger TargetType="Label" Binding="{Binding IsActive}" Value="True">
-                                                <Setter Property="TextColor"
-                                                        Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
-                                                <Setter Property="FontAttributes" Value="Bold" />
-                                            </DataTrigger>
-                                        </Label.Triggers>
-                                    </Label>
-
-                                    <Label Grid.Column="1"
-                                           Text="{Binding Text}"
-                                           FontSize="15"
-                                           Opacity="{Binding TextOpacity}"
-                                           LineBreakMode="WordWrap"
-                                           VerticalOptions="Center">
-                                        <Label.Triggers>
-                                            <DataTrigger TargetType="Label" Binding="{Binding IsActive}" Value="True">
-                                                <Setter Property="FontSize" Value="17" />
-                                                <Setter Property="FontAttributes" Value="Bold" />
-                                                <Setter Property="TextColor"
-                                                        Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
-                                            </DataTrigger>
-                                        </Label.Triggers>
-                                    </Label>
-
-                                    <Label Grid.Column="2"
-                                           Text="🎯"
-                                           FontSize="13"
-                                           IsVisible="{Binding IsTargetLine}"
-                                           VerticalOptions="Center" />
-                                </Grid>
-                            </Border>
-                        </Grid>
-                    </DataTemplate>
-                </CollectionView.ItemTemplate>
-            </CollectionView>
-
-            <!-- Floating "Back to current line" chip when user scrolls manually -->
-            <Button Text="↓ Back to current line"
-                    IsVisible="{Binding ShowBackToCurrentLine}"
-                    Command="{Binding BackToCurrentLineCommand}"
-                    FontSize="12"
-                    Padding="14,6"
-                    CornerRadius="16"
-                    HorizontalOptions="Center"
-                    VerticalOptions="End"
-                    Margin="0,0,0,8" />
-        </Grid>
-
-        <!-- Lower Half: One-Handed Bottom Thumb-Zone Control Dock -->
-        <Border Grid.Row="2"
-                BackgroundColor="{AppThemeBinding Light={StaticResource CardLight}, Dark={StaticResource CardDark}}"
-                Stroke="{AppThemeBinding Light={StaticResource BorderLight}, Dark={StaticResource BorderDark}}"
-                StrokeThickness="1"
-                StrokeShape="RoundRectangle 20,20,0,0"
-                Padding="16,12,16,16">
-
-            <VerticalStackLayout Spacing="10" MaximumWidthRequest="820" HorizontalOptions="Center">
-
-                <!-- Playback Skip & Play/Pause Row -->
-                <Grid ColumnDefinitions="Auto,Auto,Auto,*" ColumnSpacing="8" VerticalOptions="Center">
-                    <Button Grid.Column="0"
-                            Text="-5s"
-                            Command="{Binding SkipBack5sCommand}"
-                            FontSize="13"
-                            Padding="12,6"
-                            BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceLight}, Dark={StaticResource SurfaceDark}}"
-                            TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}"
-                            BorderColor="{AppThemeBinding Light={StaticResource BorderLight}, Dark={StaticResource BorderDark}}"
-                            BorderWidth="1" />
-                    <Button Grid.Column="1"
-                            Text="{Binding PlayPauseGlyph}"
-                            Command="{Binding TogglePlayPauseCommand}"
-                            WidthRequest="48"
-                            HeightRequest="38"
-                            Padding="0"
-                            CornerRadius="19" />
-                    <Button Grid.Column="2"
-                            Text="+5s"
-                            Command="{Binding SkipForward5sCommand}"
-                            FontSize="13"
-                            Padding="12,6"
-                            BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceLight}, Dark={StaticResource SurfaceDark}}"
-                            TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}"
-                            BorderColor="{AppThemeBinding Light={StaticResource BorderLight}, Dark={StaticResource BorderDark}}"
-                            BorderWidth="1" />
-                    <Label Grid.Column="3"
-                           HorizontalOptions="End"
-                           VerticalOptions="Center"
-                           FontSize="12"
-                           FontFamily="Monospace"
-                           TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}">
-                        <Label.FormattedText>
-                            <FormattedString>
-                                <Span Text="{Binding FormattedPosition}" />
-                                <Span Text=" / " />
-                                <Span Text="{Binding FormattedDuration}" />
-                            </FormattedString>
-                        </Label.FormattedText>
-                    </Label>
-                </Grid>
-
-                <!-- One-Tap Align ("Now!") Section -->
-                <VerticalStackLayout Spacing="4">
-                    <Label FontSize="11"
-                           FontAttributes="Bold"
-                           TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}">
-                        <Label.FormattedText>
-                            <FormattedString>
-                                <Span Text="ONE-TAP ALIGN (" />
-                                <Span Text="{Binding TargetLineSummary}" />
-                                <Span Text=")" />
-                            </FormattedString>
-                        </Label.FormattedText>
-                    </Label>
-                    <Button Text="⚡ Now! Tap when this vocal starts"
-                            Command="{Binding TapToAlignNowCommand}"
-                            HorizontalOptions="Start"
-                            MinimumWidthRequest="260"
-                            FontAttributes="Bold"
-                            FontSize="13"
-                            Padding="16,9"
-                            CornerRadius="10" />
-                </VerticalStackLayout>
-
-                <!-- Sync Offset Header + Reset -->
-                <Grid ColumnDefinitions="*,Auto" VerticalOptions="Center">
-                    <HorizontalStackLayout Spacing="6" VerticalOptions="Center">
-                        <Label Text="SYNC OFFSET:"
-                               FontSize="11"
-                               FontAttributes="Bold"
-                               VerticalOptions="Center"
-                               TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
-                        <Label Text="{Binding FormattedOffsetDirection}"
-                               FontSize="12"
-                               FontAttributes="Bold"
-                               VerticalOptions="Center"
-                               TextColor="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
-                        <Border IsVisible="{Binding HasTotalShiftBadge}"
-                                StrokeShape="RoundRectangle 6"
-                                StrokeThickness="0"
-                                Padding="7,2"
-                                BackgroundColor="{AppThemeBinding Light={StaticResource PrimaryContainerLight}, Dark={StaticResource PrimaryContainerDark}}">
-                            <Label Text="{Binding TotalShiftBadgeText}"
-                                   FontSize="11"
-                                   FontAttributes="Bold"
-                                   TextColor="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
-                        </Border>
-                    </HorizontalStackLayout>
-                    <Button Grid.Column="1"
-                            Text="Reset"
-                            Command="{Binding ResetOffsetCommand}"
-                            FontSize="12"
-                            Padding="10,4"
-                            BackgroundColor="Transparent"
-                            TextColor="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
-                </Grid>
-
-                <!-- [-100ms] [ Custom ms Entry ] ms [+100ms] -->
-                <HorizontalStackLayout Spacing="8" VerticalOptions="Center">
-                    <Button Text="-100ms"
-                            Command="{Binding NudgeEarlier100MsCommand}"
-                            FontSize="12"
-                            Padding="10,6"
-                            Style="{StaticResource SecondaryButton}" />
-                    <Border StrokeShape="RoundRectangle 8"
-                            StrokeThickness="1"
-                            WidthRequest="110"
-                            Stroke="{AppThemeBinding Light={StaticResource BorderLight}, Dark={StaticResource BorderDark}}"
-                            BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceLight}, Dark={StaticResource SurfaceDark}}"
-                            Padding="6,0">
-                        <Entry x:Name="CustomOffsetEntry"
-                               Text="{Binding CustomOffsetText, Mode=TwoWay}"
-                               Keyboard="Default"
-                               HorizontalTextAlignment="Center"
-                               Placeholder="0"
-                               FontFamily="Monospace"
-                               FontSize="14"
-                               FontAttributes="Bold"
-                               Completed="OnCustomOffsetCompleted" />
-                    </Border>
-                    <Label Text="ms"
-                           FontSize="13"
+        <!-- Left Column (Full Window Height on Desktop; Top Row on Mobile): Live Synced Lyrics Preview -->
+        <Border x:Name="LyricsPreviewCard"
+                Grid.Row="0"
+                Grid.Column="0"
+                Style="{StaticResource CardBorder}"
+                Padding="10,8">
+            <Grid RowDefinitions="Auto,*" RowSpacing="6">
+                <Grid Grid.Row="0" ColumnDefinitions="*,Auto" ColumnSpacing="8" Padding="4,2,4,0">
+                    <Label Grid.Column="0"
+                           Text="LIVE SYNCED PREVIEW"
+                           Style="{StaticResource SectionHeaderLabel}"
+                           Margin="0"
+                           VerticalOptions="Center" />
+                    <Label Grid.Column="1"
+                           Text="Tap any line to seek &amp; set target"
+                           FontSize="11"
                            VerticalOptions="Center"
                            TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
-                    <Button Text="+100ms"
-                            Command="{Binding NudgeLater100MsCommand}"
+                </Grid>
+
+                <Grid Grid.Row="1">
+                    <CollectionView x:Name="SyncLinesCollection"
+                                    ItemsSource="{Binding Lines}"
+                                    Scrolled="OnLinesScrolled"
+                                    SelectionMode="None">
+                        <CollectionView.ItemTemplate>
+                            <DataTemplate x:DataType="vm:SyncLyricLineItem">
+                                <Grid Padding="2,3">
+                                    <Border StrokeShape="RoundRectangle 10"
+                                            StrokeThickness="1"
+                                            Stroke="Transparent"
+                                            Padding="12,8"
+                                            BackgroundColor="Transparent">
+                                        <Border.Triggers>
+                                            <DataTrigger TargetType="Border" Binding="{Binding IsTargetLine}" Value="True">
+                                                <Setter Property="Stroke"
+                                                        Value="{AppThemeBinding Light={StaticResource BorderLight}, Dark={StaticResource BorderDark}}" />
+                                            </DataTrigger>
+                                            <DataTrigger TargetType="Border" Binding="{Binding IsActive}" Value="True">
+                                                <Setter Property="BackgroundColor"
+                                                        Value="{AppThemeBinding Light={StaticResource PrimaryContainerLight}, Dark={StaticResource PrimaryContainerDark}}" />
+                                                <Setter Property="Stroke"
+                                                        Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+                                            </DataTrigger>
+                                        </Border.Triggers>
+                                        <Border.GestureRecognizers>
+                                            <TapGestureRecognizer
+                                                Command="{Binding Source={RelativeSource AncestorType={x:Type vm:LyricsSyncViewModel}}, Path=SeekToLineCommand}"
+                                                CommandParameter="{Binding .}" />
+                                        </Border.GestureRecognizers>
+
+                                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                                            <Label Grid.Column="0"
+                                                   Text="{Binding FormattedTimestamp}"
+                                                   FontSize="12"
+                                                   FontFamily="Monospace"
+                                                   Opacity="{Binding TextOpacity}"
+                                                   VerticalOptions="Center"
+                                                   TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}">
+                                                <Label.Triggers>
+                                                    <DataTrigger TargetType="Label" Binding="{Binding IsActive}" Value="True">
+                                                        <Setter Property="TextColor"
+                                                                Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+                                                        <Setter Property="FontAttributes" Value="Bold" />
+                                                    </DataTrigger>
+                                                </Label.Triggers>
+                                            </Label>
+
+                                            <Label Grid.Column="1"
+                                                   Text="{Binding Text}"
+                                                   FontSize="15"
+                                                   Opacity="{Binding TextOpacity}"
+                                                   LineBreakMode="WordWrap"
+                                                   VerticalOptions="Center">
+                                                <Label.Triggers>
+                                                    <DataTrigger TargetType="Label" Binding="{Binding IsActive}" Value="True">
+                                                        <Setter Property="FontSize" Value="16" />
+                                                        <Setter Property="FontAttributes" Value="Bold" />
+                                                        <Setter Property="TextColor"
+                                                                Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+                                                    </DataTrigger>
+                                                </Label.Triggers>
+                                            </Label>
+
+                                            <Label Grid.Column="2"
+                                                   Text="🎯"
+                                                   FontSize="13"
+                                                   IsVisible="{Binding IsTargetLine}"
+                                                   VerticalOptions="Center" />
+                                        </Grid>
+                                    </Border>
+                                </Grid>
+                            </DataTemplate>
+                        </CollectionView.ItemTemplate>
+                    </CollectionView>
+
+                    <!-- Floating "Back to current line" chip when user scrolls manually -->
+                    <Button Text="↓ Back to current line"
+                            IsVisible="{Binding ShowBackToCurrentLine}"
+                            Command="{Binding BackToCurrentLineCommand}"
                             FontSize="12"
-                            Padding="10,6"
-                            Style="{StaticResource SecondaryButton}" />
-                </HorizontalStackLayout>
+                            Padding="14,6"
+                            CornerRadius="16"
+                            HorizontalOptions="Center"
+                            VerticalOptions="End"
+                            Margin="0,0,0,8" />
+                </Grid>
+            </Grid>
+        </Border>
 
-                <!-- Iterative Preview / Save Status Banner -->
-                <Border IsVisible="{Binding HasPreviewStatusBanner}"
-                        StrokeShape="RoundRectangle 8"
-                        StrokeThickness="1"
-                        Stroke="{AppThemeBinding Light={StaticResource BorderLight}, Dark={StaticResource BorderDark}}"
-                        BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceLight}, Dark={StaticResource SurfaceDark}}"
-                        Padding="10,6">
-                    <Label Text="{Binding PreviewStatusBanner}"
-                           FontSize="12"
-                           TextColor="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}">
-                        <Label.Triggers>
-                            <DataTrigger TargetType="Label" Binding="{Binding IsPreviewBannerError}" Value="True">
-                                <Setter Property="TextColor" Value="{StaticResource DangerRed}" />
-                            </DataTrigger>
-                        </Label.Triggers>
-                    </Label>
-                </Border>
+        <!-- Right Column (Full Window Height on Desktop; Bottom Row on Mobile): Track, Transport & Sync Controls -->
+        <Border x:Name="SyncControlsCard"
+                Grid.Row="0"
+                Grid.Column="1"
+                Style="{StaticResource CardBorder}"
+                Padding="16,14">
+            <Grid RowDefinitions="*,Auto" RowSpacing="12">
 
-                <!-- Folded [offset:] Header Banner -->
-                <Border IsVisible="{Binding HasFoldedOffsetNotice}"
-                        StrokeShape="RoundRectangle 8"
-                        StrokeThickness="0"
-                        BackgroundColor="{AppThemeBinding Light={StaticResource PrimaryContainerLight}, Dark={StaticResource PrimaryContainerDark}}"
-                        Padding="10,6">
-                    <Label FontSize="12"
-                           TextColor="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}">
-                        <Label.FormattedText>
-                            <FormattedString>
-                                <Span Text="ℹ " FontAttributes="Bold" />
-                                <Span Text="{Binding FoldedOffsetNotice}" />
-                            </FormattedString>
-                        </Label.FormattedText>
-                    </Label>
-                </Border>
+                <ScrollView Grid.Row="0" VerticalScrollBarVisibility="Default">
+                    <VerticalStackLayout Spacing="12" HorizontalOptions="Fill">
 
-                <!-- Beyond ±3s Indicator -->
-                <Label Text="Custom offset exceeds ±3.0s slider range — exact ms value above will be applied."
-                       IsVisible="{Binding IsOffsetBeyondSliderRange}"
-                       FontSize="11"
-                       TextColor="{StaticResource WarningAmber}" />
+                        <!-- Track Title + Audio Transport & Scrubber -->
+                        <VerticalStackLayout Spacing="8" HorizontalOptions="Fill">
+                            <Label Text="{Binding TrackHeaderText}"
+                                   FontSize="15"
+                                   FontAttributes="Bold"
+                                   LineBreakMode="TailTruncation" />
 
-                <!-- -3.0s to +3.0s Discrete 500ms Tick Slider -->
-                <VerticalStackLayout Spacing="2">
-                    <Grid ColumnDefinitions="*,*">
-                        <Label Grid.Column="0"
-                               Text="Earlier (-)"
-                               FontSize="11"
-                               TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
-                        <Label Grid.Column="1"
-                               Text="Later (+)"
-                               FontSize="11"
-                               HorizontalTextAlignment="End"
-                               TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
-                    </Grid>
+                            <Grid ColumnDefinitions="Auto,Auto,Auto,*" ColumnSpacing="6" VerticalOptions="Center">
+                                <Button Grid.Column="0"
+                                        Text="-5s"
+                                        Command="{Binding SkipBack5sCommand}"
+                                        Style="{StaticResource SubtleButton}"
+                                        FontSize="11"
+                                        Padding="10,4"
+                                        MinimumHeightRequest="32" />
+                                <Button Grid.Column="1"
+                                        Text="{Binding PlayPauseGlyph}"
+                                        Command="{Binding TogglePlayPauseCommand}"
+                                        WidthRequest="40"
+                                        HeightRequest="34"
+                                        MinimumHeightRequest="34"
+                                        Padding="0"
+                                        CornerRadius="17" />
+                                <Button Grid.Column="2"
+                                        Text="+5s"
+                                        Command="{Binding SkipForward5sCommand}"
+                                        Style="{StaticResource SubtleButton}"
+                                        FontSize="11"
+                                        Padding="10,4"
+                                        MinimumHeightRequest="32" />
+                                <Label Grid.Column="3"
+                                       HorizontalOptions="End"
+                                       VerticalOptions="Center"
+                                       FontSize="12"
+                                       FontFamily="Monospace"
+                                       TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}">
+                                    <Label.FormattedText>
+                                        <FormattedString>
+                                            <Span Text="{Binding FormattedPosition}" />
+                                            <Span Text=" / " />
+                                            <Span Text="{Binding FormattedDuration}" />
+                                        </FormattedString>
+                                    </Label.FormattedText>
+                                </Label>
+                            </Grid>
 
-                    <Slider x:Name="OffsetSlider"
-                            Minimum="-3000"
-                            Maximum="3000"
-                            Value="0"
-                            DragStarted="OnOffsetSliderDragStarted"
-                            ValueChanged="OnOffsetSliderValueChanged"
-                            DragCompleted="OnOffsetSliderDragCompleted"
-                            MinimumTrackColor="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+                            <Slider x:Name="TopScrubber"
+                                    Minimum="0"
+                                    Maximum="{Binding PlaybackDurationSeconds}"
+                                    HorizontalOptions="Fill"
+                                    DragStarted="OnScrubberDragStarted"
+                                    DragCompleted="OnScrubberDragCompleted"
+                                    ValueChanged="OnScrubberValueChanged"
+                                    MinimumTrackColor="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+                        </VerticalStackLayout>
 
-                    <Grid ColumnDefinitions="*,*,*,*,*,*,*">
-                        <Label Grid.Column="0" Text="-3.0s" FontSize="10" HorizontalTextAlignment="Start" TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
-                        <Label Grid.Column="1" Text="-2.0" FontSize="10" HorizontalTextAlignment="Center" TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
-                        <Label Grid.Column="2" Text="-1.0" FontSize="10" HorizontalTextAlignment="Center" TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
-                        <Label Grid.Column="3" Text="0" FontSize="10" FontAttributes="Bold" HorizontalTextAlignment="Center" TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
-                        <Label Grid.Column="4" Text="+1.0" FontSize="10" HorizontalTextAlignment="Center" TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
-                        <Label Grid.Column="5" Text="+2.0" FontSize="10" HorizontalTextAlignment="Center" TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
-                        <Label Grid.Column="6" Text="+3.0s" FontSize="10" HorizontalTextAlignment="End" TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                        <BoxView HeightRequest="1"
+                                 HorizontalOptions="Fill"
+                                 Color="{AppThemeBinding Light={StaticResource BorderLight}, Dark={StaticResource BorderDark}}" />
+
+                        <!-- Conditional Status / Notice Banners (0 height when hidden) -->
+                        <Border IsVisible="{Binding HasPreviewStatusBanner}"
+                                StrokeShape="RoundRectangle 8"
+                                StrokeThickness="1"
+                                Stroke="{AppThemeBinding Light={StaticResource BorderLight}, Dark={StaticResource BorderDark}}"
+                                BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceLight}, Dark={StaticResource SurfaceDark}}"
+                                Padding="10,6">
+                            <Label Text="{Binding PreviewStatusBanner}"
+                                   FontSize="12"
+                                   TextColor="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}">
+                                <Label.Triggers>
+                                    <DataTrigger TargetType="Label" Binding="{Binding IsPreviewBannerError}" Value="True">
+                                        <Setter Property="TextColor" Value="{StaticResource DangerRed}" />
+                                    </DataTrigger>
+                                </Label.Triggers>
+                            </Label>
+                        </Border>
+
+                        <Border IsVisible="{Binding HasFoldedOffsetNotice}"
+                                StrokeShape="RoundRectangle 8"
+                                StrokeThickness="0"
+                                BackgroundColor="{AppThemeBinding Light={StaticResource PrimaryContainerLight}, Dark={StaticResource PrimaryContainerDark}}"
+                                Padding="10,6">
+                            <Label FontSize="12"
+                                   TextColor="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}">
+                                <Label.FormattedText>
+                                    <FormattedString>
+                                        <Span Text="ℹ " FontAttributes="Bold" />
+                                        <Span Text="{Binding FoldedOffsetNotice}" />
+                                    </FormattedString>
+                                </Label.FormattedText>
+                            </Label>
+                        </Border>
+
+                        <!-- Section 1: One-Tap Align -->
+                        <VerticalStackLayout Spacing="6" HorizontalOptions="Fill">
+                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                                <Label Grid.Column="0"
+                                       Text="ONE-TAP ALIGN"
+                                       FontSize="11"
+                                       FontAttributes="Bold"
+                                       CharacterSpacing="0.5"
+                                       VerticalOptions="Center"
+                                       TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                                <Label Grid.Column="1"
+                                       Text="{Binding TargetLineSummary}"
+                                       FontSize="11"
+                                       HorizontalTextAlignment="End"
+                                       LineBreakMode="TailTruncation"
+                                       VerticalOptions="Center"
+                                       TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                            </Grid>
+
+                            <Button Text="⚡ Now! Tap when vocal starts"
+                                    Command="{Binding TapToAlignNowCommand}"
+                                    HorizontalOptions="Fill"
+                                    FontAttributes="Bold"
+                                    FontSize="13"
+                                    Padding="14,9"
+                                    MinimumHeightRequest="38"
+                                    CornerRadius="8"
+                                    BackgroundColor="{AppThemeBinding Light={StaticResource PrimaryContainerLight}, Dark={StaticResource PrimaryContainerDark}}"
+                                    TextColor="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}"
+                                    BorderColor="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}"
+                                    BorderWidth="1" />
+                        </VerticalStackLayout>
+
+                        <BoxView HeightRequest="1"
+                                 HorizontalOptions="Fill"
+                                 Color="{AppThemeBinding Light={StaticResource BorderLight}, Dark={StaticResource BorderDark}}" />
+
+                        <!-- Section 2: Sync Offset Header + Fine-Tune + Slider -->
+                        <VerticalStackLayout Spacing="8" HorizontalOptions="Fill">
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" VerticalOptions="Center">
+                                <VerticalStackLayout Grid.Column="0" Spacing="3" VerticalOptions="Center">
+                                    <Label Text="SYNC OFFSET"
+                                           FontSize="11"
+                                           FontAttributes="Bold"
+                                           CharacterSpacing="0.5"
+                                           TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                                    <HorizontalStackLayout Spacing="6" VerticalOptions="Center">
+                                        <Label Text="{Binding FormattedOffsetDirection}"
+                                               FontSize="13"
+                                               FontAttributes="Bold"
+                                               VerticalOptions="Center"
+                                               TextColor="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+                                        <Border IsVisible="{Binding HasTotalShiftBadge}"
+                                                StrokeShape="RoundRectangle 6"
+                                                StrokeThickness="0"
+                                                Padding="7,2"
+                                                VerticalOptions="Center"
+                                                BackgroundColor="{AppThemeBinding Light={StaticResource PrimaryContainerLight}, Dark={StaticResource PrimaryContainerDark}}">
+                                            <Label Text="{Binding TotalShiftBadgeText}"
+                                                   FontSize="11"
+                                                   FontAttributes="Bold"
+                                                   TextColor="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+                                        </Border>
+                                    </HorizontalStackLayout>
+                                </VerticalStackLayout>
+
+                                <Button Grid.Column="1"
+                                        Text="Reset"
+                                        Command="{Binding ResetOffsetCommand}"
+                                        Style="{StaticResource SubtleButton}"
+                                        FontSize="12"
+                                        Padding="10,5"
+                                        MinimumHeightRequest="30"
+                                        VerticalOptions="Center"
+                                        TextColor="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+                            </Grid>
+
+                            <!-- Fine-Tune Row: [-100ms] [ Custom ms ] ms [+100ms] -->
+                            <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="6" VerticalOptions="Center" HorizontalOptions="Fill">
+                                <Button Grid.Column="0"
+                                        Text="-100ms"
+                                        Command="{Binding NudgeEarlier100MsCommand}"
+                                        FontSize="12"
+                                        Padding="10,6"
+                                        MinimumHeightRequest="34"
+                                        Style="{StaticResource SecondaryButton}" />
+                                <Border Grid.Column="1"
+                                        StrokeShape="RoundRectangle 8"
+                                        StrokeThickness="1"
+                                        Stroke="{AppThemeBinding Light={StaticResource BorderLight}, Dark={StaticResource BorderDark}}"
+                                        BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceLight}, Dark={StaticResource SurfaceDark}}"
+                                        Padding="6,0">
+                                    <Entry x:Name="CustomOffsetEntry"
+                                           Text="{Binding CustomOffsetText, Mode=TwoWay}"
+                                           Keyboard="Default"
+                                           HorizontalTextAlignment="Center"
+                                           Placeholder="0"
+                                           FontFamily="Monospace"
+                                           FontSize="14"
+                                           FontAttributes="Bold"
+                                           Completed="OnCustomOffsetCompleted" />
+                                </Border>
+                                <Label Grid.Column="2"
+                                       Text="ms"
+                                       FontSize="12"
+                                       VerticalOptions="Center"
+                                       TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                                <Button Grid.Column="3"
+                                        Text="+100ms"
+                                        Command="{Binding NudgeLater100MsCommand}"
+                                        FontSize="12"
+                                        Padding="10,6"
+                                        MinimumHeightRequest="34"
+                                        Style="{StaticResource SecondaryButton}" />
+                            </Grid>
+
+                            <Label Text="Custom offset exceeds ±3.0s slider range — exact ms value above will be applied."
+                                   IsVisible="{Binding IsOffsetBeyondSliderRange}"
+                                   FontSize="11"
+                                   TextColor="{StaticResource WarningAmber}" />
+
+                            <!-- -3.0s to +3.0s Discrete 500ms Tick Slider -->
+                            <VerticalStackLayout Spacing="2" HorizontalOptions="Fill" Margin="0,4,0,0">
+                                <Grid ColumnDefinitions="*,*">
+                                    <Label Grid.Column="0"
+                                           Text="Earlier (-)"
+                                           FontSize="11"
+                                           TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                                    <Label Grid.Column="1"
+                                           Text="Later (+)"
+                                           FontSize="11"
+                                           HorizontalTextAlignment="End"
+                                           TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                                </Grid>
+
+                                <Slider x:Name="OffsetSlider"
+                                        Minimum="-3000"
+                                        Maximum="3000"
+                                        Value="0"
+                                        HorizontalOptions="Fill"
+                                        DragStarted="OnOffsetSliderDragStarted"
+                                        ValueChanged="OnOffsetSliderValueChanged"
+                                        DragCompleted="OnOffsetSliderDragCompleted"
+                                        MinimumTrackColor="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+
+                                <Grid ColumnDefinitions="*,*,*,*,*,*,*" HorizontalOptions="Fill">
+                                    <Label Grid.Column="0" Text="-3.0s" FontSize="10" HorizontalTextAlignment="Start" TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                                    <Label Grid.Column="1" Text="-2.0" FontSize="10" HorizontalTextAlignment="Center" TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                                    <Label Grid.Column="2" Text="-1.0" FontSize="10" HorizontalTextAlignment="Center" TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                                    <Label Grid.Column="3" Text="0" FontSize="10" FontAttributes="Bold" HorizontalTextAlignment="Center" TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                                    <Label Grid.Column="4" Text="+1.0" FontSize="10" HorizontalTextAlignment="Center" TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                                    <Label Grid.Column="5" Text="+2.0" FontSize="10" HorizontalTextAlignment="Center" TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                                    <Label Grid.Column="6" Text="+3.0s" FontSize="10" HorizontalTextAlignment="End" TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                                </Grid>
+                            </VerticalStackLayout>
+                        </VerticalStackLayout>
+
+                    </VerticalStackLayout>
+                </ScrollView>
+
+                <!-- Pinned Bottom Action Buttons (Edge-to-Edge Inside Right Card) -->
+                <VerticalStackLayout Grid.Row="1" Spacing="10" HorizontalOptions="Fill">
+                    <BoxView HeightRequest="1"
+                             HorizontalOptions="Fill"
+                             Color="{AppThemeBinding Light={StaticResource BorderLight}, Dark={StaticResource BorderDark}}" />
+                    <Grid ColumnDefinitions="Auto,*,*" ColumnSpacing="6" HorizontalOptions="Fill">
+                        <Button Grid.Column="0"
+                                Text="Cancel"
+                                Command="{Binding CancelCommand}"
+                                Style="{StaticResource SecondaryButton}"
+                                FontSize="12"
+                                MinimumWidthRequest="0"
+                                Padding="10,7" />
+                        <Button Grid.Column="1"
+                                Text="Apply Preview"
+                                Command="{Binding ApplyOffsetCommand}"
+                                Style="{StaticResource SecondaryButton}"
+                                FontSize="12"
+                                FontAttributes="Bold"
+                                MinimumWidthRequest="0"
+                                LineBreakMode="TailTruncation"
+                                Padding="8,7" />
+                        <Button Grid.Column="2"
+                                Text="Save to File"
+                                FontSize="12"
+                                FontAttributes="Bold"
+                                MinimumWidthRequest="0"
+                                LineBreakMode="TailTruncation"
+                                Padding="8,7"
+                                IsEnabled="{Binding IsSaving, Converter={StaticResource InvBool}}"
+                                Command="{Binding SaveToFileCommand}" />
                     </Grid>
                 </VerticalStackLayout>
 
-                <!-- Cancel / Apply Preview (Stay) / Save to File (Return Home) Buttons -->
-                <HorizontalStackLayout Spacing="10" HorizontalOptions="End" Margin="0,4,0,0">
-                    <Button Text="Cancel"
-                            Command="{Binding CancelCommand}"
-                            Style="{StaticResource SecondaryButton}"
-                            MinimumWidthRequest="96" />
-                    <Button Text="Apply Preview"
-                            Command="{Binding ApplyOffsetCommand}"
-                            Style="{StaticResource SecondaryButton}"
-                            FontAttributes="Bold"
-                            MinimumWidthRequest="130" />
-                    <Button Text="Save to File"
-                            FontAttributes="Bold"
-                            MinimumWidthRequest="130"
-                            IsEnabled="{Binding IsSaving, Converter={StaticResource InvBool}}"
-                            Command="{Binding SaveToFileCommand}" />
-                </HorizontalStackLayout>
-
-            </VerticalStackLayout>
+            </Grid>
         </Border>
+
     </Grid>
 </ContentPage>

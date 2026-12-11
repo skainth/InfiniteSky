@@ -47,20 +47,20 @@ flowchart LR
 |                                          |
 | +------+  track_01_unknown.flac          |
 | |  ♪   |  FLAC • 984 kbps • Added today  |
-| +------+  /Music/Downloads    [Tag] [ ⋮ ]|
+| +------+  /Music/Downloads [Search] [ ⋮ ]|
 |------------------------------------------|
 | +------+  Bohemian Rhapsody - Queen.mp3  |
 | | ART  |  Queen • A Night at the Opera   |
-| +------+  MP3 • 320 kbps • Dec 8 [Tag][⋮]|
+| +------+  MP3 • 320 kbps • [Search] [ ⋮ ]|
 |------------------------------------------|
 | +------+  under_pressure_rip.flac        |
 | | ART  |  Queen, David Bowie             |
-| +------+  FLAC • 1024 kbps • Dec 5[Tag][⋮]|
+| +------+  FLAC • 1024 kbps [Search] [ ⋮ ]|
 +------------------------------------------+
 ```
 - **Sort menu:** Defaults to **Date Added (Newest first)** so newly added files appear at the top. Other options: `Date Added (Oldest)`, `File Name (A–Z)`, `Title`, `Artist`, `Date Modified`. Renaming/moving via the app preserves original Date Added.
 - **Tap a row:** Opens **File Details Screen** (Screen 2).
-- **Tap `[Tag]`:** Launches **Track Identification Sheet** (Screen 3) directly.
+- **Tap `[Search]`:** Launches **Track Identification Sheet** (Screen 3) directly.
 - **Tap `[ ⋮ ]`:** Quick menu (`View Details`, `Edit`, `Search`).
 - **Track row visuals:** `44×44` rounded cached album art thumbnail (indigo-violet gradient `♪` fallback) + metadata completeness pills (`Art ✓`, `Synced ♪` / `Lyrics`, `Needs Tags`).
 - **Filter buttons (`All`, `MP3`, `FLAC` and Lyrics: `All`, `With Lyrics`, `No Lyrics`):** Calm secondary buttons with accent border + bold text on the active filter so users can browse all tracks, only tracks with embedded lyrics, or only tracks missing lyrics.
@@ -371,45 +371,29 @@ flowchart LR
 *Goal: Fine-tune time-synced lyrics offset (-3.0s to +3.0s slider in 500 ms steps, ±100 ms nudge buttons, custom ms input, or one-tap `Now!` alignment) and preview sync live with audio playback.*
 
 ```text
-+------------------------------------------+
-| ←  Adjust Lyric Sync      [Save to File] |
-+------------------------------------------+
-|  Under Pressure — Queen, David Bowie     |
-|  ━━━━━━━━●────────────────────── 00:31.9 |
-+------------------------------------------+
-|  LIVE SYNCED PREVIEW (Tap line to seek)  |
-|                                          |
-|  (dimmed)  00:28.9  Pressure pushing...  |
-|                                          |
-|  ╔════════════════════════════════════╗  |
-|  ║ 00:32.4  PRESSING DOWN ON YOU      ║  |
-|  ╚════════════════════════════════════╝  |
-|                                          |
-|  (normal)  00:35.6  No man ask for       |
-|  (normal)  00:39.1  Under pressure...    |
-|                                          |
-+==========================================+
-|  THUMB-ZONE CONTROL DOCK                 |
-|  [-5s] [ ▶ ] [+5s]  00:31.9 / 04:08      |
-|                                          |
-|  ONE-TAP ALIGN (Target: Line 1 @ 00:28.4)|
-|  [ ⚡ Now! Tap when this vocal starts ]  |
-|                                          |
-|  SYNC OFFSET:                    [Reset] |
-|  [-100ms]  [ +500   ] ms  [+100ms]       |
-|            (Custom ms input)             |
-|  ℹ Previewing +500 ms (not saved yet)    |
-|  ℹ Applied existing file offset: -300 ms |
-|                                          |
-|  Earlier (-)                  Later (+)  |
-|  -3.0s   -2.0   -1.0    0    +1.0 ... +3.0s |
-|    |---|---|---|---|-|==●==|---|---|---|---|
-|                  (500 ms ticks)          |
-|                                          |
-| [ Cancel ] [ Apply Preview ] [ Save to File ] |
-+==========================================+
++----------------------------------------------------------------------+
+| ←  Adjust Lyric Sync                                  [Save to File] |
++----------------------------------------------------------------------+
+| +------------------------------------+ +---------------------------+ |
+| | LIVE SYNCED PREVIEW    Tap line... | | Under Pressure — Queen    | |
+| | (dimmed) 00:28.9 Pressure pushing  | | [-5s][▶][+5s] 00:31/04:08 | |
+| | ╔════════════════════════════════╗ | | ━━━━━●─────────────────── | |
+| | ║ 00:32.4 PRESSING DOWN ON YOU 🎯║ | | ───────────────────────── | |
+| | ╚════════════════════════════════╝ | | ONE-TAP ALIGN  Line 1 @.. | |
+| | (normal) 00:35.6 No man ask for    | | [⚡ Now! Tap when vocal..] | |
+| | (normal) 00:39.1 Under pressure    | | ───────────────────────── | |
+| | (normal) 00:43.2 That burns a...   | | SYNC OFFSET       [Reset] | |
+| | (normal) 00:47.0 Splits a family.. | | +500 ms (Later)           | |
+| | (normal) 00:51.4 Puts people on... | | [-100ms][ +500 ]ms[+100ms]| |
+| | (normal) 00:55.0 Chipping around.. | | Earlier (-)     Later (+) | |
+| | (normal) 00:59.2 Kick my brains..  | | ──|──|──|═●═|──|──|───── | |
+| |                                    | | -3.0 -2 -1 0 +1 +2 +3.0s  | |
+| |                                    | | ───────────────────────── | |
+| |                                    | | [Cancel][Apply][Save File]| |
+| +------------------------------------+ +---------------------------+ |
++----------------------------------------------------------------------+
 ```
-- **One-Handed Bottom Control Dock:** The upper half is dedicated cleanly to the live synced lyrics preview, while all interactive controls (`[-5s] [▶] [+5s]`, `Now!`, nudge buttons, custom ms input, and offset slider) sit together in the lower thumb zone.
+- **Full-Height Two-Column Layout:** On desktop/wide windows (`≥ 860 px`), a full-width two-column workspace (`*, 420 px`) gives the **Live Synced Lyrics Preview** (left column) 100% of the window height from top to bottom, while the right column (`420 px`) houses the track header, audio transport (`[-5s] [▶] [+5s]`, timestamp, scrubber), One-Tap Align (`⚡ Now!`), Sync Offset (`-100ms`, custom `ms`, `+100ms`, `Reset`, `-3.0s..+3.0s` slider), and `Cancel` / `Apply Preview` / `Save to File` pinned edge-to-edge at the bottom (zero empty side slabs). Below `860 px` (phones/narrow windows), the workspace automatically stacks vertically into lyrics preview (`*`) above the controls card (`Auto`). Non-zero `[offset:]` headers show an info banner; `[offset:0]` headers are folded silently without clutter.
 - **Tap a Line to Seek & `[-5s]` / `[+5s]` Skip:** Tapping any lyric line jumps playback to that line's (offset-adjusted) timestamp, and `[-5s]` / `[+5s]` buttons let you quickly reposition around vocal entrances.
 - **Tap to Align (`Now!`) + 2s Auto-Rewind:** Play the track and press **`Now!`** the moment the target vocal line begins (defaults to line 1; tap another line to change target). The app calculates `offset = playback position − line timestamp`, sets the slider/ms box automatically, and **rewinds 2 seconds while continuing playback** so you immediately hear whether the sync landed cleanly.
 - **Offset Direction:** A `+N ms` offset adds N ms to every timestamp, so lyrics appear **later**; a `-N ms` offset makes them appear **earlier**.
@@ -418,7 +402,7 @@ flowchart LR
 - **Fine-Tune & Custom Input:** `[-100ms]` / `[+100ms]` nudge buttons beside the editable millisecond box allow precise fine-tuning or entering any custom offset in milliseconds (even beyond ±3000 ms).
 - **Live Feedback:** Adjusting the slider, nudge buttons, or custom `ms` input immediately updates the displayed timestamps and shifts the highlighted lyric line during active playback—no need to restart the song.
 - **Clamping:** If a negative offset pushes an early lyric line below `00:00.00`, it is clamped to `00:00.00`.
-- **Apply Preview (Stay on Screen):** Commits the current offset into the live preview timestamps (resetting the relative slider to `0 ms` while showing a **`Total shift: ±N ms`** badge beside `SYNC OFFSET:`) **without** writing to the file and **without** leaving Screen 6, so users can iteratively test and fine-tune different offset values. Upper header, lyrics preview, and bottom dock share one aligned `≤820 px` column on wide desktop windows.
+- **Apply Preview (Stay on Screen):** Commits the current offset into the live preview timestamps (resetting the relative slider to `0 ms` while showing a **`Total shift: ±N ms`** badge beside `SYNC OFFSET`) **without** writing to the file and **without** leaving Screen 6, so users can iteratively test and fine-tune different offset values.
 - **Save to File (Return to Home):** Only when satisfied does the user tap **Save to File**, which writes the final shifted LRC timestamps (preserving the selected/auto-detected ISO 639-2 language code) directly to the audio file via the Safe Write protocol and returns to the **Home** screen. Pressing **Back** while unsaved sync edits exist prompts `"Discard Sync Changes?"` before leaving.
 
 ---
