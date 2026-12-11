@@ -128,8 +128,11 @@ public sealed partial class LyricsAggregatorService : ILyricsAggregator
             CachedAtUtc = DateTime.UtcNow
         };
 
-        // Persist online results to 7-day SQLite cache (without file-specific existing embedded lyrics)
-        await _cacheStore.SetAsync(cacheKey, result, ct).ConfigureAwait(false);
+        // Persist non-empty online results to 7-day SQLite cache (avoid caching transient offline empty results)
+        if (synced.Count > 0 || regular.Count > 0)
+        {
+            await _cacheStore.SetAsync(cacheKey, result, ct).ConfigureAwait(false);
+        }
 
         AttachExistingEmbeddedIfNeeded(result, existingEmbeddedLyrics, existingIsSynced, query);
         return result;

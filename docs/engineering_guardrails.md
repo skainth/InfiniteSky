@@ -66,6 +66,9 @@ This document captures mandatory platform-specific and UX engineering guardrails
   - `Apply Preview` shifts the working preview timestamps while keeping the user on Screen 6 without touching disk. Only `Save to File` writes to disk via `IFileWriteService` (with `RenameFile = false`), preserves `LyricsSyncRequest.LanguageCode` in `metadata.LyricsLanguageCode`, and navigates back to `//MainPage` with the edited file pre-selected.
 - **Unsaved Back-Button Guard:**
   - `LyricsSyncPage.OnBackButtonPressed()` must intercept Back navigation when `_viewModel.HasUnsavedSyncChanges == true` and route through `_viewModel.CancelCommand` so timing adjustments are never silently discarded.
+- **Lyrics Provider Performance & Caching:**
+  - Run `LrcLibLyricsProvider` `/api/get` and `/api/search` concurrently via `Task.WhenAll` (omitting `album_name` from `/api/search` so deluxe/remaster album suffixes don't miss matches on the first round-trip).
+  - Never persist empty (`0` candidates) `LyricsAggregationResult` responses into `LyricsCacheStore` so transient offline failures are never cached for 7 days.
 
 ---
 

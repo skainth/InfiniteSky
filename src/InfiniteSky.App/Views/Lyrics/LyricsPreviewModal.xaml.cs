@@ -32,7 +32,38 @@ public partial class LyricsPreviewModal : ContentPage
         base.OnAppearing();
         _viewModel.OnAppearing();
         SyncScrubberFromViewModel();
+#if WINDOWS
+        AttachWindowsKeyboardHandler();
+#endif
     }
+
+#if WINDOWS
+    private bool _windowsKeyHooked;
+
+    private void AttachWindowsKeyboardHandler()
+    {
+        if (_windowsKeyHooked) return;
+        if (Handler?.PlatformView is Microsoft.UI.Xaml.UIElement uiElement)
+        {
+            uiElement.PreviewKeyDown += OnWindowsPreviewKeyDown;
+            _windowsKeyHooked = true;
+        }
+    }
+
+    private async void OnWindowsPreviewKeyDown(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs e)
+    {
+        if (e.Key == Windows.System.VirtualKey.Escape)
+        {
+            e.Handled = true;
+            _viewModel.CloseCommand.Execute(null);
+        }
+        else if (e.Key == Windows.System.VirtualKey.Space)
+        {
+            e.Handled = true;
+            await _viewModel.TogglePlayPauseCommand.ExecuteAsync(null);
+        }
+    }
+#endif
 
     protected override void OnDisappearing()
     {

@@ -26,7 +26,8 @@ public sealed class LrcLibLyricsProvider : ILyricsProvider
         var results = new List<LyricCandidate>();
         var seenIds = new HashSet<int>();
 
-        // 1. Exact /api/get lookup when title and artist are present
+        // Run exact /api/get and broader /api/search in parallel to cut live lookup latency in half.
+        Task<(bool Ok, string Body)>? getTask = null;
         if (!string.IsNullOrWhiteSpace(query.Title) && !string.IsNullOrWhiteSpace(query.Artist))
         {
             var getParams = new List<string>
@@ -46,24 +47,12 @@ public sealed class LrcLibLyricsProvider : ILyricsProvider
             }
 
             var getUrl = $"{BaseUrl}/get?{string.Join("&", getParams)}";
-            var (ok, _, body) = await _http.GetStringAsync(getUrl, rateLimitMusicBrainz: false, ct: ct)
-                .ConfigureAwait(false);
-
-            if (ok && !string.IsNullOrWhiteSpace(body))
-            {
-                try
-                {
-                    using var doc = JsonDocument.Parse(body);
-                    AddCandidatesFromItem(doc.RootElement, results, seenIds);
-                }
-                catch
-                {
-                    // Ignore malformed response and continue to /api/search.
-                }
-            }
+            getTask = FetchSafeAsync(getUrl, ct);
         }
 
-        // 2. Broader /api/search lookup to surface all candidate versions
+        // Keep /api/search focused on track_name + artist_name (omitting album_name avoids missing
+        // matches due to Deluxe/Remastered album suffixes on the first round-trip).
+        Task<(bool Ok, string Body)>? searchTask = null;
         var searchParams = new List<string>();
         if (!string.IsNullOrWhiteSpace(query.Title))
         {
@@ -73,17 +62,41 @@ public sealed class LrcLibLyricsProvider : ILyricsProvider
         {
             searchParams.Add($"artist_name={Uri.EscapeDataString(query.Artist.Trim())}");
         }
-        if (!string.IsNullOrWhiteSpace(query.Album))
-        {
-            searchParams.Add($"album_name={Uri.EscapeDataString(query.Album.Trim())}");
-        }
 
         if (searchParams.Count > 0)
         {
             var searchUrl = $"{BaseUrl}/search?{string.Join("&", searchParams)}";
-            var (ok, _, body) = await _http.GetStringAsync(searchUrl, rateLimitMusicBrainz: false, ct: ct)
-                .ConfigureAwait(false);
+            searchTask = FetchSafeAsync(searchUrl, ct);
+        }
 
+        var pending = new List<Task>();
+        if (getTask != null) pending.Add(getTask);
+        if (searchTask != null) pending.Add(searchTask);
+        if (pending.Count > 0)
+        {
+            await Task.WhenAll(pending).ConfigureAwait(false);
+        }
+
+        if (getTask != null)
+        {
+            var (ok, body) = await getTask.ConfigureAwait(false);
+            if (ok && !string.IsNullOrWhiteSpace(body))
+            {
+                try
+                {
+                    using var doc = JsonDocument.Parse(body);
+                    AddCandidatesFromItem(doc.RootElement, results, seenIds);
+                }
+                catch
+                {
+                    // Ignore malformed response and use /api/search results.
+                }
+            }
+        }
+
+        if (searchTask != null)
+        {
+            var (ok, body) = await searchTask.ConfigureAwait(false);
             if (ok && !string.IsNullOrWhiteSpace(body))
             {
                 try
@@ -105,6 +118,24 @@ public sealed class LrcLibLyricsProvider : ILyricsProvider
         }
 
         return results;
+    }
+
+    private async Task<(bool Ok, string Body)> FetchSafeAsync(string url, CancellationToken ct)
+    {
+        try
+        {
+            var (ok, _, body) = await _http.GetStringAsync(url, rateLimitMusicBrainz: false, ct: ct)
+                .ConfigureAwait(false);
+            return (ok, body);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch
+        {
+            return (false, string.Empty);
+        }
     }
 
     public async Task<(bool Success, string Message)> TestConnectionAsync(CancellationToken ct = default)

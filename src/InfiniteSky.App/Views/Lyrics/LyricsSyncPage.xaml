@@ -20,8 +20,8 @@
     <!-- Upper Half: Live Auto-Scrolling Preview | Lower Half: One-Handed Bottom Thumb-Zone Control Dock -->
     <Grid RowDefinitions="Auto,*,Auto" RowSpacing="0">
 
-        <!-- Track Title + Compact Top Progress Scrubber -->
-        <VerticalStackLayout Grid.Row="0" Padding="16,10,16,6" Spacing="4">
+        <!-- Track Title + Compact Top Progress Scrubber (Aligned 820px Column) -->
+        <VerticalStackLayout Grid.Row="0" Padding="16,10,16,6" Spacing="4" MaximumWidthRequest="820" HorizontalOptions="Fill">
             <Label Text="{Binding TrackHeaderText}"
                    FontSize="15"
                    FontAttributes="Bold"
@@ -47,8 +47,8 @@
                    Margin="0,2,0,0" />
         </VerticalStackLayout>
 
-        <!-- Upper Half: Live Auto-Scrolling Highlighted Lyrics Preview -->
-        <Grid Grid.Row="1" Padding="12,0">
+        <!-- Upper Half: Live Auto-Scrolling Highlighted Lyrics Preview (Aligned 820px Column) -->
+        <Grid Grid.Row="1" Padding="12,0" MaximumWidthRequest="820" HorizontalOptions="Fill">
             <CollectionView x:Name="SyncLinesCollection"
                             ItemsSource="{Binding Lines}"
                             Scrolled="OnLinesScrolled"
@@ -225,6 +225,16 @@
                                FontAttributes="Bold"
                                VerticalOptions="Center"
                                TextColor="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+                        <Border IsVisible="{Binding HasTotalShiftBadge}"
+                                StrokeShape="RoundRectangle 6"
+                                StrokeThickness="0"
+                                Padding="7,2"
+                                BackgroundColor="{AppThemeBinding Light={StaticResource PrimaryContainerLight}, Dark={StaticResource PrimaryContainerDark}}">
+                            <Label Text="{Binding TotalShiftBadgeText}"
+                                   FontSize="11"
+                                   FontAttributes="Bold"
+                                   TextColor="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+                        </Border>
                     </HorizontalStackLayout>
                     <Button Grid.Column="1"
                             Text="Reset"

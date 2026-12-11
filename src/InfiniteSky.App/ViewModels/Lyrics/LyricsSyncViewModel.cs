@@ -105,7 +105,12 @@ public partial class LyricsSyncViewModel : ObservableObject, IQueryAttributable
     private string _foldedOffsetNotice = string.Empty;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasTotalShiftBadge))]
+    [NotifyPropertyChangedFor(nameof(TotalShiftBadgeText))]
     private int _cumulativeAppliedOffsetMs;
+
+    public bool HasTotalShiftBadge => CumulativeAppliedOffsetMs != 0;
+    public string TotalShiftBadgeText => $"Total shift: {FormatSignedMs(CumulativeAppliedOffsetMs)}";
 
     [ObservableProperty]
     private bool _isSaving;

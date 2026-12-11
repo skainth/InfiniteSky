@@ -35,7 +35,58 @@ public partial class LyricsSearchPage : ContentPage
         base.OnAppearing();
         _viewModel.OnAppearing();
         SyncScrubberFromViewModel();
+#if WINDOWS
+        AttachWindowsKeyboardHandler();
+#endif
     }
+
+    private void OnInsertTimestampClicked(object? sender, EventArgs e)
+    {
+        var nextCursor = _viewModel.InsertTimestampAtCursor(LyricsEditor.CursorPosition);
+        LyricsEditor.Focus();
+        LyricsEditor.CursorPosition = Math.Clamp(nextCursor, 0, LyricsEditor.Text?.Length ?? 0);
+    }
+
+#if WINDOWS
+    private bool _windowsKeyHooked;
+
+    private void AttachWindowsKeyboardHandler()
+    {
+        if (_windowsKeyHooked) return;
+        if (Handler?.PlatformView is Microsoft.UI.Xaml.UIElement uiElement)
+        {
+            uiElement.PreviewKeyDown += OnWindowsPreviewKeyDown;
+            _windowsKeyHooked = true;
+        }
+    }
+
+    private async void OnWindowsPreviewKeyDown(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs e)
+    {
+        var ctrlDown = Microsoft.UI.Input.InputKeyboardSource
+            .GetKeyStateForCurrentThread(Windows.System.VirtualKey.Control)
+            .HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
+
+        if (ctrlDown && e.Key == Windows.System.VirtualKey.F && _viewModel.IsSearchTabSelected)
+        {
+            e.Handled = true;
+            LyricsSearchEntry.Focus();
+            return;
+        }
+
+        if (e.Key == Windows.System.VirtualKey.Space)
+        {
+            var focused = Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(
+                (sender as Microsoft.UI.Xaml.UIElement)?.XamlRoot);
+            if (focused is not Microsoft.UI.Xaml.Controls.TextBox &&
+                focused is not Microsoft.UI.Xaml.Controls.RichEditBox &&
+                focused is not Microsoft.UI.Xaml.Controls.AutoSuggestBox)
+            {
+                e.Handled = true;
+                await _viewModel.TogglePlayPauseCommand.ExecuteAsync(null);
+            }
+        }
+    }
+#endif
 
     protected override void OnDisappearing()
     {

@@ -38,6 +38,21 @@ public partial class LyricsPreviewViewModel : ObservableObject
     private string _headerTitle = "Preview";
 
     [ObservableProperty]
+    private string _trackSubtitle = string.Empty;
+
+    [ObservableProperty]
+    private string _metadataBadgeText = string.Empty;
+
+    [ObservableProperty]
+    private bool _hasFoldedOffsetNotice;
+
+    [ObservableProperty]
+    private string _foldedOffsetNotice = string.Empty;
+
+    [ObservableProperty]
+    private string _copyStatusText = string.Empty;
+
+    [ObservableProperty]
     private bool _isTimeSynced;
 
     [ObservableProperty]
@@ -78,16 +93,28 @@ public partial class LyricsPreviewViewModel : ObservableObject
 
         IsTimeSynced = _candidate.IsTimeSynced && _lrcParser.IsTimeSynced(_candidate.Content);
         var typeLabel = IsTimeSynced ? "Time-Synced" : "Regular";
-        HeaderTitle = $"Preview: {_candidate.ProviderName} ({typeLabel})";
+        var provider = string.IsNullOrWhiteSpace(_candidate.ProviderName) ? "Lyrics" : _candidate.ProviderName;
+        HeaderTitle = $"{provider} • {typeLabel}";
+        TrackSubtitle = string.IsNullOrWhiteSpace(_candidate.ArtistName)
+            ? _candidate.TrackTitle
+            : string.IsNullOrWhiteSpace(_candidate.TrackTitle)
+                ? _candidate.ArtistName
+                : $"{_candidate.TrackTitle} — {_candidate.ArtistName}";
+        CopyStatusText = string.Empty;
 
         Lines.Clear();
         ActiveLineIndex = -1;
         IsAutoScrollPaused = false;
 
+        int lineCount;
         if (IsTimeSynced)
         {
             _document = _lrcParser.Parse(_candidate.Content);
             PlainLyricsText = string.Empty;
+            HasFoldedOffsetNotice = _document.HadOffsetHeader;
+            FoldedOffsetNotice = _document.HadOffsetHeader
+                ? $"Preview includes folded [offset:] header ({_document.FoldedOffsetMs:+#;-#;0} ms)."
+                : string.Empty;
 
             foreach (var line in _document.Lines)
             {
@@ -100,15 +127,47 @@ public partial class LyricsPreviewViewModel : ObservableObject
                 item.UpdateForOffset(0);
                 Lines.Add(item);
             }
+            lineCount = Lines.Count;
         }
         else
         {
             _document = new LrcDocument();
             PlainLyricsText = _candidate.Content ?? string.Empty;
+            HasFoldedOffsetNotice = false;
+            FoldedOffsetNotice = string.Empty;
+            lineCount = PlainLyricsText.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries).Length;
+        }
+
+        var parts = new List<string> { $"{lineCount} lines" };
+        if (_candidate.DurationSeconds.HasValue && _candidate.DurationSeconds.Value > 0)
+        {
+            var d = TimeSpan.FromSeconds(_candidate.DurationSeconds.Value);
+            parts.Add($"{(int)d.TotalMinutes:D2}:{d.Seconds:D2}");
+        }
+        if (!string.IsNullOrWhiteSpace(_candidate.LanguageCode))
+        {
+            parts.Add(_candidate.LanguageCode.ToUpperInvariant());
+        }
+        MetadataBadgeText = string.Join(" • ", parts);
+
+        if (!string.IsNullOrWhiteSpace(request.TrackFilePath) &&
+            !string.Equals(_audioPlayback.CurrentFilePath, request.TrackFilePath, StringComparison.OrdinalIgnoreCase))
+        {
+            _ = EnsureTrackLoadedAsync(request.TrackFilePath);
         }
 
         SyncPlaybackStateFromService();
         UpdateActiveLine(_audioPlayback.Position, allowAutoScroll: false);
+    }
+
+    private async Task EnsureTrackLoadedAsync(string filePath)
+    {
+        try
+        {
+            await _audioPlayback.LoadAsync(filePath);
+            MainThread.BeginInvokeOnMainThread(SyncPlaybackStateFromService);
+        }
+        catch { }
     }
 
     public void OnAppearing()
@@ -161,6 +220,30 @@ public partial class LyricsPreviewViewModel : ObservableObject
         await _audioPlayback.TogglePlayPauseAsync();
         IsPlaying = _audioPlayback.IsPlaying;
         OnPropertyChanged(nameof(PlayPauseGlyph));
+    }
+
+    [RelayCommand]
+    private async Task SkipBack5sAsync()
+    {
+        await _audioPlayback.SkipRelativeAsync(TimeSpan.FromSeconds(-5));
+        UpdatePositionDisplay(_audioPlayback.Position);
+        UpdateActiveLine(_audioPlayback.Position, allowAutoScroll: !IsAutoScrollPaused);
+    }
+
+    [RelayCommand]
+    private async Task SkipForward5sAsync()
+    {
+        await _audioPlayback.SkipRelativeAsync(TimeSpan.FromSeconds(5));
+        UpdatePositionDisplay(_audioPlayback.Position);
+        UpdateActiveLine(_audioPlayback.Position, allowAutoScroll: !IsAutoScrollPaused);
+    }
+
+    [RelayCommand]
+    private async Task CopyLyricsAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_candidate.Content)) return;
+        await Clipboard.Default.SetTextAsync(_candidate.Content);
+        CopyStatusText = "✓ Copied";
     }
 
     [RelayCommand]

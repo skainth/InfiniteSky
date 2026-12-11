@@ -357,10 +357,12 @@ flowchart LR
 |      [ ⏱ Adjust Sync ]  [ Select This ]  |
 +------------------------------------------+
 ```
-- **Basic Active Line Highlight:** Active line renders bold in the theme accent color on a subtle rounded background pill; past lines are dimmed; upcoming lines are normal text; auto-scroll keeps the active line centered (pauses on manual scroll with a `Back to current line` chip).
-- **7-Day Cache & Refresh:** Results are cached locally per track for 7 days; tapping `[↻ Refresh]` bypasses the cache.
+- **Basic Active Line Highlight:** Active line renders bold in the theme accent color with a crisp left accent indicator bar on a subtle rounded background pill inside a centered `≤760 px` reading column; past lines are dimmed; upcoming lines are normal text; auto-scroll keeps the active line centered (pauses on manual scroll with a `Back to current line` chip). Header displays track subtitle, line count, duration, language, and a `📋 Copy` action; `-5s / ▶ / +5s` transport and `Space` / `Esc` desktop shortcuts make auditioning effortless.
+- **Shared Sticky Confirmation Bar & Quick Filters (Screen 5):** A sticky bottom bar across both `Search & Select` and `Edit Text` shows the live selection summary (`Provider • Type • Lines • Lang`) with `Cancel` and `Use Selected Lyrics` for 1-click confirmation; when both synced and regular results exist, quick filter chips (`All`, `Synced`, `Regular`) narrow the list instantly.
+- **Edit Text Power Utilities:** Includes live line/timestamp metrics, `👁 Live Preview` for edited text, `⏱ Stamp Current Time` (inserts `[mm:ss.xx]` at cursor), `✨ Normalize LRC` (with an inline warning chip when an unfolded `[offset:]` header is detected), `Strip Timestamps`, `📋 Copy`, `📥 Paste`, and `↺ Revert`.
+- **7-Day Cache & Refresh:** Non-empty results are cached locally per track for 7 days; tapping `[↻ Refresh]` bypasses the cache.
 - **Credits Auto-Fill:** If the selected lyrics provider returns writer credits and `Lyricist`/`Composer` are empty on Screen 4, they are suggested automatically (marked `•` with Revert `↺`).
-- **Inline Preview:** Tapping `[Preview]` opens the full lyric preview above.
+- **Inline Preview:** Tapping `[👁 Preview]` opens the full lyric preview modal above.
 - **Seamless Edit & Sync Handoff:** Picking a result loads it into the **Edit Text** tab for manual tweaks, and if it is time-synced, `[⏱ Adjust Sync]` opens **Screen 6** directly.
 
 ---
@@ -416,7 +418,7 @@ flowchart LR
 - **Fine-Tune & Custom Input:** `[-100ms]` / `[+100ms]` nudge buttons beside the editable millisecond box allow precise fine-tuning or entering any custom offset in milliseconds (even beyond ±3000 ms).
 - **Live Feedback:** Adjusting the slider, nudge buttons, or custom `ms` input immediately updates the displayed timestamps and shifts the highlighted lyric line during active playback—no need to restart the song.
 - **Clamping:** If a negative offset pushes an early lyric line below `00:00.00`, it is clamped to `00:00.00`.
-- **Apply Preview (Stay on Screen):** Commits the current offset into the live preview timestamps (resetting the relative slider to `0 ms` while showing total unsaved shift) **without** writing to the file and **without** leaving Screen 6, so users can iteratively test and fine-tune different offset values.
+- **Apply Preview (Stay on Screen):** Commits the current offset into the live preview timestamps (resetting the relative slider to `0 ms` while showing a **`Total shift: ±N ms`** badge beside `SYNC OFFSET:`) **without** writing to the file and **without** leaving Screen 6, so users can iteratively test and fine-tune different offset values. Upper header, lyrics preview, and bottom dock share one aligned `≤820 px` column on wide desktop windows.
 - **Save to File (Return to Home):** Only when satisfied does the user tap **Save to File**, which writes the final shifted LRC timestamps (preserving the selected/auto-detected ISO 639-2 language code) directly to the audio file via the Safe Write protocol and returns to the **Home** screen. Pressing **Back** while unsaved sync edits exist prompts `"Discard Sync Changes?"` before leaving.
 
 ---

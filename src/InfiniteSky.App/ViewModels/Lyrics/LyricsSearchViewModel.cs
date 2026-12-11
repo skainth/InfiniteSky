@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Text.RegularExpressions;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using InfiniteSky.Core.Interfaces;
@@ -16,6 +17,9 @@ public partial class LyricsSearchViewModel : ObservableObject, IQueryAttributabl
     private readonly ILyricsAggregator _lyricsAggregator;
     private readonly ILrcParser _lrcParser;
     private readonly IAudioPlaybackService _audioPlayback;
+
+    private static readonly Regex OffsetHeaderRegex = new(@"^\s*\[offset\s*:\s*[+-]?\d+\s*\]", RegexOptions.IgnoreCase | RegexOptions.Multiline | RegexOptions.Compiled);
+    private static readonly Regex LrcTagRegex = new(@"\[\d{1,2}:\d{2}(?:\.\d{1,3})?\]", RegexOptions.Compiled);
 
     private LyricsSearchRequest _request = new();
     private CancellationTokenSource? _searchCts;
@@ -120,6 +124,26 @@ public partial class LyricsSearchViewModel : ObservableObject, IQueryAttributabl
     private bool _hasRegularCandidates;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowTimeSyncedSection))]
+    [NotifyPropertyChangedFor(nameof(ShowRegularSection))]
+    private string _selectedTypeFilter = "All";
+
+    public bool ShowTimeSyncedSection => HasTimeSyncedCandidates && SelectedTypeFilter != "Regular";
+    public bool ShowRegularSection => HasRegularCandidates && SelectedTypeFilter != "Synced";
+
+    [ObservableProperty]
+    private bool _hasMultipleGroups;
+
+    [ObservableProperty]
+    private string _allFilterLabel = "All (0)";
+
+    [ObservableProperty]
+    private string _syncedFilterLabel = "Synced (0)";
+
+    [ObservableProperty]
+    private string _regularFilterLabel = "Regular (0)";
+
+    [ObservableProperty]
     private string _timeSyncedHeader = "TIME-SYNCED LYRICS (0)";
 
     [ObservableProperty]
@@ -145,6 +169,30 @@ public partial class LyricsSearchViewModel : ObservableObject, IQueryAttributabl
     public string EditedTypeBadgeText => IsEditedLyricsTimeSynced ? "● Time-Synced" : "○ Regular";
 
     [ObservableProperty]
+    private string _editorStatsText = "0 lines";
+
+    [ObservableProperty]
+    private bool _hasUnfoldedOffsetHeader;
+
+    [ObservableProperty]
+    private bool _hasEditableLyrics;
+
+    [ObservableProperty]
+    private bool _canRevertToExisting;
+
+    [ObservableProperty]
+    private string _editorFeedbackText = string.Empty;
+
+    [ObservableProperty]
+    private bool _hasEditorFeedback;
+
+    [ObservableProperty]
+    private string _selectionSummaryText = "No lyrics selected";
+
+    [ObservableProperty]
+    private string _useLyricsButtonText = "Use Selected Lyrics";
+
+    [ObservableProperty]
     private string _selectedSourceName = "None";
 
     [ObservableProperty]
@@ -161,18 +209,27 @@ public partial class LyricsSearchViewModel : ObservableObject, IQueryAttributabl
     [ObservableProperty]
     private string _staleLyricNotice = string.Empty;
 
+    partial void OnHasTimeSyncedCandidatesChanged(bool value) => OnPropertyChanged(nameof(ShowTimeSyncedSection));
+    partial void OnHasRegularCandidatesChanged(bool value) => OnPropertyChanged(nameof(ShowRegularSection));
+
     partial void OnEditableLyricsTextChanged(string value)
     {
         IsEditedLyricsTimeSynced = _lrcParser.IsTimeSynced(value);
+        HasEditableLyrics = !string.IsNullOrWhiteSpace(value);
+        HasUnfoldedOffsetHeader = !string.IsNullOrEmpty(value) && OffsetHeaderRegex.IsMatch(value);
         if (!string.IsNullOrWhiteSpace(value))
         {
             _isCleared = false;
         }
+        UpdateEditorStatsAndSummary();
     }
+
+    partial void OnSelectedSourceNameChanged(string value) => UpdateEditorStatsAndSummary();
 
     partial void OnSelectedLanguageChanged(LanguageOption value)
     {
         OnPropertyChanged(nameof(LanguageHintText));
+        UpdateEditorStatsAndSummary();
     }
 
     partial void OnIsLanguageAutoDetectedChanged(bool value)
@@ -276,10 +333,182 @@ public partial class LyricsSearchViewModel : ObservableObject, IQueryAttributabl
     private void SelectEditTab() => SelectedTabIndex = 1;
 
     [RelayCommand]
+    private void SelectTypeFilter(string filter)
+    {
+        SelectedTypeFilter = filter is "Synced" or "Regular" ? filter : "All";
+    }
+
+    [RelayCommand]
     private async Task TogglePlayPauseAsync()
     {
         await _audioPlayback.TogglePlayPauseAsync();
         IsPlaying = _audioPlayback.IsPlaying;
+    }
+
+    [RelayCommand]
+    private async Task SkipBack5sAsync()
+    {
+        await _audioPlayback.SkipRelativeAsync(TimeSpan.FromSeconds(-5));
+        UpdatePositionDisplay(_audioPlayback.Position);
+    }
+
+    [RelayCommand]
+    private async Task SkipForward5sAsync()
+    {
+        await _audioPlayback.SkipRelativeAsync(TimeSpan.FromSeconds(5));
+        UpdatePositionDisplay(_audioPlayback.Position);
+    }
+
+    [RelayCommand]
+    private void PreviewEditedLyrics()
+    {
+        if (string.IsNullOrWhiteSpace(EditableLyricsText)) return;
+
+        var editedCandidate = new LyricCandidate
+        {
+            ProviderName = string.IsNullOrWhiteSpace(SelectedSourceName) ? "Edited Text" : SelectedSourceName,
+            TrackTitle = _request.Title,
+            ArtistName = _request.Artists,
+            DurationSeconds = _request.DurationSeconds,
+            IsTimeSynced = IsEditedLyricsTimeSynced,
+            Content = EditableLyricsText,
+            LanguageCode = SelectedLanguage?.Code ?? "eng"
+        };
+
+        var previewRequest = new LyricsPreviewRequest
+        {
+            TrackFilePath = _request.TrackFilePath,
+            Candidate = editedCandidate,
+            OnSelected = selected =>
+            {
+                EditableLyricsText = selected.Content ?? string.Empty;
+            },
+            OnAdjustSyncRequested = selected =>
+            {
+                EditableLyricsText = selected.Content ?? string.Empty;
+                OpenSyncScreenForCurrentLyrics();
+            }
+        };
+
+        OpenPreviewModalRequested?.Invoke(this, previewRequest);
+    }
+
+    [RelayCommand]
+    private void InsertCurrentTimestamp()
+    {
+        InsertTimestampAtCursor(cursorPosition: -1);
+    }
+
+    public int InsertTimestampAtCursor(int cursorPosition)
+    {
+        var pos = _audioPlayback.Position;
+        if (pos < TimeSpan.Zero) pos = TimeSpan.Zero;
+        int mins = (int)pos.TotalMinutes;
+        int secs = pos.Seconds;
+        int cs = pos.Milliseconds / 10;
+        var stamp = $"[{mins:D2}:{secs:D2}.{cs:D2}] ";
+
+        var current = EditableLyricsText ?? string.Empty;
+        if (cursorPosition < 0 || cursorPosition > current.Length)
+        {
+            EditableLyricsText = string.IsNullOrEmpty(current)
+                ? stamp
+                : current.TrimEnd('\r', '\n') + Environment.NewLine + stamp;
+            ShowEditorFeedback($"✓ Appended {stamp.Trim()}");
+            return EditableLyricsText.Length;
+        }
+
+        // Insert at start of the line containing the cursor (or replace existing leading timestamp cleanly)
+        int lineStart = current.LastIndexOf('\n', Math.Max(0, cursorPosition - 1));
+        lineStart = lineStart < 0 ? 0 : lineStart + 1;
+
+        var updated = current.Insert(lineStart, stamp);
+        EditableLyricsText = updated;
+        ShowEditorFeedback($"✓ Inserted {stamp.Trim()}");
+        return lineStart + stamp.Length;
+    }
+
+    [RelayCommand]
+    private void NormalizeLrc()
+    {
+        if (string.IsNullOrWhiteSpace(EditableLyricsText)) return;
+
+        if (_lrcParser.IsTimeSynced(EditableLyricsText))
+        {
+            var doc = _lrcParser.Parse(EditableLyricsText);
+            var normalized = _lrcParser.Serialize(doc);
+            EditableLyricsText = normalized;
+            ShowEditorFeedback(doc.HadOffsetHeader
+                ? $"✓ Folded [offset:] ({doc.FoldedOffsetMs:+#;-#;0} ms) & normalized LRC"
+                : "✓ Normalized LRC timestamps");
+        }
+        else
+        {
+            var cleaned = string.Join(Environment.NewLine,
+                EditableLyricsText
+                    .Replace("\r\n", "\n")
+                    .Split('\n')
+                    .Select(l => l.TrimEnd()))
+                .Trim();
+            EditableLyricsText = cleaned;
+            ShowEditorFeedback("✓ Cleaned line endings & whitespace");
+        }
+    }
+
+    [RelayCommand]
+    private void StripTimestamps()
+    {
+        if (string.IsNullOrWhiteSpace(EditableLyricsText)) return;
+
+        var lines = EditableLyricsText
+            .Replace("\r\n", "\n")
+            .Split('\n')
+            .Where(l => !OffsetHeaderRegex.IsMatch(l))
+            .Select(l => LrcTagRegex.Replace(l, string.Empty).Trim())
+            .ToList();
+
+        // Trim leading/trailing empty lines while preserving verse breaks
+        while (lines.Count > 0 && string.IsNullOrEmpty(lines[0])) lines.RemoveAt(0);
+        while (lines.Count > 0 && string.IsNullOrEmpty(lines[^1])) lines.RemoveAt(lines.Count - 1);
+
+        EditableLyricsText = string.Join(Environment.NewLine, lines);
+        ShowEditorFeedback("✓ Converted to plain regular lyrics");
+    }
+
+    [RelayCommand]
+    private async Task CopyLyricsAsync()
+    {
+        if (string.IsNullOrWhiteSpace(EditableLyricsText)) return;
+        await Clipboard.Default.SetTextAsync(EditableLyricsText);
+        ShowEditorFeedback("✓ Lyrics copied to clipboard");
+    }
+
+    [RelayCommand]
+    private async Task PasteLyricsAsync()
+    {
+        var clip = await Clipboard.Default.GetTextAsync();
+        if (string.IsNullOrWhiteSpace(clip))
+        {
+            ShowEditorFeedback("Clipboard is empty");
+            return;
+        }
+
+        ClearCandidateSelections();
+        IsKeepExistingSelected = false;
+        _isCleared = false;
+        EditableLyricsText = clip.Trim();
+        SelectedSourceName = "Pasted";
+        var detected = _lyricsAggregator.DetectLanguageCode(EditableLyricsText);
+        SelectLanguageByCode(detected, autoDetected: true);
+        ShowEditorFeedback("✓ Pasted from clipboard");
+    }
+
+    [RelayCommand]
+    private void RevertToExisting()
+    {
+        if (!HasExistingLyrics) return;
+        SelectKeepExisting();
+        ShowEditorFeedback("↺ Reverted to original embedded lyrics");
     }
 
     [RelayCommand]
@@ -451,6 +680,14 @@ public partial class LyricsSearchViewModel : ObservableObject, IQueryAttributabl
 
             int totalCount = TimeSyncedCandidates.Count + RegularCandidates.Count;
             SearchTabTitle = $"Search & Select ({totalCount})";
+            AllFilterLabel = $"All ({totalCount})";
+            SyncedFilterLabel = $"Synced ({TimeSyncedCandidates.Count})";
+            RegularFilterLabel = $"Regular ({RegularCandidates.Count})";
+            HasMultipleGroups = TimeSyncedCandidates.Count > 0 && RegularCandidates.Count > 0;
+            if (!HasMultipleGroups)
+            {
+                SelectedTypeFilter = "All";
+            }
             TimeSyncedHeader = $"TIME-SYNCED LYRICS ({TimeSyncedCandidates.Count})";
             RegularHeader = $"REGULAR LYRICS ({RegularCandidates.Count})";
             HasTimeSyncedCandidates = TimeSyncedCandidates.Count > 0;
@@ -656,6 +893,39 @@ public partial class LyricsSearchViewModel : ObservableObject, IQueryAttributabl
         {
             await Shell.Current.GoToAsync("..");
         }
+    }
+
+    private void ShowEditorFeedback(string message)
+    {
+        EditorFeedbackText = message;
+        HasEditorFeedback = !string.IsNullOrWhiteSpace(message);
+    }
+
+    private void UpdateEditorStatsAndSummary()
+    {
+        var text = EditableLyricsText ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            EditorStatsText = "0 lines";
+            CanRevertToExisting = HasExistingLyrics;
+            SelectionSummaryText = _isCleared ? "Lyrics cleared (will remove on save)" : "No lyrics selected";
+            UseLyricsButtonText = _isCleared ? "Clear Lyrics" : "Use Lyrics";
+            return;
+        }
+
+        var nonEmptyLines = text.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+        int timestampedCount = nonEmptyLines.Count(l => LrcTagRegex.IsMatch(l));
+        EditorStatsText = timestampedCount > 0
+            ? $"{nonEmptyLines.Length} lines • {timestampedCount} timestamped"
+            : $"{nonEmptyLines.Length} lines • plain text";
+
+        CanRevertToExisting = HasExistingLyrics &&
+                              !string.Equals(text, _request.ExistingLyrics ?? string.Empty, StringComparison.Ordinal);
+
+        var typeLabel = IsEditedLyricsTimeSynced ? "Time-Synced" : "Regular";
+        var lang = SelectedLanguage?.Code ?? "eng";
+        SelectionSummaryText = $"{SelectedSourceName} • {typeLabel} • {nonEmptyLines.Length} lines ({lang})";
+        UseLyricsButtonText = "Use Selected Lyrics";
     }
 
     private static string FormatMinutesSeconds(TimeSpan ts)

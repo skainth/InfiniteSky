@@ -2,49 +2,107 @@
 <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:vm="clr-namespace:InfiniteSky.App.ViewModels.Lyrics"
+             xmlns:conv="clr-namespace:InfiniteSky.App.Converters"
              x:Class="InfiniteSky.App.Views.Lyrics.LyricsPreviewModal"
              x:DataType="vm:LyricsPreviewViewModel"
              Title="Lyrics Preview"
              Shell.NavBarIsVisible="False">
 
-    <Grid RowDefinitions="Auto,Auto,*,Auto"
+    <ContentPage.Resources>
+        <ResourceDictionary>
+            <conv:StringNotEmptyConverter x:Key="StrNotEmpty" />
+        </ResourceDictionary>
+    </ContentPage.Resources>
+
+    <!-- Constrained Editorial Reading Column (Fluid on Mobile, 760px Centered on Desktop) -->
+    <Grid RowDefinitions="Auto,Auto,Auto,*,Auto"
+          MaximumWidthRequest="760"
+          HorizontalOptions="Fill"
           Padding="16,12"
           RowSpacing="10">
 
-        <!-- Modal Header -->
-        <Grid Grid.Row="0" ColumnDefinitions="*,Auto" ColumnSpacing="8">
-            <Label Text="{Binding HeaderTitle}"
-                   FontSize="17"
+        <!-- Rich Modal Header -->
+        <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8">
+            <VerticalStackLayout Grid.Column="0" Spacing="2" VerticalOptions="Center">
+                <Label Text="{Binding HeaderTitle}"
+                       FontSize="16"
+                       FontAttributes="Bold"
+                       LineBreakMode="TailTruncation" />
+                <HorizontalStackLayout Spacing="8">
+                    <Label Text="{Binding TrackSubtitle}"
+                           IsVisible="{Binding TrackSubtitle, Converter={StaticResource StrNotEmpty}}"
+                           FontSize="12"
+                           LineBreakMode="TailTruncation"
+                           TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                    <Label Text="{Binding MetadataBadgeText}"
+                           FontSize="11"
+                           FontAttributes="Bold"
+                           TextColor="{StaticResource Primary}" />
+                </HorizontalStackLayout>
+            </VerticalStackLayout>
+
+            <Label Grid.Column="1"
+                   Text="{Binding CopyStatusText}"
+                   IsVisible="{Binding CopyStatusText, Converter={StaticResource StrNotEmpty}}"
+                   FontSize="11"
                    FontAttributes="Bold"
-                   VerticalOptions="Center"
-                   LineBreakMode="TailTruncation" />
-            <Button Grid.Column="1"
-                    Text="✕"
-                    Command="{Binding CloseCommand}"
-                    BackgroundColor="Transparent"
-                    TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}"
-                    FontSize="16"
+                   VerticalTextAlignment="Center"
+                   TextColor="{StaticResource SuccessGreen}" />
+
+            <Button Grid.Column="2"
+                    Text="📋 Copy"
+                    Command="{Binding CopyLyricsCommand}"
+                    Style="{StaticResource SecondaryButton}"
+                    FontSize="11"
                     Padding="10,4"
-                    MinimumWidthRequest="36" />
+                    MinimumHeightRequest="30"
+                    VerticalOptions="Center" />
+
+            <Button Grid.Column="3"
+                    Text="✕"
+                    ToolTipProperties.Text="Close preview (Esc)"
+                    Command="{Binding CloseCommand}"
+                    Style="{StaticResource SubtleButton}"
+                    FontSize="14"
+                    Padding="10,4"
+                    MinimumWidthRequest="34"
+                    MinimumHeightRequest="32"
+                    VerticalOptions="Center" />
         </Grid>
 
-        <!-- Audio Scrubber -->
+        <!-- Audio Transport & Click-to-Seek Scrubber -->
         <Border Grid.Row="1" Style="{StaticResource CardBorder}" Padding="10,8">
-            <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="8" VerticalOptions="Center">
+            <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,*,Auto" ColumnSpacing="6" VerticalOptions="Center">
                 <Button Grid.Column="0"
+                        Text="-5s"
+                        Command="{Binding SkipBack5sCommand}"
+                        Style="{StaticResource SubtleButton}"
+                        FontSize="11"
+                        Padding="8,4"
+                        MinimumHeightRequest="30" />
+                <Button Grid.Column="1"
                         Text="{Binding PlayPauseGlyph}"
                         Command="{Binding TogglePlayPauseCommand}"
-                        WidthRequest="40"
-                        HeightRequest="36"
+                        WidthRequest="38"
+                        HeightRequest="34"
+                        MinimumHeightRequest="34"
                         Padding="0"
-                        CornerRadius="18" />
-                <Label Grid.Column="1"
+                        CornerRadius="17" />
+                <Button Grid.Column="2"
+                        Text="+5s"
+                        Command="{Binding SkipForward5sCommand}"
+                        Style="{StaticResource SubtleButton}"
+                        FontSize="11"
+                        Padding="8,4"
+                        MinimumHeightRequest="30" />
+                <Label Grid.Column="3"
                        Text="{Binding FormattedPosition}"
                        FontSize="12"
                        FontFamily="Monospace"
+                       Margin="4,0,0,0"
                        VerticalOptions="Center"
                        TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
-                <Slider Grid.Column="2"
+                <Slider Grid.Column="4"
                         x:Name="PreviewScrubber"
                         Minimum="0"
                         Maximum="{Binding PlaybackDurationSeconds}"
@@ -53,7 +111,7 @@
                         ValueChanged="OnScrubberValueChanged"
                         VerticalOptions="Center"
                         MinimumTrackColor="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
-                <Label Grid.Column="3"
+                <Label Grid.Column="5"
                        Text="{Binding FormattedDuration}"
                        FontSize="12"
                        FontFamily="Monospace"
@@ -62,8 +120,20 @@
             </Grid>
         </Border>
 
+        <!-- Folded [offset:] Header Notice -->
+        <Border Grid.Row="2"
+                IsVisible="{Binding HasFoldedOffsetNotice}"
+                StrokeShape="RoundRectangle 8"
+                StrokeThickness="0"
+                BackgroundColor="{AppThemeBinding Light={StaticResource PrimaryContainerLight}, Dark={StaticResource PrimaryContainerDark}}"
+                Padding="10,6">
+            <Label Text="{Binding FoldedOffsetNotice}"
+                   FontSize="11"
+                   TextColor="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+        </Border>
+
         <!-- Lyrics Content Area -->
-        <Grid Grid.Row="2">
+        <Grid Grid.Row="3">
             <!-- Time-Synced Lyrics List with Active Line Accent Pill Highlight -->
             <Grid IsVisible="{Binding IsTimeSynced}" RowDefinitions="*,Auto" RowSpacing="6">
                 <CollectionView x:Name="PreviewLinesCollection"
@@ -73,10 +143,10 @@
                                 SelectionMode="None">
                     <CollectionView.ItemTemplate>
                         <DataTemplate x:DataType="vm:SyncLyricLineItem">
-                            <Grid Padding="2,4">
-                                <Border StrokeShape="RoundRectangle 12"
+                            <Grid Padding="2,3">
+                                <Border StrokeShape="RoundRectangle 10"
                                         StrokeThickness="0"
-                                        Padding="12,10"
+                                        Padding="12,9"
                                         BackgroundColor="Transparent">
                                     <Border.Triggers>
                                         <DataTrigger TargetType="Border" Binding="{Binding IsActive}" Value="True">
@@ -90,8 +160,21 @@
                                             CommandParameter="{Binding .}" />
                                     </Border.GestureRecognizers>
 
-                                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
-                                        <Label Grid.Column="0"
+                                    <Grid ColumnDefinitions="4,Auto,*" ColumnSpacing="10">
+                                        <!-- Left Active Indicator Pill -->
+                                        <BoxView Grid.Column="0"
+                                                 WidthRequest="3"
+                                                 CornerRadius="2"
+                                                 Color="Transparent"
+                                                 VerticalOptions="Fill">
+                                            <BoxView.Triggers>
+                                                <DataTrigger TargetType="BoxView" Binding="{Binding IsActive}" Value="True">
+                                                    <Setter Property="Color" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+                                                </DataTrigger>
+                                            </BoxView.Triggers>
+                                        </BoxView>
+
+                                        <Label Grid.Column="1"
                                                Text="{Binding FormattedTimestamp}"
                                                FontSize="12"
                                                FontFamily="Monospace"
@@ -107,7 +190,7 @@
                                             </Label.Triggers>
                                         </Label>
 
-                                        <Label Grid.Column="1"
+                                        <Label Grid.Column="2"
                                                Text="{Binding Text}"
                                                FontSize="15"
                                                Opacity="{Binding TextOpacity}"
@@ -129,7 +212,7 @@
                     </CollectionView.ItemTemplate>
                 </CollectionView>
 
-                <VerticalStackLayout Grid.Row="1" Spacing="6" HorizontalOptions="Center">
+                <VerticalStackLayout Grid.Row="1" Spacing="4" HorizontalOptions="Center">
                     <Button Text="↓ Back to current line"
                             IsVisible="{Binding ShowBackToCurrentLine}"
                             Command="{Binding BackToCurrentLineCommand}"
@@ -137,8 +220,8 @@
                             Padding="14,6"
                             CornerRadius="16"
                             HorizontalOptions="Center" />
-                    <Label Text="Tap any line to seek audio there"
-                           FontSize="12"
+                    <Label Text="Tap any line to seek audio • Space Play/Pause • Esc Close"
+                           FontSize="11"
                            HorizontalTextAlignment="Center"
                            TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
                 </VerticalStackLayout>
@@ -163,28 +246,30 @@
                            TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
                 </Border>
 
-                <ScrollView Grid.Row="1">
-                    <Label Text="{Binding PlainLyricsText}"
-                           FontSize="15"
-                           LineHeight="1.4"
-                           Padding="4" />
-                </ScrollView>
+                <Border Grid.Row="1" Style="{StaticResource CardBorder}" Padding="14">
+                    <ScrollView>
+                        <Label Text="{Binding PlainLyricsText}"
+                               FontSize="15"
+                               LineHeight="1.5" />
+                    </ScrollView>
+                </Border>
             </Grid>
         </Grid>
 
-        <!-- Bottom Action Bar -->
-        <Grid Grid.Row="3" ColumnDefinitions="*,*" ColumnSpacing="12" Padding="0,4,0,0">
-            <Button Grid.Column="0"
-                    Text="⏱ Adjust Sync"
+        <!-- Bottom Action Bar (Content-Sized, Right-Aligned) -->
+        <HorizontalStackLayout Grid.Row="4" Spacing="10" HorizontalOptions="End" Padding="0,4,0,0">
+            <Button Text="Close"
+                    Style="{StaticResource SecondaryButton}"
+                    MinimumWidthRequest="90"
+                    Command="{Binding CloseCommand}" />
+            <Button Text="⏱ Adjust Sync"
                     IsVisible="{Binding IsTimeSynced}"
-                    Command="{Binding AdjustSyncCommand}"
-                    BackgroundColor="{AppThemeBinding Light={StaticResource CardLight}, Dark={StaticResource CardDark}}"
-                    TextColor="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}"
-                    BorderColor="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}"
-                    BorderWidth="1" />
-            <Button Grid.Column="1"
-                    Text="Select This"
+                    Style="{StaticResource SecondaryButton}"
+                    MinimumWidthRequest="130"
+                    Command="{Binding AdjustSyncCommand}" />
+            <Button Text="Select This"
+                    MinimumWidthRequest="130"
                     Command="{Binding SelectThisCommand}" />
-        </Grid>
+        </HorizontalStackLayout>
     </Grid>
 </ContentPage>
