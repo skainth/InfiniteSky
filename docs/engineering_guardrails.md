@@ -100,3 +100,6 @@ This document captures mandatory platform-specific and UX engineering guardrails
   - On Windows (`#if WINDOWS`), hook `AppWindow.Closing` on `DesktopMainPage` to cancel close and confirm `"Discard unsaved changes?"` when `HasUnsavedChanges == true`.
 - **Verified-Only API Key Status:**
   - Never set `ProviderConnectionStatus.Connected` on raw key save without verification. Save with `ProviderConnectionStatus.KeySavedUnverified` and automatically run `TestConnectionAsync()` (leaving `KeySavedUnverified` if offline rather than falsely reporting `Connected` or `KeyInvalid`).
+- **Source Folder Removal & Orphan Index Sweeping:**
+  - Removing a source folder in `SettingsViewModel` or `HomeViewModel` **must** reload the latest `AppSettings` before mutating, save, and immediately call `ILibraryScanner.RemoveTracksForFolderAsync(folderPath)` (re-homing tracks if they still fall under another remaining configured folder, otherwise deleting them from SQLite).
+  - `LibraryScannerService.ScanAllFoldersAsync()` **must** sweep and purge any orphan `TrackRecord` rows whose `SourceFolderPath` is no longer in `settings.SourceFolders`, and `QueryTracksAsync()` must filter out orphan rows whenever `settings.SourceFolders` is non-empty so removed-folder tracks never appear stale in the library list.

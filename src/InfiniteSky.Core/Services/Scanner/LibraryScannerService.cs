@@ -90,6 +90,10 @@ public class LibraryScannerService : ILibraryScanner
             await _settingsService.SaveAsync(settings, ct).ConfigureAwait(false);
         }
 
+        // Purge any indexed tracks belonging to source folders that are no longer configured.
+        var orphansRemoved = await PurgeOrphanTracksAsync(settings.SourceFolders, ct).ConfigureAwait(false);
+        aggregate.RemovedFiles += orphansRemoved;
+
         progress?.Report(CloneProgress(aggregate));
         return aggregate;
     }
@@ -292,6 +296,14 @@ public class LibraryScannerService : ILibraryScanner
 
         IEnumerable<TrackRecord> filtered = records;
 
+        // When source folders are configured, exclude any stale tracks from removed folders.
+        if (folderMap.Count > 0)
+        {
+            filtered = filtered.Where(r =>
+                !string.IsNullOrWhiteSpace(r.SourceFolderPath) &&
+                folderMap.ContainsKey(NormalizePath(r.SourceFolderPath)));
+        }
+
         if (!string.IsNullOrWhiteSpace(sourceFolderFilter))
         {
             var normalizedFilter = NormalizePath(sourceFolderFilter);
@@ -379,6 +391,145 @@ public class LibraryScannerService : ILibraryScanner
         {
             await conn.DeleteAsync(record).ConfigureAwait(false);
         }
+    }
+
+    public async Task<int> RemoveTracksForFolderAsync(string sourceFolderPath, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(sourceFolderPath))
+            return 0;
+
+        var conn = await _database.GetConnectionAsync(ct).ConfigureAwait(false);
+        var settings = await _settingsService.LoadAsync(ct).ConfigureAwait(false);
+        var pathComparer = GetPathComparer();
+        var normalizedRemoved = NormalizePath(sourceFolderPath);
+        var removedPrefix = normalizedRemoved.EndsWith(Path.DirectorySeparatorChar)
+            ? normalizedRemoved
+            : normalizedRemoved + Path.DirectorySeparatorChar;
+        var comparison = IsWindowsPlatform()
+            ? StringComparison.OrdinalIgnoreCase
+            : StringComparison.Ordinal;
+
+        var remainingFolders = settings.SourceFolders
+            .Where(f => !string.IsNullOrWhiteSpace(f.Path) &&
+                        !pathComparer.Equals(NormalizePath(f.Path), normalizedRemoved))
+            .ToList();
+
+        var allRecords = await conn.Table<TrackRecord>().ToListAsync().ConfigureAwait(false);
+        var toDelete = new List<TrackRecord>();
+        var toRehome = new List<TrackRecord>();
+
+        foreach (var rec in allRecords)
+        {
+            var recSource = NormalizePath(rec.SourceFolderPath);
+            var recPath = NormalizePath(rec.FilePath);
+            var belongsToRemoved = pathComparer.Equals(recSource, normalizedRemoved) ||
+                                   recPath.StartsWith(removedPrefix, comparison);
+
+            if (!belongsToRemoved)
+                continue;
+
+            var rehomedRoot = FindBestOwningSourceFolder(recPath, remainingFolders);
+            if (!string.IsNullOrWhiteSpace(rehomedRoot))
+            {
+                if (!pathComparer.Equals(recSource, rehomedRoot))
+                {
+                    rec.SourceFolderPath = rehomedRoot;
+                    toRehome.Add(rec);
+                }
+            }
+            else
+            {
+                toDelete.Add(rec);
+            }
+        }
+
+        if (toDelete.Count > 0 || toRehome.Count > 0)
+        {
+            await conn.RunInTransactionAsync(syncConn =>
+            {
+                foreach (var upd in toRehome)
+                    syncConn.Update(upd);
+                foreach (var del in toDelete)
+                    syncConn.Delete(del);
+            }).ConfigureAwait(false);
+        }
+
+        return toDelete.Count;
+    }
+
+    private async Task<int> PurgeOrphanTracksAsync(List<SourceFolderConfig> configuredFolders, CancellationToken ct)
+    {
+        var conn = await _database.GetConnectionAsync(ct).ConfigureAwait(false);
+        var pathComparer = GetPathComparer();
+        var activeRoots = new HashSet<string>(
+            configuredFolders
+                .Where(f => !string.IsNullOrWhiteSpace(f.Path))
+                .Select(f => NormalizePath(f.Path)),
+            pathComparer);
+
+        var allRecords = await conn.Table<TrackRecord>().ToListAsync().ConfigureAwait(false);
+        var toDelete = new List<TrackRecord>();
+        var toRehome = new List<TrackRecord>();
+
+        foreach (var rec in allRecords)
+        {
+            var recSource = NormalizePath(rec.SourceFolderPath);
+            if (activeRoots.Contains(recSource))
+                continue;
+
+            var rehomedRoot = FindBestOwningSourceFolder(NormalizePath(rec.FilePath), configuredFolders);
+            if (!string.IsNullOrWhiteSpace(rehomedRoot))
+            {
+                rec.SourceFolderPath = rehomedRoot;
+                toRehome.Add(rec);
+            }
+            else
+            {
+                toDelete.Add(rec);
+            }
+        }
+
+        if (toDelete.Count > 0 || toRehome.Count > 0)
+        {
+            await conn.RunInTransactionAsync(syncConn =>
+            {
+                foreach (var upd in toRehome)
+                    syncConn.Update(upd);
+                foreach (var del in toDelete)
+                    syncConn.Delete(del);
+            }).ConfigureAwait(false);
+        }
+
+        return toDelete.Count;
+    }
+
+    private string? FindBestOwningSourceFolder(string normalizedFilePath, List<SourceFolderConfig> sourceFolders)
+    {
+        var comparison = IsWindowsPlatform()
+            ? StringComparison.OrdinalIgnoreCase
+            : StringComparison.Ordinal;
+
+        string? bestMatch = null;
+        foreach (var sf in sourceFolders)
+        {
+            if (string.IsNullOrWhiteSpace(sf.Path))
+                continue;
+
+            var normalizedSf = NormalizePath(sf.Path);
+            var prefix = normalizedSf.EndsWith(Path.DirectorySeparatorChar)
+                ? normalizedSf
+                : normalizedSf + Path.DirectorySeparatorChar;
+
+            if (normalizedFilePath.StartsWith(prefix, comparison))
+            {
+                if (bestMatch == null || normalizedSf.Length > bestMatch.Length)
+                {
+                    bestMatch = normalizedSf;
+                }
+            }
+        }
+
+        return bestMatch;
     }
 
     public async Task UpdateTrackAfterAppWriteAsync(

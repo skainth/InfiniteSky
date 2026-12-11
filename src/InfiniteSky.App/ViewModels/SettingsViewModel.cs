@@ -92,7 +92,13 @@ public partial class SettingsViewModel : ObservableObject
     {
         var picked = await _platformFolderService.PickFolderAsync();
         if (string.IsNullOrWhiteSpace(picked)) return;
-        if (_settings.SourceFolders.Any(f => string.Equals(f.Path, picked, StringComparison.OrdinalIgnoreCase))) return;
+
+        _settings = await _settingsService.LoadAsync();
+        if (_settings.SourceFolders.Any(f => string.Equals(f.Path, picked, StringComparison.OrdinalIgnoreCase)))
+        {
+            StatusMessage = $"Folder is already configured: {picked}";
+            return;
+        }
 
         var check = await _platformFolderService.CheckFolderAccessAsync(picked);
         var folder = new SourceFolderConfig
@@ -142,9 +148,17 @@ public partial class SettingsViewModel : ObservableObject
     private async Task RemoveSourceFolderAsync(SourceFolderConfig? folder)
     {
         if (folder == null) return;
-        _settings.SourceFolders.RemoveAll(f => f.Id == folder.Id);
+        _settings = await _settingsService.LoadAsync();
+        _settings.SourceFolders.RemoveAll(f =>
+            f.Id == folder.Id ||
+            string.Equals(f.Path, folder.Path, StringComparison.OrdinalIgnoreCase));
         SourceFolders.Remove(folder);
         await _settingsService.SaveAsync(_settings);
+
+        var removedCount = await _scanner.RemoveTracksForFolderAsync(folder.Path);
+        StatusMessage = removedCount > 0
+            ? $"✓ Removed folder and cleared {removedCount} track{(removedCount == 1 ? "" : "s")} from library."
+            : "✓ Removed source folder.";
     }
 
     [RelayCommand]

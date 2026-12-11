@@ -139,6 +139,12 @@ public partial class DesktopMainPage : ContentPage
         {
             await _editViewModel.LoadFileAsync(pendingPath);
         }
+        else if (!string.IsNullOrWhiteSpace(_editViewModel.FilePath) &&
+                 !_editViewModel.HasUnsavedChanges &&
+                 !_homeViewModel.Tracks.Any(t => string.Equals(t.FilePath, _editViewModel.FilePath, StringComparison.OrdinalIgnoreCase)))
+        {
+            await _editViewModel.ClearSelectionAsync();
+        }
 
 #if WINDOWS
         AttachWindowsKeyboardHandler();
@@ -260,8 +266,16 @@ public partial class DesktopMainPage : ContentPage
     private void OnAddFolderMenuClicked(object? sender, EventArgs e)
         => _homeViewModel.AddSourceFolderCommand.Execute(null);
 
-    private void OnRefreshMenuClicked(object? sender, EventArgs e)
-        => _homeViewModel.RefreshCommand.Execute(null);
+    private async void OnRefreshMenuClicked(object? sender, EventArgs e)
+    {
+        await _homeViewModel.RefreshAsync();
+        if (!string.IsNullOrWhiteSpace(_editViewModel.FilePath) &&
+            !_editViewModel.HasUnsavedChanges &&
+            !_homeViewModel.Tracks.Any(t => string.Equals(t.FilePath, _editViewModel.FilePath, StringComparison.OrdinalIgnoreCase)))
+        {
+            await _editViewModel.ClearSelectionAsync();
+        }
+    }
 
     private void OnSourcesMenuClicked(object? sender, EventArgs e)
         => _homeViewModel.OpenSourcesCommand.Execute(null);

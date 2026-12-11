@@ -203,4 +203,54 @@ public class IncrementalScannerContractTests
         Assert.Equal("SECRET-ACOUSTID-KEY-999", await freshKeyStore.GetKeyAsync("acoustid"));
         Assert.Equal("SECRET-MUSIXMATCH-KEY-777", await freshKeyStore.GetKeyAsync("musixmatch"));
     }
+
+    [Fact]
+    public async Task FolderAddAndRemove_PurgesRemovedFolderTracksOnRemoveAndScanAll()
+    {
+        using var temp = new TempTestDirectory("FolderSwap");
+        string dataDir = temp.Combine("appdata");
+        string folderA = temp.Combine("folderA");
+        string folderB = temp.Combine("folderB");
+
+        string trackA = TestAudioFileGenerator.CreateMinimalMp3(Path.Combine(folderA, "songA.mp3"));
+        string trackB = TestAudioFileGenerator.CreateMinimalFlac(Path.Combine(folderB, "songB.flac"));
+
+        var settingsService = TestServiceFactory.TryCreateSettingsService(dataDir);
+        var scanner = TestServiceFactory.TryCreateLibraryScanner(dataDir, settingsService);
+        if (settingsService == null || scanner == null) return;
+
+        // Configure Folder A and scan
+        var settings = await settingsService.LoadAsync();
+        settings.SourceFolders.Add(new SourceFolderConfig { Path = folderA, IsAccessible = true });
+        await settingsService.SaveAsync(settings);
+
+        var scan1 = await scanner.ScanAllFoldersAsync();
+        Assert.Equal(1, scan1.AddedFiles);
+        var tracks1 = await scanner.QueryTracksAsync();
+        Assert.Single(tracks1);
+        Assert.Equal(Path.GetFullPath(trackA), Path.GetFullPath(tracks1[0].FilePath), ignoreCase: true);
+
+        // Swap Folder A -> Folder B in settings and verify ScanAllFoldersAsync purges Folder A orphans
+        settings = await settingsService.LoadAsync();
+        settings.SourceFolders.Clear();
+        settings.SourceFolders.Add(new SourceFolderConfig { Path = folderB, IsAccessible = true });
+        await settingsService.SaveAsync(settings);
+
+        var scan2 = await scanner.ScanAllFoldersAsync();
+        Assert.Equal(1, scan2.AddedFiles);
+        Assert.Equal(1, scan2.RemovedFiles);
+
+        var tracks2 = await scanner.QueryTracksAsync();
+        Assert.Single(tracks2);
+        Assert.Equal(Path.GetFullPath(trackB), Path.GetFullPath(tracks2[0].FilePath), ignoreCase: true);
+
+        // Remove Folder B explicitly via RemoveTracksForFolderAsync -> 0 tracks left
+        settings = await settingsService.LoadAsync();
+        settings.SourceFolders.Clear();
+        await settingsService.SaveAsync(settings);
+
+        var removed = await scanner.RemoveTracksForFolderAsync(folderB);
+        Assert.Equal(1, removed);
+        Assert.Empty(await scanner.QueryTracksAsync());
+    }
 }

@@ -465,6 +465,49 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
         RescanLibraryRequested?.Invoke(this, EventArgs.Empty);
     }
 
+    public async Task ClearSelectionAsync()
+    {
+        _artFetchCts?.Cancel();
+        _artFetchCts?.Dispose();
+        _artFetchCts = null;
+        await _playbackService.ReleaseFileHandleAsync();
+
+        _isLoading = true;
+        try
+        {
+            FilePath = string.Empty;
+            IsFileMissing = false;
+            MissingFileMessage = string.Empty;
+            LoadErrorMessage = string.Empty;
+            IsFetchingArt = false;
+            ArtFetchStatus = string.Empty;
+            HasOnlineArtCandidates = false;
+            _originalMetadata = new TrackMetadata();
+            TitleText = string.Empty;
+            ArtistsText = string.Empty;
+            AlbumText = string.Empty;
+            YearText = string.Empty;
+            GenreText = string.Empty;
+            AlbumArtistText = string.Empty;
+            TrackNumberText = string.Empty;
+            TrackTotalText = string.Empty;
+            LyricistText = string.Empty;
+            ComposerText = string.Empty;
+            CommentsText = string.Empty;
+            LyricsText = null;
+            IsSyncedLyrics = false;
+            ArtCandidates.Clear();
+            SelectedArtCandidate = null;
+            RefreshSelectedArtPreview();
+            UpdateLyricsDisplay();
+            HasUnsavedChanges = false;
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
     partial void OnTitleTextChanged(string value) => RecomputeDiffAndPreviews();
     partial void OnAlbumTextChanged(string value) => RecomputeDiffAndPreviews();
     partial void OnYearTextChanged(string value) => RecomputeDiffAndPreviews();

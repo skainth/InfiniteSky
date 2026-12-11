@@ -165,8 +165,8 @@ public partial class HomeViewModel : ObservableObject, IQueryAttributable
         }
 
         // PRD FR-1.1: Non-blocking incremental background scan once per app launch so
-        // deleted, moved, or newly added files are reconciled without blocking startup.
-        if (!_hasRunStartupScan && _settings.SourceFolders.Count > 0)
+        // deleted, moved, orphaned, or newly added files are reconciled without blocking startup.
+        if (!_hasRunStartupScan)
         {
             _hasRunStartupScan = true;
             _ = RunStartupIncrementalScanAsync();
@@ -277,8 +277,12 @@ public partial class HomeViewModel : ObservableObject, IQueryAttributable
         if (string.IsNullOrWhiteSpace(picked))
             return;
 
+        _settings = await _settingsService.LoadAsync();
         if (_settings.SourceFolders.Any(f => string.Equals(f.Path, picked, StringComparison.OrdinalIgnoreCase)))
+        {
+            StatusToastRequested?.Invoke(this, $"Folder already added: {Path.GetFileName(picked)}");
             return;
+        }
 
         var access = await _platformFolderService.CheckFolderAccessAsync(picked);
         var folder = new SourceFolderConfig
@@ -291,17 +295,39 @@ public partial class HomeViewModel : ObservableObject, IQueryAttributable
 
         _settings.SourceFolders.Add(folder);
         await _settingsService.SaveAsync(_settings);
-        RebuildSourceFolderOptions();
 
-        IsBusy = true;
+        _isInitializing = true;
         try
         {
-            await _scanner.ScanFolderAsync(folder);
-            await CheckAllSourceFoldersAccessAsync();
-            await QueryTracksAsync();
+            RebuildSourceFolderOptions();
+            SelectedSourceFolder = "All";
         }
         finally
         {
+            _isInitializing = false;
+        }
+
+        IsBusy = true;
+        IsRefreshing = true;
+        StatusBannerText = "Scanning added folder…";
+        try
+        {
+            var progress = new Progress<ScanProgress>(p =>
+            {
+                MainThread.BeginInvokeOnMainThread(() =>
+                {
+                    StatusBannerText = $"Scanning… {p.ScannedFiles} files";
+                });
+            });
+            var result = await _scanner.ScanFolderAsync(folder, progress);
+            await CheckAllSourceFoldersAccessAsync();
+            await QueryTracksAsync();
+            StatusToastRequested?.Invoke(this, $"✓ Added folder: +{result.AddedFiles} file{(result.AddedFiles == 1 ? "" : "s")}");
+        }
+        finally
+        {
+            StatusBannerText = string.Empty;
+            IsRefreshing = false;
             IsBusy = false;
         }
     }
@@ -344,9 +370,23 @@ public partial class HomeViewModel : ObservableObject, IQueryAttributable
     [RelayCommand]
     private async Task RemoveLostFolderAsync(SourceFolderConfig folder)
     {
-        _settings.SourceFolders.RemoveAll(f => f.Id == folder.Id);
+        _settings = await _settingsService.LoadAsync();
+        _settings.SourceFolders.RemoveAll(f =>
+            f.Id == folder.Id ||
+            string.Equals(f.Path, folder.Path, StringComparison.OrdinalIgnoreCase));
         await _settingsService.SaveAsync(_settings);
-        RebuildSourceFolderOptions();
+        await _scanner.RemoveTracksForFolderAsync(folder.Path);
+
+        _isInitializing = true;
+        try
+        {
+            RebuildSourceFolderOptions();
+            SelectedSourceFolder = "All";
+        }
+        finally
+        {
+            _isInitializing = false;
+        }
         await CheckAllSourceFoldersAccessAsync();
         await QueryTracksAsync();
     }
@@ -457,15 +497,25 @@ public partial class HomeViewModel : ObservableObject, IQueryAttributable
 
     private void RebuildSourceFolderOptions()
     {
-        var previous = SelectedSourceFolder;
-        SourceFolderOptions.Clear();
-        SourceFolderOptions.Add("All");
+        var previous = string.IsNullOrWhiteSpace(SelectedSourceFolder) ? "All" : SelectedSourceFolder;
+        var desired = new List<string> { "All" };
         foreach (var folder in _settings.SourceFolders)
         {
-            SourceFolderOptions.Add(folder.Path);
+            if (!string.IsNullOrWhiteSpace(folder.Path))
+                desired.Add(folder.Path);
         }
 
-        SelectedSourceFolder = SourceFolderOptions.Contains(previous) ? previous : "All";
+        if (!SourceFolderOptions.SequenceEqual(desired, StringComparer.OrdinalIgnoreCase))
+        {
+            SourceFolderOptions.Clear();
+            foreach (var option in desired)
+            {
+                SourceFolderOptions.Add(option);
+            }
+        }
+
+        var nextSelection = desired.FirstOrDefault(d => string.Equals(d, previous, StringComparison.OrdinalIgnoreCase)) ?? "All";
+        SelectedSourceFolder = nextSelection;
     }
 
     private async Task CheckAllSourceFoldersAccessAsync()
