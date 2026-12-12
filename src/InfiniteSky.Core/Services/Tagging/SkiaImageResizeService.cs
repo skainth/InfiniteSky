@@ -40,6 +40,68 @@ public sealed class SkiaImageResizeService : IImageResizeService
         }
     }
 
+    public (byte[] Bytes, string MimeType, string FormatLabel, int Width, int Height)? NormalizeToEmbeddableImage(byte[] rawBytes)
+    {
+        if (rawBytes is null || rawBytes.Length == 0)
+            return null;
+
+        var (w, h) = GetImageDimensions(rawBytes);
+        if (w <= 0 || h <= 0)
+            return null;
+
+        // Already standard JPEG -> preserve original bytes untouched
+        if (rawBytes.Length >= 3 && rawBytes[0] == 0xFF && rawBytes[1] == 0xD8 && rawBytes[2] == 0xFF)
+            return (rawBytes, "image/jpeg", "JPG", w, h);
+
+        // Already standard PNG -> preserve original bytes untouched
+        if (rawBytes.Length >= 8 &&
+            rawBytes[0] == 0x89 && rawBytes[1] == 0x50 && rawBytes[2] == 0x4E && rawBytes[3] == 0x47)
+            return (rawBytes, "image/png", "PNG", w, h);
+
+        // Convert BMP / DIB (Windows clipboard), WebP, GIF, etc. to clean PNG or JPEG for universal player compatibility
+        try
+        {
+            using var bitmap = SKBitmap.Decode(rawBytes);
+            if (bitmap is null || bitmap.Width <= 0 || bitmap.Height <= 0)
+                return null;
+
+            using var image = SKImage.FromBitmap(bitmap);
+            bool hasTransparency = bitmap.AlphaType != SKAlphaType.Opaque && HasNonOpaquePixels(bitmap);
+            if (hasTransparency)
+            {
+                using var png = image.Encode(SKEncodedImageFormat.Png, 100);
+                if (png is not null)
+                    return (png.ToArray(), "image/png", "PNG", bitmap.Width, bitmap.Height);
+            }
+
+            using var jpg = image.Encode(SKEncodedImageFormat.Jpeg, 92);
+            if (jpg is not null)
+                return (jpg.ToArray(), "image/jpeg", "JPG", bitmap.Width, bitmap.Height);
+        }
+        catch
+        {
+            return null;
+        }
+
+        return null;
+    }
+
+    private static bool HasNonOpaquePixels(SKBitmap bitmap)
+    {
+        // Sample up to 64x64 grid to check whether alpha channel actually uses transparency
+        int stepX = Math.Max(1, bitmap.Width / 64);
+        int stepY = Math.Max(1, bitmap.Height / 64);
+        for (int y = 0; y < bitmap.Height; y += stepY)
+        {
+            for (int x = 0; x < bitmap.Width; x += stepX)
+            {
+                if (bitmap.GetPixel(x, y).Alpha < 250)
+                    return true;
+            }
+        }
+        return false;
+    }
+
     public ImageResizeResult EnsureWithinLimit(
         byte[] imageBytes,
         string mimeType,

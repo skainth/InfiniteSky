@@ -6,6 +6,7 @@ namespace InfiniteSky.App.Views;
 public partial class EditMetadataPage : ContentPage
 {
     private readonly EditMetadataViewModel _viewModel;
+    private Window? _attachedWindow;
 #if ANDROID
     private Android.Views.View? _decorView;
 #endif
@@ -20,6 +21,8 @@ public partial class EditMetadataPage : ContentPage
     protected override void OnAppearing()
     {
         base.OnAppearing();
+        AttachWindowClipboardRefresh();
+        _ = _viewModel.RefreshClipboardImageStateAsync();
 #if ANDROID
         AttachAndroidKeyboardListener();
 #endif
@@ -28,9 +31,37 @@ public partial class EditMetadataPage : ContentPage
     protected override void OnDisappearing()
     {
         base.OnDisappearing();
+        DetachWindowClipboardRefresh();
 #if ANDROID
         DetachAndroidKeyboardListener();
 #endif
+    }
+
+    private void AttachWindowClipboardRefresh()
+    {
+        var window = this.Window ?? Application.Current?.Windows.FirstOrDefault();
+        if (window == null || ReferenceEquals(_attachedWindow, window))
+            return;
+
+        DetachWindowClipboardRefresh();
+        _attachedWindow = window;
+        _attachedWindow.Resumed += OnWindowClipboardRefresh;
+        _attachedWindow.Activated += OnWindowClipboardRefresh;
+    }
+
+    private void DetachWindowClipboardRefresh()
+    {
+        if (_attachedWindow != null)
+        {
+            _attachedWindow.Resumed -= OnWindowClipboardRefresh;
+            _attachedWindow.Activated -= OnWindowClipboardRefresh;
+            _attachedWindow = null;
+        }
+    }
+
+    private void OnWindowClipboardRefresh(object? sender, EventArgs e)
+    {
+        _ = _viewModel.RefreshClipboardImageStateAsync();
     }
 
     protected override bool OnBackButtonPressed()

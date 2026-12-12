@@ -1,6 +1,9 @@
 using InfiniteSky.Core.Interfaces;
+using Windows.ApplicationModel.DataTransfer;
+using Windows.Storage;
 using Windows.Storage.Pickers;
 using WinRT.Interop;
+using WinClipboard = Windows.ApplicationModel.DataTransfer.Clipboard;
 
 namespace InfiniteSky.App.Platforms.Windows;
 
@@ -132,6 +135,94 @@ public class WindowsPlatformFolderService : IPlatformFolderService
 
     public Task OpenUrlAsync(string url)
         => Launcher.Default.OpenAsync(url);
+
+    private static readonly HashSet<string> SupportedImageExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".jpg", ".jpeg", ".png", ".webp", ".bmp", ".gif"
+    };
+
+    public async Task<bool> HasClipboardImageAsync(CancellationToken ct = default)
+    {
+        try
+        {
+            return await MainThread.InvokeOnMainThreadAsync(async () =>
+            {
+                var content = WinClipboard.GetContent();
+                if (content == null)
+                    return false;
+
+                if (content.Contains(StandardDataFormats.Bitmap))
+                    return true;
+
+                if (content.Contains(StandardDataFormats.StorageItems))
+                {
+                    var items = await content.GetStorageItemsAsync();
+                    foreach (var item in items)
+                    {
+                        if (item is StorageFile file && SupportedImageExtensions.Contains(file.FileType ?? string.Empty))
+                            return true;
+                    }
+                }
+
+                return false;
+            });
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    public async Task<byte[]?> GetClipboardImageBytesAsync(CancellationToken ct = default)
+    {
+        try
+        {
+            return await MainThread.InvokeOnMainThreadAsync(async () =>
+            {
+                var content = WinClipboard.GetContent();
+                if (content == null)
+                    return null;
+
+                if (content.Contains(StandardDataFormats.Bitmap))
+                {
+                    var streamRef = await content.GetBitmapAsync();
+                    if (streamRef != null)
+                    {
+                        using var winStream = await streamRef.OpenReadAsync();
+                        using var netStream = winStream.AsStreamForRead();
+                        using var ms = new MemoryStream();
+                        await netStream.CopyToAsync(ms, ct);
+                        var data = ms.ToArray();
+                        if (data.Length > 0)
+                            return data;
+                    }
+                }
+
+                if (content.Contains(StandardDataFormats.StorageItems))
+                {
+                    var items = await content.GetStorageItemsAsync();
+                    foreach (var item in items)
+                    {
+                        if (item is StorageFile file && SupportedImageExtensions.Contains(file.FileType ?? string.Empty))
+                        {
+                            using var netStream = await file.OpenStreamForReadAsync();
+                            using var ms = new MemoryStream();
+                            await netStream.CopyToAsync(ms, ct);
+                            var data = ms.ToArray();
+                            if (data.Length > 0)
+                                return data;
+                        }
+                    }
+                }
+
+                return null;
+            });
+        }
+        catch
+        {
+            return null;
+        }
+    }
 
     private static IntPtr GetActiveWindowHandle()
     {

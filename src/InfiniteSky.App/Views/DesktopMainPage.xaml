@@ -484,6 +484,16 @@
                                                     <Button Text="Change Art" FontSize="11" Padding="9,4" MinimumHeightRequest="28" Margin="0,0,6,4"
                                                             Style="{StaticResource SecondaryButton}"
                                                             Command="{Binding PickLocalArtCommand}" />
+                                                    <Button Text="🔗 Paste URL" FontSize="11" Padding="9,4" MinimumHeightRequest="28" Margin="0,0,6,4"
+                                                            ToolTipProperties.Text="Download album art from an image URL"
+                                                            Style="{StaticResource SecondaryButton}"
+                                                            IsEnabled="{Binding IsFetchingArt, Converter={StaticResource InvBool}}"
+                                                            Command="{Binding PasteArtUrlCommand}" />
+                                                    <Button Text="📋 Paste Image" FontSize="11" Padding="9,4" MinimumHeightRequest="28" Margin="0,0,6,4"
+                                                            ToolTipProperties.Text="Use the image currently in your clipboard as album art"
+                                                            IsVisible="{Binding HasClipboardImage}"
+                                                            Style="{StaticResource SecondaryButton}"
+                                                            Command="{Binding PasteClipboardImageCommand}" />
                                                     <Button Text="Remove" FontSize="11" Padding="9,4" MinimumHeightRequest="28" Margin="0,0,0,4"
                                                             IsVisible="{Binding HasSelectedArt}"
                                                             Style="{StaticResource SubtleButton}"

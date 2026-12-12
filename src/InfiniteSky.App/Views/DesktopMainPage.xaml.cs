@@ -10,6 +10,10 @@ public partial class DesktopMainPage : ContentPage
     private readonly EditMetadataViewModel _editViewModel;
     private bool _suppressSelectionChanged;
     private CancellationTokenSource? _toastCts;
+    private Window? _attachedWindow;
+#if WINDOWS
+    private bool _clipboardListenerAttached;
+#endif
 
     public DesktopMainPage(HomeViewModel homeViewModel, EditMetadataViewModel editViewModel)
     {
@@ -150,8 +154,84 @@ public partial class DesktopMainPage : ContentPage
         AttachWindowsKeyboardHandler();
         AttachWindowsNativeDragDrop();
         AttachWindowsClosingGuard();
+        AttachWindowsClipboardListener();
+#endif
+        AttachWindowClipboardRefresh();
+        _ = _editViewModel.RefreshClipboardImageStateAsync();
+    }
+
+    protected override void OnDisappearing()
+    {
+        base.OnDisappearing();
+        DetachWindowClipboardRefresh();
+#if WINDOWS
+        DetachWindowsClipboardListener();
 #endif
     }
+
+    private void AttachWindowClipboardRefresh()
+    {
+        var window = this.Window ?? Application.Current?.Windows.FirstOrDefault();
+        if (window == null || ReferenceEquals(_attachedWindow, window))
+            return;
+
+        DetachWindowClipboardRefresh();
+        _attachedWindow = window;
+        _attachedWindow.Activated += OnWindowActivatedForClipboard;
+    }
+
+    private void DetachWindowClipboardRefresh()
+    {
+        if (_attachedWindow != null)
+        {
+            _attachedWindow.Activated -= OnWindowActivatedForClipboard;
+            _attachedWindow = null;
+        }
+    }
+
+    private void OnWindowActivatedForClipboard(object? sender, EventArgs e)
+    {
+        _ = _editViewModel.RefreshClipboardImageStateAsync();
+    }
+
+#if WINDOWS
+    private void AttachWindowsClipboardListener()
+    {
+        if (_clipboardListenerAttached)
+            return;
+
+        try
+        {
+            Windows.ApplicationModel.DataTransfer.Clipboard.ContentChanged += OnWindowsClipboardContentChanged;
+            _clipboardListenerAttached = true;
+        }
+        catch
+        {
+            // Fallback to Window.Activated refresh if clipboard change hook is unavailable.
+        }
+    }
+
+    private void DetachWindowsClipboardListener()
+    {
+        if (!_clipboardListenerAttached)
+            return;
+
+        try
+        {
+            Windows.ApplicationModel.DataTransfer.Clipboard.ContentChanged -= OnWindowsClipboardContentChanged;
+        }
+        catch
+        {
+            // Ignore cleanup failure.
+        }
+        _clipboardListenerAttached = false;
+    }
+
+    private void OnWindowsClipboardContentChanged(object? sender, object e)
+    {
+        _ = _editViewModel.RefreshClipboardImageStateAsync();
+    }
+#endif
 
     private async void OnDesktopTrackSelectionChanged(object? sender, SelectionChangedEventArgs e)
     {

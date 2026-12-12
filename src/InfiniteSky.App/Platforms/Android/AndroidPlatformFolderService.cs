@@ -178,4 +178,88 @@ public class AndroidPlatformFolderService : IPlatformFolderService
 
     public Task OpenUrlAsync(string url)
         => Launcher.Default.OpenAsync(url);
+
+    public async Task<bool> HasClipboardImageAsync(CancellationToken ct = default)
+    {
+        try
+        {
+            return await MainThread.InvokeOnMainThreadAsync(() =>
+            {
+                var context = AndroidApp.Context;
+                if (context.GetSystemService(Context.ClipboardService) is not ClipboardManager clipboard ||
+                    !clipboard.HasPrimaryClip)
+                {
+                    return false;
+                }
+
+                var desc = clipboard.PrimaryClipDescription;
+                if (desc != null && desc.HasMimeType("image/*"))
+                    return true;
+
+                var clip = clipboard.PrimaryClip;
+                if (clip != null && clip.ItemCount > 0)
+                {
+                    var uri = clip.GetItemAt(0)?.Uri;
+                    if (uri != null)
+                    {
+                        var mime = context.ContentResolver?.GetType(uri);
+                        if (!string.IsNullOrWhiteSpace(mime) &&
+                            mime.StartsWith("image/", StringComparison.OrdinalIgnoreCase))
+                        {
+                            return true;
+                        }
+                    }
+                }
+
+                return false;
+            });
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    public async Task<byte[]?> GetClipboardImageBytesAsync(CancellationToken ct = default)
+    {
+        try
+        {
+            return await MainThread.InvokeOnMainThreadAsync(async () =>
+            {
+                var context = AndroidApp.Context;
+                if (context.GetSystemService(Context.ClipboardService) is not ClipboardManager clipboard ||
+                    !clipboard.HasPrimaryClip)
+                {
+                    return null;
+                }
+
+                var clip = clipboard.PrimaryClip;
+                if (clip == null || clip.ItemCount == 0)
+                    return null;
+
+                for (int i = 0; i < clip.ItemCount; i++)
+                {
+                    var uri = clip.GetItemAt(i)?.Uri;
+                    if (uri == null)
+                        continue;
+
+                    using var input = context.ContentResolver?.OpenInputStream(uri);
+                    if (input == null)
+                        continue;
+
+                    using var ms = new MemoryStream();
+                    await input.CopyToAsync(ms, ct);
+                    var data = ms.ToArray();
+                    if (data.Length > 0)
+                        return data;
+                }
+
+                return null;
+            });
+        }
+        catch
+        {
+            return null;
+        }
+    }
 }

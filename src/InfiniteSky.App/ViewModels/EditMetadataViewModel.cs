@@ -178,6 +178,13 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
     [ObservableProperty] private bool _isFetchingArt;
     [ObservableProperty] private string _artFetchStatus = string.Empty;
     [ObservableProperty] private bool _hasOnlineArtCandidates;
+    [ObservableProperty] private bool _hasClipboardImage;
+
+    private static readonly HttpClient ArtUrlHttpClient = new()
+    {
+        Timeout = TimeSpan.FromSeconds(20)
+    };
+    private const long MaxArtUrlDownloadBytes = 25L * 1024 * 1024;
 
     // Lyrics summary
     [ObservableProperty] private string? _lyricsText;
@@ -403,6 +410,7 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
         {
             RecomputeDiffAndPreviews();
             IsCreditsExpanded = true;
+            _ = RefreshClipboardImageStateAsync();
         }
     }
 
@@ -835,20 +843,218 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
             return;
 
         var bytes = await File.ReadAllBytesAsync(imagePath);
-        var (w, h) = _imageResizeService.GetImageDimensions(bytes);
-        var ext = Path.GetExtension(imagePath).ToLowerInvariant();
-        var mime = ext == ".png" ? "image/png" : "image/jpeg";
-        var format = ext == ".png" ? "PNG" : "JPG";
+        var normalized = _imageResizeService.NormalizeToEmbeddableImage(bytes);
+        if (normalized == null)
+        {
+            ArtFetchStatus = "Selected file is not a valid image.";
+            ToastRequested?.Invoke(this, "⚠ Selected file is not a valid image.");
+            return;
+        }
 
+        AddCustomArtCandidate(
+            normalized.Value.Bytes,
+            normalized.Value.MimeType,
+            normalized.Value.FormatLabel,
+            normalized.Value.Width,
+            normalized.Value.Height,
+            providerName: "Local Gallery");
+    }
+
+    public async Task RefreshClipboardImageStateAsync()
+    {
+        try
+        {
+            var hasImage = await _platformFolderService.HasClipboardImageAsync();
+            MainThread.BeginInvokeOnMainThread(() => HasClipboardImage = hasImage);
+        }
+        catch
+        {
+            MainThread.BeginInvokeOnMainThread(() => HasClipboardImage = false);
+        }
+    }
+
+    [RelayCommand]
+    public async Task PasteArtUrlAsync()
+    {
+        if (string.IsNullOrWhiteSpace(FilePath) || IsFileMissing)
+            return;
+
+        var page = Shell.Current?.CurrentPage;
+        if (page == null)
+            return;
+
+        string initialUrl = string.Empty;
+        try
+        {
+            var clipText = await Clipboard.Default.GetTextAsync();
+            if (!string.IsNullOrWhiteSpace(clipText))
+            {
+                var trimmedClip = clipText.Trim();
+                if (Uri.TryCreate(trimmedClip, UriKind.Absolute, out var clipUri) &&
+                    (clipUri.Scheme == Uri.UriSchemeHttp || clipUri.Scheme == Uri.UriSchemeHttps))
+                {
+                    initialUrl = trimmedClip;
+                }
+            }
+        }
+        catch
+        {
+            // Ignore clipboard text read errors; user can still type/paste manually in the prompt.
+        }
+
+        var input = await page.DisplayPromptAsync(
+            "Paste Album Art URL",
+            "Enter or confirm an image URL (HTTP / HTTPS):",
+            accept: "Download",
+            cancel: "Cancel",
+            placeholder: "https://example.com/cover.jpg",
+            maxLength: 2048,
+            keyboard: Keyboard.Url,
+            initialValue: initialUrl);
+
+        if (string.IsNullOrWhiteSpace(input))
+            return;
+
+        var trimmed = input.Trim();
+        if (!Uri.TryCreate(trimmed, UriKind.Absolute, out var uri) ||
+            (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+        {
+            ArtFetchStatus = "Please enter a valid http:// or https:// image URL.";
+            ToastRequested?.Invoke(this, "⚠ Invalid image URL (must start with http:// or https://).");
+            return;
+        }
+
+        IsFetchingArt = true;
+        ArtFetchStatus = "Downloading album art from URL…";
+        try
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Get, uri);
+            req.Headers.UserAgent.ParseAdd("InfiniteSky/1.0 (+https://github.com/infinitesky)");
+            req.Headers.Accept.ParseAdd("image/*,*/*;q=0.8");
+
+            using var resp = await ArtUrlHttpClient.SendAsync(req, HttpCompletionOption.ResponseHeadersRead);
+            if (!resp.IsSuccessStatusCode)
+            {
+                ArtFetchStatus = $"Download failed (HTTP {(int)resp.StatusCode}).";
+                ToastRequested?.Invoke(this, $"⚠ Could not download image (HTTP {(int)resp.StatusCode}).");
+                return;
+            }
+
+            if (resp.Content.Headers.ContentLength is long contentLen && contentLen > MaxArtUrlDownloadBytes)
+            {
+                ArtFetchStatus = "Image URL exceeds 25 MB download limit.";
+                ToastRequested?.Invoke(this, "⚠ Image URL is too large (>25 MB).");
+                return;
+            }
+
+            await using var stream = await resp.Content.ReadAsStreamAsync();
+            using var ms = new MemoryStream();
+            var buffer = new byte[81920];
+            long totalRead = 0;
+            int read;
+            while ((read = await stream.ReadAsync(buffer)) > 0)
+            {
+                totalRead += read;
+                if (totalRead > MaxArtUrlDownloadBytes)
+                {
+                    ArtFetchStatus = "Image URL exceeds 25 MB download limit.";
+                    ToastRequested?.Invoke(this, "⚠ Image URL is too large (>25 MB).");
+                    return;
+                }
+                ms.Write(buffer, 0, read);
+            }
+
+            var rawBytes = ms.ToArray();
+            var normalized = _imageResizeService.NormalizeToEmbeddableImage(rawBytes);
+            if (normalized == null)
+            {
+                ArtFetchStatus = "URL did not return a valid image.";
+                ToastRequested?.Invoke(this, "⚠ URL did not return a valid image.");
+                return;
+            }
+
+            AddCustomArtCandidate(
+                normalized.Value.Bytes,
+                normalized.Value.MimeType,
+                normalized.Value.FormatLabel,
+                normalized.Value.Width,
+                normalized.Value.Height,
+                providerName: "Pasted URL",
+                imageUrl: uri.AbsoluteUri);
+
+            ArtFetchStatus = $"Loaded {normalized.Value.Width}×{normalized.Value.Height} {normalized.Value.FormatLabel} from URL.";
+            ToastRequested?.Invoke(this, $"✓ Album art loaded from URL ({normalized.Value.Width}×{normalized.Value.Height})");
+        }
+        catch (TaskCanceledException)
+        {
+            ArtFetchStatus = "Timed out downloading image URL.";
+            ToastRequested?.Invoke(this, "⚠ Timed out downloading image URL.");
+        }
+        catch (Exception ex)
+        {
+            ArtFetchStatus = $"Failed to download URL: {ex.Message}";
+            ToastRequested?.Invoke(this, $"⚠ Failed to download URL: {ex.Message}");
+        }
+        finally
+        {
+            IsFetchingArt = false;
+        }
+    }
+
+    [RelayCommand]
+    public async Task PasteClipboardImageAsync()
+    {
+        if (string.IsNullOrWhiteSpace(FilePath) || IsFileMissing)
+            return;
+
+        var rawBytes = await _platformFolderService.GetClipboardImageBytesAsync();
+        if (rawBytes == null || rawBytes.Length == 0)
+        {
+            HasClipboardImage = false;
+            ArtFetchStatus = "No image found in clipboard.";
+            ToastRequested?.Invoke(this, "⚠ No image found in clipboard.");
+            return;
+        }
+
+        var normalized = _imageResizeService.NormalizeToEmbeddableImage(rawBytes);
+        if (normalized == null)
+        {
+            ArtFetchStatus = "Clipboard image format could not be decoded.";
+            ToastRequested?.Invoke(this, "⚠ Clipboard image could not be decoded.");
+            return;
+        }
+
+        AddCustomArtCandidate(
+            normalized.Value.Bytes,
+            normalized.Value.MimeType,
+            normalized.Value.FormatLabel,
+            normalized.Value.Width,
+            normalized.Value.Height,
+            providerName: "Clipboard");
+
+        ArtFetchStatus = $"Pasted {normalized.Value.Width}×{normalized.Value.Height} {normalized.Value.FormatLabel} from clipboard.";
+        ToastRequested?.Invoke(this, $"✓ Pasted album art from clipboard ({normalized.Value.Width}×{normalized.Value.Height})");
+    }
+
+    private void AddCustomArtCandidate(
+        byte[] bytes,
+        string mimeType,
+        string formatLabel,
+        int width,
+        int height,
+        string providerName,
+        string? imageUrl = null)
+    {
         var candidate = new AlbumArtCandidate
         {
-            ProviderName = "Local Gallery",
+            ProviderName = providerName,
+            ImageUrl = imageUrl ?? string.Empty,
             LoadedBytes = bytes,
-            Width = w,
-            Height = h,
+            Width = width,
+            Height = height,
             FileSizeBytes = bytes.LongLength,
-            MimeType = mime,
-            Format = format,
+            MimeType = mimeType,
+            Format = formatLabel,
             IsLocalCustom = true
         };
 

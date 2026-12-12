@@ -44,4 +44,6 @@ public interface IPlatformFolderService
     Task<FolderAccessCheckResult> CheckFolderAccessAsync(string folderPath, CancellationToken ct = default);
     Task NotifyMediaStoreAsync(string filePath, string? oldFilePath = null);
     Task OpenUrlAsync(string url);
+    Task<bool> HasClipboardImageAsync(CancellationToken ct = default) => Task.FromResult(false);
+    Task<byte[]?> GetClipboardImageBytesAsync(CancellationToken ct = default) => Task.FromResult<byte[]?>(null);
 }

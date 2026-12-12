@@ -188,7 +188,9 @@ flowchart LR
 +------------------------------------------+
 | [STICKY] [ ▶ ] 00:42 ━━●━━━━━━ 04:08 (♪) |
 +------------------------------------------+
-| ALBUM ART (4 found online)   [+ Gallery] |
+| ALBUM ART (4 found online)               |
+| [🔍 Find Art] [+ Gallery] [🔗 Paste URL] |
+| [📋 Paste Image*]  (*when clipboard has) |
 | +----------+ +----------+ +----------+   |
 | | [✓]   ⤢  | |       ⤢  | |       ⤢  |   |
 | |   ART    | |   ART    | |   ART    |   |
@@ -584,9 +586,9 @@ flowchart LR
 |   FLAC • 984 kbps • Queen         |  | 112×112|  Hot Space (1982)            |
 |   [Art ✓] [Synced ♪]              |  +--------+  FLAC • 984 kbps • 44.1 kHz  |
 |-----------------------------------|  [1200×1200 • 380KB] [🔍 Find Art]       |
-|   [ ♪ ] track_01_unknown.flac     |  [Inspect ⤢] [Change Art] [Remove]       |
-|   FLAC • 1024 kbps                |  (Horizontal online art strip on demand) |
-|   [Needs Tags]                    |------------------------------------------|
+|   [ ♪ ] track_01_unknown.flac     |  [Inspect ⤢] [Change Art] [🔗 Paste URL] |
+|   FLAC • 1024 kbps                |  [📋 Paste Image*] [Remove]              |
+|   [Needs Tags]                    |  (Horizontal online art strip on demand) |
 |                                   |  EMBEDDED METADATA / EDIT FORM (≤840px)  |
 |                                   |  • Title:   [ Under Pressure     ] [↺]   |
 |                                   |  • Artists: [ Queen / David Bowie] [↺]   |
@@ -607,7 +609,7 @@ flowchart LR
 ```
 - **Button Prominence & State:** **`Search`** is the primary accent CTA in the right-pane header; **`↻ Refresh`**, **`+ Folder`**, **`Sources`**, **`Settings`**, **`All`/`MP3`/`FLAC`**, **`🔍 Find Art`**, **`Inspect ⤢`**, **`Change Art`**, and inactive **`Save (Ctrl+S)`** use calm secondary buttons. **`Save (Ctrl+S)`** enables and highlights in primary accent color only when `CanSaveChanges == true` (`HasUnsavedChanges && !IsReadOnlyBlocked`).
 - **Inline Desktop Search Return:** Clicking **`Search`** opens Screen 3 (`TrackIdentificationPage`); selecting a match enriches metadata and applies it directly back into the right-hand inspector pane (showing `•` diff dots, `↺` reverts, lighting up `Save`, and displaying a non-blocking toast) without pushing a duplicate full-screen `EditMetadataPage`.
-- **On-Demand Album Art Picker:** Online album art is fetched only when clicking **`🔍 Find Art`**, showing a horizontal selectable tile strip inside the Album Art card (with dimensions, source badge, and `⤢` lightbox expand).
+- **On-Demand Album Art Picker, Paste URL & Clipboard Paste:** Online album art is fetched only when clicking **`🔍 Find Art`**, showing a horizontal selectable tile strip inside the Album Art card (with dimensions, source badge, and `⤢` lightbox expand). **`🔗 Paste URL`** downloads and validates an image from an HTTP/HTTPS URL (auto-prefilled if clipboard text is a URL), and **`📋 Paste Image`** appears dynamically whenever the OS clipboard contains image data.
 - **Desktop Parity, Complete Paths & Recovery:** The left pane renders the Access-Lost recovery banner (`Re-grant` / `Retry` / `Remove`) above the track list when any source folder becomes unreachable. The right pane renders inline auto-suggest dropdowns under `Artists`, `Genre`, and `Album Artist`, an amber Read-Only notice banner when a track or its owning source folder is read-only (unblocking when a writable destination folder is selected), an inline missing-file recovery card (`↻ Rescan Folders` / `Remove from Index`), and a bottom destination bar displaying both the **complete `Current:` path** and **complete `Save to:` path** (wrapping cleanly in full without truncation and highlighting in accent color whenever renamed or moved), all within a single `≤840 px` aligned column with a floating bottom confirmation toast.
 
 ---
