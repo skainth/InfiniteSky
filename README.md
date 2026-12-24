@@ -11,6 +11,23 @@ InfiniteSky cleans up, enriches, and organizes local **MP3** and **FLAC** librar
 
 ---
 
+## Screenshots
+
+<table>
+  <tr>
+    <td align="center" width="74%">
+      <strong>Windows Desktop (3-Column Workbench)</strong><br/><br/>
+      <img src="docs/screenshots/windows-home.png" alt="InfiniteSky Windows Home Screen" width="100%" />
+    </td>
+    <td align="center" width="26%">
+      <strong>Android Mobile</strong><br/><br/>
+      <img src="docs/screenshots/android-home.png" alt="InfiniteSky Android Home Screen" width="100%" />
+    </td>
+  </tr>
+</table>
+
+---
+
 ## Key Features
 
 ### Track Identification & Metadata
