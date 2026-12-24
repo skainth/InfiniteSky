@@ -5,7 +5,7 @@ namespace InfiniteSky.Core.Services.Tagging;
 
 /// <summary>
 /// Executes the 4-step Safe Write &amp; Move Protocol with external change detection,
-/// collision handling, 2 MB album art guardrail, playback handle release, integrity verification,
+/// collision handling, 3 MB album art guardrail, playback handle release, integrity verification,
 /// library index update, and Android MediaStore notification.
 /// </summary>
 public sealed class SafeFileWriteService : IFileWriteService
@@ -131,7 +131,7 @@ public sealed class SafeFileWriteService : IFileWriteService
         // 5. Release any in-app audio playback handle so Windows never hits a file-lock error (Edge Case 4).
         await _audioPlaybackService.ReleaseFileHandleAsync().ConfigureAwait(false);
 
-        // 6. Prepare metadata copy & enforce 2 MB album art guardrail (FR-4.3).
+        // 6. Prepare metadata copy & enforce 3 MB album art guardrail (FR-4.3).
         var metadataToWrite = request.Metadata.Clone();
         ImageResizeResult? artResizeInfo = null;
 

@@ -75,6 +75,10 @@ public sealed class LyricsSyncRequest
     public string ArtistName { get; set; } = string.Empty;
     public string LrcText { get; set; } = string.Empty;
     public string? LanguageCode { get; set; }
+    /// <summary>
+    /// Optional suggested offset (ms) to pre-apply for live preview when opening Sync (without saving).
+    /// </summary>
+    public int? InitialOffsetMs { get; set; }
 
     /// <summary>
     /// Callback invoked when the user confirms "Apply Offset" on Screen 6.
@@ -93,8 +97,17 @@ public sealed class LyricsPreviewRequest
 {
     public string? TrackFilePath { get; set; }
     public LyricCandidate Candidate { get; set; } = new();
+    /// <summary>
+    /// Optional suggested offset (ms) to pre-apply for live preview without saving.
+    /// </summary>
+    public int? InitialOffsetMs { get; set; }
+    /// <summary>
+    /// When true, starts audio playback automatically if paused so the user can immediately verify sync.
+    /// </summary>
+    public bool AutoPlay { get; set; }
     public Action<LyricCandidate>? OnSelected { get; set; }
     public Action<LyricCandidate>? OnAdjustSyncRequested { get; set; }
+    public Action<LyricCandidate, int>? OnAdjustSyncWithOffsetRequested { get; set; }
 }
 
 /// <summary>
@@ -221,16 +234,17 @@ public partial class LyricCandidateItem : ObservableObject
 
     public bool HasDurationWarningNote =>
         Candidate.DurationBand is DurationToleranceBand.Warning or DurationToleranceBand.Mismatch
-        && Candidate.DurationDeltaSeconds.HasValue;
+        && (Candidate.SignedDurationDeltaSeconds.HasValue || Candidate.DurationDeltaSeconds.HasValue);
 
     public string DurationDeltaNote
     {
         get
         {
-            if (!HasDurationWarningNote || !Candidate.DurationDeltaSeconds.HasValue)
+            var rawDelta = Candidate.SignedDurationDeltaSeconds ?? Candidate.DurationDeltaSeconds;
+            if (!HasDurationWarningNote || !rawDelta.HasValue)
                 return string.Empty;
 
-            var delta = Candidate.DurationDeltaSeconds.Value;
+            var delta = rawDelta.Value;
             var sign = delta >= 0 ? "+" : "-";
             var abs = TimeSpan.FromSeconds(Math.Abs(delta));
             string deltaStr = abs.TotalMinutes >= 1
@@ -241,5 +255,27 @@ public partial class LyricCandidateItem : ObservableObject
                 ? $"{deltaStr} vs local: timing likely wrong"
                 : $"{deltaStr} vs local duration";
         }
+    }
+
+    public int? SuggestedOffsetMs => Candidate.IsTimeSynced ? Candidate.SuggestedOffsetMs : null;
+
+    public bool HasSuggestedOffset => SuggestedOffsetMs.HasValue && Math.Abs(SuggestedOffsetMs.Value) >= 500;
+
+    public string FormattedSuggestedOffset => HasSuggestedOffset
+        ? FormatCompactOffset(SuggestedOffsetMs!.Value)
+        : string.Empty;
+
+    public string SuggestedOffsetButtonText => HasSuggestedOffset
+        ? $"⚡ Preview {FormattedSuggestedOffset}"
+        : string.Empty;
+
+    public static string FormatCompactOffset(int ms)
+    {
+        if (ms == 0) return "0s";
+        var sign = ms > 0 ? "+" : "-";
+        var absMs = Math.Abs(ms);
+        return absMs >= 1000
+            ? $"{sign}{absMs / 1000.0:0.#}s"
+            : $"{sign}{absMs}ms";
     }
 }

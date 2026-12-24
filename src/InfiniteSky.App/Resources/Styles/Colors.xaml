@@ -3,26 +3,56 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
                     xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml">
 
-    <Color x:Key="Primary">#6366F1</Color>
-    <Color x:Key="PrimaryDark">#818CF8</Color>
-    <Color x:Key="PrimaryContainerLight">#E0E7FF</Color>
-    <Color x:Key="PrimaryContainerDark">#312E81</Color>
+    <!-- Adopted Workbench Design Tokens (docs/design_tokens.json) -->
+    <Color x:Key="Primary">#0D9488</Color>
+    <Color x:Key="PrimaryDark">#14B8A6</Color>
+    <Color x:Key="OnPrimaryLight">#FFFFFF</Color>
+    <Color x:Key="OnPrimaryDark">#042F2E</Color>
+    <Color x:Key="PrimaryContainerLight">#1C0D9488</Color>
+    <Color x:Key="PrimaryContainerDark">#2414B8A6</Color>
+    <Color x:Key="AccentBorderLight">#730D9488</Color>
+    <Color x:Key="AccentBorderDark">#7314B8A6</Color>
 
-    <Color x:Key="SurfaceLight">#F8FAFC</Color>
-    <Color x:Key="SurfaceDark">#0F172A</Color>
+    <Color x:Key="SurfaceLight">#F6F8FB</Color>
+    <Color x:Key="SurfaceDark">#11161F</Color>
     <Color x:Key="CardLight">#FFFFFF</Color>
-    <Color x:Key="CardDark">#1E293B</Color>
-    <Color x:Key="BorderLight">#E2E8F0</Color>
-    <Color x:Key="BorderDark">#334155</Color>
+    <Color x:Key="CardDark">#161C27</Color>
+    <Color x:Key="ControlSurfaceLight">#F1F5F9</Color>
+    <Color x:Key="ControlSurfaceDark">#1C2432</Color>
+    <Color x:Key="Surface2Light">#E6EDF5</Color>
+    <Color x:Key="Surface2Dark">#232D3F</Color>
+    <Color x:Key="HoverLight">#E9F0F7</Color>
+    <Color x:Key="HoverDark">#242F42</Color>
+    <Color x:Key="InputBgLight">#FFFFFF</Color>
+    <Color x:Key="InputBgDark">#0E131B</Color>
+    <Color x:Key="BorderLight">#D8E1EC</Color>
+    <Color x:Key="BorderDark">#263143</Color>
+    <Color x:Key="BorderStrongLight">#B8C7D9</Color>
+    <Color x:Key="BorderStrongDark">#35445C</Color>
 
     <Color x:Key="TextPrimaryLight">#0F172A</Color>
-    <Color x:Key="TextPrimaryDark">#F8FAFC</Color>
+    <Color x:Key="TextPrimaryDark">#E6EDF7</Color>
     <Color x:Key="TextSecondaryLight">#475569</Color>
-    <Color x:Key="TextSecondaryDark">#94A3B8</Color>
+    <Color x:Key="TextSecondaryDark">#93A3B8</Color>
+    <Color x:Key="TextDimLight">#7B8CA3</Color>
+    <Color x:Key="TextDimDark">#64748B</Color>
 
     <Color x:Key="SuccessGreen">#16A34A</Color>
+    <Color x:Key="SuccessGreenDark">#22C55E</Color>
+    <Color x:Key="SuccessSoftLight">#1F16A34A</Color>
+    <Color x:Key="SuccessSoftDark">#2422C55E</Color>
     <Color x:Key="WarningAmber">#D97706</Color>
+    <Color x:Key="WarningAmberDark">#F59E0B</Color>
+    <Color x:Key="WarningSoftLight">#21D97706</Color>
+    <Color x:Key="WarningSoftDark">#26F59E0B</Color>
     <Color x:Key="DangerRed">#DC2626</Color>
+    <Color x:Key="DangerRedDark">#EF4444</Color>
+    <Color x:Key="DangerSoftLight">#1FDC2626</Color>
+    <Color x:Key="DangerSoftDark">#26EF4444</Color>
+    <Color x:Key="InfoBlue">#0284C7</Color>
+    <Color x:Key="InfoBlueDark">#38BDF8</Color>
+    <Color x:Key="InfoSoftLight">#1F0284C7</Color>
+    <Color x:Key="InfoSoftDark">#2438BDF8</Color>
 
     <Color x:Key="White">#FFFFFF</Color>
     <Color x:Key="Black">#000000</Color>

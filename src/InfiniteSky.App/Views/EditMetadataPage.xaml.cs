@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using InfiniteSky.App.ViewModels;
 using InfiniteSky.App.Views.Controls;
 
@@ -5,22 +6,52 @@ namespace InfiniteSky.App.Views;
 
 public partial class EditMetadataPage : ContentPage
 {
+    private enum SheetDetent
+    {
+        Collapsed,
+        Half,
+        Full
+    }
+
     private readonly EditMetadataViewModel _viewModel;
+    private readonly SourcesInspectorViewModel _sourcesViewModel;
     private Window? _attachedWindow;
+    private SheetDetent _sheetDetent = SheetDetent.Collapsed;
+    private bool _isUpdatingSyncSlider;
+    private CancellationTokenSource? _toastCts;
+
 #if ANDROID
     private Android.Views.View? _decorView;
 #endif
 
-    public EditMetadataPage(EditMetadataViewModel viewModel)
+    public EditMetadataPage(
+        EditMetadataViewModel viewModel,
+        SourcesInspectorViewModel sourcesViewModel)
     {
         InitializeComponent();
         _viewModel = viewModel;
+        _sourcesViewModel = sourcesViewModel;
+
+        // Prototype B (Android): Always-Visible Editor + persistent 3-detent peeking bottom Sources sheet.
+        _viewModel.IsInlineDesktopMode = true;
         BindingContext = _viewModel;
+        PeekingSourcesSheet.BindingContext = _sourcesViewModel;
+        _sourcesViewModel.AttachEditor(_viewModel);
+
+        _viewModel.FileLoaded += OnFileLoaded;
+        _viewModel.InlineSearchRequested += OnInlineSearchRequested;
+        _viewModel.InlineOpenArtRequested += OnInlineOpenArtRequested;
+        _viewModel.InlineOpenLyricsRequested += OnInlineOpenLyricsRequested;
+        _viewModel.ToastRequested += OnToastRequested;
+
+        _sourcesViewModel.PropertyChanged += OnSourcesPropertyChanged;
+        _sourcesViewModel.ScrollSyncLineRequested += OnScrollSyncLineRequested;
     }
 
     protected override void OnAppearing()
     {
         base.OnAppearing();
+        _sourcesViewModel.OnAppearing();
         AttachWindowClipboardRefresh();
         _ = _viewModel.RefreshClipboardImageStateAsync();
 #if ANDROID
@@ -31,10 +62,169 @@ public partial class EditMetadataPage : ContentPage
     protected override void OnDisappearing()
     {
         base.OnDisappearing();
+        _sourcesViewModel.OnDisappearing();
         DetachWindowClipboardRefresh();
 #if ANDROID
         DetachAndroidKeyboardListener();
 #endif
+    }
+
+    protected override void OnSizeAllocated(double width, double height)
+    {
+        base.OnSizeAllocated(width, height);
+        if (height > 0)
+        {
+            ApplySheetDetent(_sheetDetent);
+        }
+    }
+
+    private void OnFileLoaded(object? sender, string filePath)
+    {
+        _sourcesViewModel.ResetForTrack(filePath);
+    }
+
+    private async void OnInlineSearchRequested(object? sender, EventArgs e)
+    {
+        ApplySheetDetent(SheetDetent.Half);
+        await _sourcesViewModel.RunUnifiedSearchAsync();
+    }
+
+    private void OnInlineOpenArtRequested(object? sender, bool triggerFetch)
+    {
+        _sourcesViewModel.SelectTab("1");
+        ApplySheetDetent(SheetDetent.Half);
+        if (triggerFetch)
+            _ = _viewModel.FetchOnlineAlbumArtCommand.ExecuteAsync(null);
+    }
+
+    private void OnInlineOpenLyricsRequested(object? sender, string subMode)
+    {
+        _sourcesViewModel.SelectLyricsSubMode(subMode);
+        ApplySheetDetent(subMode == "sync" ? SheetDetent.Full : SheetDetent.Half);
+    }
+
+    private void OnOpenArtSheetClicked(object? sender, EventArgs e)
+    {
+        _sourcesViewModel.SelectTab("1");
+        ApplySheetDetent(SheetDetent.Half);
+        _ = _viewModel.FetchOnlineAlbumArtCommand.ExecuteAsync(null);
+    }
+
+    private void OnOpenLyricsEditClicked(object? sender, EventArgs e)
+    {
+        _sourcesViewModel.SelectLyricsSubMode("edit");
+        ApplySheetDetent(SheetDetent.Full);
+    }
+
+    private void OnSheetHandleTapped(object? sender, TappedEventArgs e)
+    {
+        var next = _sheetDetent switch
+        {
+            SheetDetent.Collapsed => SheetDetent.Half,
+            SheetDetent.Half => SheetDetent.Full,
+            _ => SheetDetent.Collapsed
+        };
+        ApplySheetDetent(next);
+    }
+
+    private void OnSheetDetentToggleClicked(object? sender, EventArgs e)
+    {
+        var next = _sheetDetent == SheetDetent.Collapsed ? SheetDetent.Half : SheetDetent.Collapsed;
+        ApplySheetDetent(next);
+    }
+
+    private void OnSheetTabClicked(object? sender, EventArgs e)
+    {
+        if (sender is Button btn && btn.CommandParameter is string tabIdx)
+        {
+            _sourcesViewModel.SelectTab(tabIdx);
+            if (_sheetDetent == SheetDetent.Collapsed)
+            {
+                ApplySheetDetent(SheetDetent.Half);
+            }
+        }
+    }
+
+    private void ApplySheetDetent(SheetDetent detent)
+    {
+        _sheetDetent = detent;
+        var viewportHeight = RootOverlayGrid.Height > 0 ? RootOverlayGrid.Height : Height;
+        if (viewportHeight <= 0) viewportHeight = 760;
+
+        switch (detent)
+        {
+            case SheetDetent.Collapsed:
+                PeekingSourcesSheet.HeightRequest = 46;
+                SheetBodyContainer.IsVisible = false;
+                SheetDetentButton.Text = "▲";
+                break;
+            case SheetDetent.Half:
+                PeekingSourcesSheet.HeightRequest = Math.Max(300, viewportHeight * 0.54);
+                SheetBodyContainer.IsVisible = true;
+                SheetDetentButton.Text = "▼";
+                break;
+            case SheetDetent.Full:
+                PeekingSourcesSheet.HeightRequest = Math.Max(420, viewportHeight * 0.90);
+                SheetBodyContainer.IsVisible = true;
+                SheetDetentButton.Text = "▼";
+                break;
+        }
+    }
+
+    private void OnSourcesPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(SourcesInspectorViewModel.SyncSliderValue))
+        {
+            MainThread.BeginInvokeOnMainThread(() =>
+            {
+                _isUpdatingSyncSlider = true;
+                try
+                {
+                    MobileSyncSlider.Value = _sourcesViewModel.SyncSliderValue;
+                }
+                finally
+                {
+                    _isUpdatingSyncSlider = false;
+                }
+            });
+        }
+    }
+
+    private void OnMobileSyncSliderValueChanged(object? sender, ValueChangedEventArgs e)
+    {
+        if (_isUpdatingSyncSlider) return;
+        _sourcesViewModel.ApplySyncSliderFromUser(e.NewValue);
+    }
+
+    private void OnScrollSyncLineRequested(object? sender, int index)
+    {
+        if (index < 0 || index >= _sourcesViewModel.SyncLines.Count) return;
+        MainThread.BeginInvokeOnMainThread(() =>
+        {
+            MobileSyncLinesCollection.ScrollTo(index, position: ScrollToPosition.Center, animate: true);
+        });
+    }
+
+    private void OnToastRequested(object? sender, string message)
+    {
+        if (string.IsNullOrWhiteSpace(message)) return;
+        MainThread.BeginInvokeOnMainThread(async () =>
+        {
+            _toastCts?.Cancel();
+            _toastCts?.Dispose();
+            _toastCts = new CancellationTokenSource();
+            var ct = _toastCts.Token;
+
+            MobileToastLabel.Text = message;
+            MobileToastBorder.IsVisible = true;
+            try
+            {
+                await Task.Delay(2600, ct);
+                if (!ct.IsCancellationRequested)
+                    MobileToastBorder.IsVisible = false;
+            }
+            catch (OperationCanceledException) { }
+        });
     }
 
     private void AttachWindowClipboardRefresh()
@@ -66,6 +256,12 @@ public partial class EditMetadataPage : ContentPage
 
     protected override bool OnBackButtonPressed()
     {
+        if (_sheetDetent != SheetDetent.Collapsed)
+        {
+            ApplySheetDetent(SheetDetent.Collapsed);
+            return true;
+        }
+
         if (_viewModel.HasUnsavedChanges)
         {
             MainThread.BeginInvokeOnMainThread(async () =>
@@ -132,9 +328,15 @@ public partial class EditMetadataPage : ContentPage
     private void OnAndroidGlobalLayout(object? sender, EventArgs e)
     {
         if (_decorView == null) return;
-        var insets = AndroidX.Core.View.ViewCompat.GetRootWindowInsets(_decorView);
-        bool imeVisible = insets?.IsVisible(AndroidX.Core.View.WindowInsetsCompat.Type.Ime()) ?? false;
-        _viewModel.IsBottomBarVisible = !imeVisible;
+        var rect = new Android.Graphics.Rect();
+        _decorView.GetWindowVisibleDisplayFrame(rect);
+        var screenHeight = _decorView.RootView?.Height ?? 0;
+        if (screenHeight <= 0) return;
+
+        var keypadHeight = screenHeight - rect.Bottom;
+        bool isKeyboardOpen = keypadHeight > screenHeight * 0.15;
+        _viewModel.IsBottomBarVisible = !isKeyboardOpen;
+        PeekingSourcesSheet.IsVisible = !isKeyboardOpen || _sheetDetent != SheetDetent.Collapsed;
     }
 #endif
 }

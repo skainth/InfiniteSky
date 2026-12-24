@@ -36,11 +36,11 @@
                       PositionChanged="OnCarouselPositionChanged">
             <CarouselView.ItemTemplate>
                 <DataTemplate>
-                    <Grid Padding="8" VerticalOptions="Center" HorizontalOptions="Center">
+                    <Grid Padding="12" VerticalOptions="Fill" HorizontalOptions="Fill">
                         <Image Source="{Binding DisplayImageSource}"
                                Aspect="AspectFit"
-                               MaximumHeightRequest="520"
-                               MaximumWidthRequest="520" />
+                               HorizontalOptions="Center"
+                               VerticalOptions="Center" />
                     </Grid>
                 </DataTemplate>
             </CarouselView.ItemTemplate>
@@ -69,7 +69,7 @@
                 </HorizontalStackLayout>
 
                 <Label x:Name="ResizeNoticeLabel"
-                       Text="ℹ Exceeds 2 MB — will auto-resize to ≤1200 px width before saving."
+                       Text="ℹ Exceeds 3 MB — will auto-resize to ≤1200 px width before saving."
                        FontSize="12"
                        TextColor="#FBBF24"
                        IsVisible="False" />

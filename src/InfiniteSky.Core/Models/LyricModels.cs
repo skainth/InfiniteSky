@@ -18,6 +18,16 @@ public class LyricCandidate
     public string AlbumName { get; set; } = string.Empty;
     public double? DurationSeconds { get; set; }
     public double? DurationDeltaSeconds { get; set; }
+    /// <summary>
+    /// Signed difference (candidate duration - local file duration) in seconds.
+    /// Positive means lyrics are longer than the local file; negative means lyrics are shorter.
+    /// </summary>
+    public double? SignedDurationDeltaSeconds { get; set; }
+    /// <summary>
+    /// Suggested LRC offset in milliseconds (local duration - candidate duration) when time-synced
+    /// and |delta| >= 0.5s. Positive shifts lyrics later; negative shifts lyrics earlier.
+    /// </summary>
+    public int? SuggestedOffsetMs { get; set; }
     public DurationToleranceBand DurationBand { get; set; } = DurationToleranceBand.Unknown;
     public bool IsTimeSynced { get; set; }
     public bool IsPartial { get; set; }

@@ -41,7 +41,8 @@ public class LibraryScannerService : ILibraryScanner
 
     public async Task<ScanProgress> ScanAllFoldersAsync(
         IProgress<ScanProgress>? progress = null,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        bool forceRescan = false)
     {
         var settings = await _settingsService.LoadAsync(ct).ConfigureAwait(false);
         var aggregate = new ScanProgress();
@@ -68,7 +69,7 @@ public class LibraryScannerService : ILibraryScanner
                 });
             });
 
-            var result = await ScanFolderAsync(folder, folderProgress, ct).ConfigureAwait(false);
+            var result = await ScanFolderAsync(folder, folderProgress, ct, forceRescan).ConfigureAwait(false);
 
             aggregate.ScannedFiles += result.ScannedFiles;
             aggregate.AddedFiles += result.AddedFiles;
@@ -101,7 +102,8 @@ public class LibraryScannerService : ILibraryScanner
     public async Task<ScanProgress> ScanFolderAsync(
         SourceFolderConfig folder,
         IProgress<ScanProgress>? progress = null,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        bool forceRescan = false)
     {
         if (folder == null)
             throw new ArgumentNullException(nameof(folder));
@@ -175,7 +177,8 @@ public class LibraryScannerService : ILibraryScanner
 
             if (existingByPath.TryGetValue(normalizedFilePath, out var existing))
             {
-                if (existing.FileSizeBytes == fileSize &&
+                if (!forceRescan &&
+                    existing.FileSizeBytes == fileSize &&
                     Math.Abs((EnsureUtc(existing.LastModifiedUtc) - lastModifiedUtc).TotalMilliseconds) < 10)
                 {
                     state.SkippedUnchangedFiles++;
@@ -184,8 +187,16 @@ public class LibraryScannerService : ILibraryScanner
                     continue;
                 }
 
-                // File modified: re-read summary tags and preserve original DateAddedUtc.
+                // File modified (or explicit Refresh force-rescan): re-read summary tags and preserve original DateAddedUtc.
                 var summary = await ReadSummaryTagsAsync(normalizedFilePath, ct).ConfigureAwait(false);
+                if (forceRescan && !HasSummaryChanged(existing, normalizedFilePath, normalizedRoot, fileSize, lastModifiedUtc, summary))
+                {
+                    state.SkippedUnchangedFiles++;
+                    state.ScannedFiles++;
+                    ReportThrottled(progress, state);
+                    continue;
+                }
+
                 ApplySummaryToRecord(existing, normalizedFilePath, normalizedRoot, fileSize, lastModifiedUtc, summary);
                 toUpdate.Add(existing);
                 discoveredArtists.AddRange(summary.ArtistTokens);
@@ -269,7 +280,8 @@ public class LibraryScannerService : ILibraryScanner
         AudioFormat? formatFilter = null,
         TrackSortOrder sortOrder = TrackSortOrder.DateAddedNewest,
         LyricsFilter lyricsFilter = LyricsFilter.All,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        LibraryHealthFilter healthFilter = LibraryHealthFilter.All)
     {
         var conn = await _database.GetConnectionAsync(ct).ConfigureAwait(false);
         var settings = await _settingsService.LoadAsync(ct).ConfigureAwait(false);
@@ -329,6 +341,16 @@ public class LibraryScannerService : ILibraryScanner
             filtered = filtered.Where(r => !r.HasLyrics);
         }
 
+        filtered = healthFilter switch
+        {
+            LibraryHealthFilter.NeedsTags => filtered.Where(r =>
+                string.IsNullOrWhiteSpace(r.Title) || string.IsNullOrWhiteSpace(r.Artists)),
+            LibraryHealthFilter.NoArt => filtered.Where(r => !r.HasEmbeddedArt),
+            LibraryHealthFilter.NoLyrics => filtered.Where(r => !r.HasLyrics),
+            LibraryHealthFilter.UnsyncedLyrics => filtered.Where(r => r.HasLyrics && !r.HasSyncedLyrics),
+            _ => filtered
+        };
+
         if (!string.IsNullOrWhiteSpace(searchQuery))
         {
             var needle = searchQuery.Trim();
@@ -383,6 +405,68 @@ public class LibraryScannerService : ILibraryScanner
             return null;
 
         var settings = await _settingsService.LoadAsync(ct).ConfigureAwait(false);
+        var pathComparer = GetPathComparer();
+        var folderMap = new Dictionary<string, SourceFolderConfig>(pathComparer);
+        foreach (var sf in settings.SourceFolders)
+        {
+            if (!string.IsNullOrWhiteSpace(sf.Path))
+            {
+                folderMap[NormalizePath(sf.Path)] = sf;
+            }
+        }
+
+        var (isAccessible, isReadOnly) = ResolveFolderFlags(record.SourceFolderPath, folderMap);
+        return record.ToTrackItem(isAccessible, isReadOnly);
+    }
+
+    public async Task<TrackItem?> RefreshTrackFromDiskAsync(string filePath, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(filePath))
+            return null;
+
+        var normalized = NormalizePath(filePath);
+        FileInfo fileInfo;
+        try
+        {
+            fileInfo = new FileInfo(normalized);
+            if (!fileInfo.Exists)
+                return null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+
+        var conn = await _database.GetConnectionAsync(ct).ConfigureAwait(false);
+        var settings = await _settingsService.LoadAsync(ct).ConfigureAwait(false);
+        var existing = await FindTrackRecordByPathAsync(conn, normalized).ConfigureAwait(false);
+
+        var fileSize = fileInfo.Length;
+        var lastModifiedUtc = EnsureUtc(fileInfo.LastWriteTimeUtc);
+        var summary = await ReadSummaryTagsAsync(normalized, ct).ConfigureAwait(false);
+        var sourceFolderPath = FindBestOwningSourceFolder(normalized, settings.SourceFolders)
+            ?? existing?.SourceFolderPath
+            ?? NormalizePath(Path.GetDirectoryName(normalized) ?? string.Empty);
+
+        var record = existing ?? new TrackRecord
+        {
+            DateAddedUtc = ComputeDateAddedUtc(fileInfo, isFirstScanOfFolder: false, IsWindowsPlatform())
+        };
+
+        ApplySummaryToRecord(record, normalized, sourceFolderPath, fileSize, lastModifiedUtc, summary);
+
+        await conn.RunInTransactionAsync(syncConn =>
+        {
+            if (record.Id > 0)
+                syncConn.Update(record);
+            else
+                syncConn.Insert(record);
+
+            var nowUtc = DateTime.UtcNow;
+            UpsertSuggestionBatch(syncConn, ArtistCategory, summary.ArtistTokens, nowUtc);
+            UpsertSuggestionBatch(syncConn, GenreCategory, summary.GenreTokens, nowUtc);
+        }).ConfigureAwait(false);
+
         var pathComparer = GetPathComparer();
         var folderMap = new Dictionary<string, SourceFolderConfig>(pathComparer);
         foreach (var sf in settings.SourceFolders)
@@ -986,6 +1070,31 @@ public class LibraryScannerService : ILibraryScanner
         record.HasSyncedLyrics = summary.HasSyncedLyrics;
         record.MusicBrainzRecordingId = summary.MusicBrainzRecordingId;
         record.AcoustId = summary.AcoustId;
+    }
+
+    private static bool HasSummaryChanged(
+        TrackRecord existing,
+        string normalizedFilePath,
+        string normalizedSourceFolder,
+        long fileSizeBytes,
+        DateTime lastModifiedUtc,
+        TagSummary summary)
+    {
+        return existing.FileSizeBytes != fileSizeBytes ||
+               Math.Abs((EnsureUtc(existing.LastModifiedUtc) - lastModifiedUtc).TotalMilliseconds) >= 10 ||
+               !string.Equals(existing.SourceFolderPath, normalizedSourceFolder, StringComparison.Ordinal) ||
+               !string.Equals(existing.FileName, Path.GetFileName(normalizedFilePath), StringComparison.Ordinal) ||
+               !string.Equals(existing.Title, summary.Title, StringComparison.Ordinal) ||
+               !string.Equals(existing.Artists, summary.ArtistsDisplay, StringComparison.Ordinal) ||
+               !string.Equals(existing.Album, summary.Album, StringComparison.Ordinal) ||
+               !string.Equals(existing.Genre, summary.GenreDisplay, StringComparison.Ordinal) ||
+               existing.BitrateKbps != summary.BitrateKbps ||
+               Math.Abs(existing.DurationSeconds - summary.DurationSeconds) >= 0.01 ||
+               existing.HasEmbeddedArt != summary.HasEmbeddedArt ||
+               existing.HasLyrics != summary.HasLyrics ||
+               existing.HasSyncedLyrics != summary.HasSyncedLyrics ||
+               !string.Equals(existing.MusicBrainzRecordingId, summary.MusicBrainzRecordingId, StringComparison.Ordinal) ||
+               !string.Equals(existing.AcoustId, summary.AcoustId, StringComparison.Ordinal);
     }
 
     private static DateTime ComputeDateAddedUtc(

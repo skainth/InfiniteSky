@@ -1,42 +1,338 @@
+using System.Collections.ObjectModel;
 using InfiniteSky.App.ViewModels;
 using InfiniteSky.App.Views.Controls;
 using InfiniteSky.Core.Models;
 
 namespace InfiniteSky.App.Views;
 
+public sealed class CommandPaletteItem
+{
+    public string Title { get; init; } = string.Empty;
+    public string Shortcut { get; init; } = string.Empty;
+    public bool HasShortcut => !string.IsNullOrWhiteSpace(Shortcut);
+    public Action Execute { get; init; } = () => { };
+}
+
 public partial class DesktopMainPage : ContentPage
 {
     private readonly HomeViewModel _homeViewModel;
     private readonly EditMetadataViewModel _editViewModel;
+    private readonly SourcesInspectorViewModel _sourcesViewModel;
+
     private bool _suppressSelectionChanged;
+    private bool _isUpdatingSyncSlider;
+    private bool _isNarrowMode;
+    private bool _isNarrowDrawerOpen;
     private CancellationTokenSource? _toastCts;
     private Window? _attachedWindow;
+
+    private readonly List<CommandPaletteItem> _allPaletteCommands = new();
+    private readonly ObservableCollection<CommandPaletteItem> _filteredPaletteCommands = new();
+
 #if WINDOWS
     private bool _clipboardListenerAttached;
+    private bool _windowsKeyHooked;
+    private bool _windowsDropHooked;
+    private bool _windowsCloseHooked;
+    private bool _allowWindowClose;
 #endif
 
-    public DesktopMainPage(HomeViewModel homeViewModel, EditMetadataViewModel editViewModel)
+    public DesktopMainPage(
+        HomeViewModel homeViewModel,
+        EditMetadataViewModel editViewModel,
+        SourcesInspectorViewModel sourcesViewModel)
     {
         InitializeComponent();
         _homeViewModel = homeViewModel;
         _editViewModel = editViewModel;
+        _sourcesViewModel = sourcesViewModel;
         _editViewModel.IsInlineDesktopMode = true;
 
         LeftPaneGrid.BindingContext = _homeViewModel;
-        RightPaneGrid.BindingContext = _editViewModel;
+        CenterPaneGrid.BindingContext = _editViewModel;
+        RightPaneGrid.BindingContext = _sourcesViewModel;
+        _sourcesViewModel.AttachEditor(_editViewModel);
 
+        // Library & Editor events
         _homeViewModel.ScrollToTrackRequested += OnScrollToTrackRequested;
         _homeViewModel.StatusToastRequested += OnToastRequested;
         _editViewModel.FileSaved += OnInlineFileSaved;
         _editViewModel.ToastRequested += OnToastRequested;
         _editViewModel.RemoveMissingTrackRequested += OnRemoveMissingTrackRequested;
         _editViewModel.RescanLibraryRequested += OnRescanLibraryRequested;
+
+        // Inline Sources Inspector events (Zero-Modal Desktop Workbench)
+        _editViewModel.InlineSearchRequested += OnInlineSearchRequested;
+        _editViewModel.InlineOpenArtRequested += OnInlineOpenArtRequested;
+        _editViewModel.InlineOpenLyricsRequested += OnInlineOpenLyricsRequested;
+
+        // Sources Inspector sync slider & auto-scroll hooks
+        _sourcesViewModel.PropertyChanged += OnSourcesViewModelPropertyChanged;
+        _sourcesViewModel.ScrollSyncLineRequested += OnScrollSyncLineRequested;
+        _sourcesViewModel.ScrollPreviewLineRequested += OnScrollPreviewLineRequested;
+
+        InitializeCommandPalette();
+        UpdateThemeButtonLabel();
     }
 
-    private void OnToastRequested(object? sender, string message)
+    // ==================== INLINE SOURCES INSPECTOR ROUTING ====================
+    private async void OnInlineSearchRequested(object? sender, EventArgs e)
     {
-        ShowToast(message, isWarning: message.StartsWith("⚠", StringComparison.Ordinal));
+        EnsureSourcesVisible();
+        await _sourcesViewModel.RunUnifiedSearchAsync();
     }
+
+    private void OnInlineOpenArtRequested(object? sender, bool triggerFetch)
+    {
+        EnsureSourcesVisible();
+        _sourcesViewModel.SelectTab("1");
+        if (triggerFetch)
+            _ = _editViewModel.FetchOnlineAlbumArtCommand.ExecuteAsync(null);
+    }
+
+    private void OnInlineOpenLyricsRequested(object? sender, string subMode)
+    {
+        EnsureSourcesVisible();
+        _sourcesViewModel.SelectLyricsSubMode(subMode);
+    }
+
+    private void EnsureSourcesVisible()
+    {
+        if (_isNarrowMode && !_isNarrowDrawerOpen)
+        {
+            _isNarrowDrawerOpen = true;
+            ApplyResponsiveLayout();
+        }
+    }
+
+    // ==================== RESPONSIVE 3-COLUMN / NARROW DRAWER LAYOUT ====================
+    protected override void OnSizeAllocated(double width, double height)
+    {
+        base.OnSizeAllocated(width, height);
+        if (width <= 0) return;
+
+        bool shouldBeNarrow = width < 1024;
+        if (shouldBeNarrow != _isNarrowMode)
+        {
+            _isNarrowMode = shouldBeNarrow;
+            if (!_isNarrowMode)
+                _isNarrowDrawerOpen = false;
+            ApplyResponsiveLayout();
+        }
+    }
+
+    private void ApplyResponsiveLayout()
+    {
+        if (_isNarrowMode)
+        {
+            ToggleSourcesDrawerButton.IsVisible = true;
+            if (_isNarrowDrawerOpen)
+            {
+                WorkbenchGrid.ColumnDefinitions = new ColumnDefinitionCollection
+                {
+                    new ColumnDefinition(new GridLength(260)),
+                    new ColumnDefinition(GridLength.Star),
+                    new ColumnDefinition(new GridLength(360))
+                };
+                RightPaneContainer.IsVisible = true;
+                ToggleSourcesDrawerButton.Text = "Hide Sources";
+            }
+            else
+            {
+                WorkbenchGrid.ColumnDefinitions = new ColumnDefinitionCollection
+                {
+                    new ColumnDefinition(new GridLength(270)),
+                    new ColumnDefinition(GridLength.Star),
+                    new ColumnDefinition(new GridLength(0))
+                };
+                RightPaneContainer.IsVisible = false;
+                ToggleSourcesDrawerButton.Text = "Sources";
+            }
+        }
+        else
+        {
+            ToggleSourcesDrawerButton.IsVisible = false;
+            RightPaneContainer.IsVisible = true;
+            WorkbenchGrid.ColumnDefinitions = new ColumnDefinitionCollection
+            {
+                new ColumnDefinition(new GridLength(290)),
+                new ColumnDefinition(GridLength.Star),
+                new ColumnDefinition(new GridLength(390))
+            };
+        }
+    }
+
+    private void OnToggleSourcesDrawerClicked(object? sender, EventArgs e)
+    {
+        _isNarrowDrawerOpen = !_isNarrowDrawerOpen;
+        ApplyResponsiveLayout();
+    }
+
+    // ==================== SYNC SLIDER & AUTO-SCROLL GUARDRAILS ====================
+    private void OnSourcesViewModelPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(SourcesInspectorViewModel.SyncSliderValue))
+        {
+            MainThread.BeginInvokeOnMainThread(() =>
+            {
+                _isUpdatingSyncSlider = true;
+                try
+                {
+                    SyncOffsetSlider.Value = _sourcesViewModel.SyncSliderValue;
+                }
+                finally
+                {
+                    _isUpdatingSyncSlider = false;
+                }
+            });
+        }
+    }
+
+    private void OnSyncSliderValueChanged(object? sender, ValueChangedEventArgs e)
+    {
+        if (_isUpdatingSyncSlider) return;
+        _sourcesViewModel.ApplySyncSliderFromUser(e.NewValue);
+    }
+
+    private void OnSyncLyricsScrolled(object? sender, ItemsViewScrolledEventArgs e)
+    {
+        if (Math.Abs(e.VerticalDelta) > 2)
+            _sourcesViewModel.NotifySyncManualScroll();
+    }
+
+    private void OnPreviewLyricsScrolled(object? sender, ItemsViewScrolledEventArgs e)
+    {
+        if (Math.Abs(e.VerticalDelta) > 2)
+            _sourcesViewModel.NotifyPreviewManualScroll();
+    }
+
+    private void OnScrollSyncLineRequested(object? sender, int index)
+    {
+        MainThread.BeginInvokeOnMainThread(() =>
+        {
+            try
+            {
+                if (index >= 0 && index < _sourcesViewModel.SyncLines.Count)
+                    SyncLyricsCollection.ScrollTo(index, position: ScrollToPosition.Center, animate: true);
+            }
+            catch { }
+        });
+    }
+
+    private void OnScrollPreviewLineRequested(object? sender, int index)
+    {
+        MainThread.BeginInvokeOnMainThread(() =>
+        {
+            try
+            {
+                if (index >= 0 && index < _sourcesViewModel.LivePreviewLines.Count)
+                    LyricsPreviewCollection.ScrollTo(index, position: ScrollToPosition.Center, animate: true);
+            }
+            catch { }
+        });
+    }
+
+    // ==================== COMMAND PALETTE (Ctrl+K) ====================
+    private void InitializeCommandPalette()
+    {
+        _allPaletteCommands.Clear();
+        _allPaletteCommands.AddRange(new[]
+        {
+            new CommandPaletteItem { Title = "🔍 Search Track (Identify + Art + Lyrics)", Shortcut = "Search", Execute = () => OnInlineSearchRequested(this, EventArgs.Empty) },
+            new CommandPaletteItem { Title = "💾 Save Changes", Shortcut = "Ctrl+S", Execute = () => OnSaveShortcutClicked(this, EventArgs.Empty) },
+            new CommandPaletteItem { Title = "✓ Apply Top Match Candidate", Shortcut = "Ctrl+Enter", Execute = () => _ = _sourcesViewModel.ApplyTopCandidateAsync() },
+            new CommandPaletteItem { Title = "🎯 Sources: Match Tab", Shortcut = "Ctrl+1", Execute = () => { EnsureSourcesVisible(); _sourcesViewModel.SelectTab("0"); } },
+            new CommandPaletteItem { Title = "🖼 Sources: Album Art Tab", Shortcut = "Ctrl+2", Execute = () => { EnsureSourcesVisible(); _sourcesViewModel.SelectTab("1"); } },
+            new CommandPaletteItem { Title = "♪ Sources: Lyrics Results", Shortcut = "Ctrl+3", Execute = () => { EnsureSourcesVisible(); _sourcesViewModel.SelectLyricsSubMode("results"); } },
+            new CommandPaletteItem { Title = "✏ Sources: Edit Lyrics Text", Shortcut = "", Execute = () => { EnsureSourcesVisible(); _sourcesViewModel.SelectLyricsSubMode("edit"); } },
+            new CommandPaletteItem { Title = "⏱ Sources: Sync Lyrics Timing", Shortcut = "", Execute = () => { EnsureSourcesVisible(); _sourcesViewModel.SelectLyricsSubMode("sync"); } },
+            new CommandPaletteItem { Title = "🔍 Find Album Art Online", Shortcut = "", Execute = () => OnInlineOpenArtRequested(this, true) },
+            new CommandPaletteItem { Title = "ℹ Toggle File Details & Audio Specs", Shortcut = "", Execute = () => _editViewModel.ToggleTechDetailsCommand.Execute(null) },
+            new CommandPaletteItem { Title = "▶ Play / Pause Audio", Shortcut = "Space", Execute = () => OnPlayPauseShortcutClicked(this, EventArgs.Empty) },
+            new CommandPaletteItem { Title = "↓ Select Next Track", Shortcut = "Alt+↓", Execute = () => _ = SelectAdjacentTrackAsync(+1) },
+            new CommandPaletteItem { Title = "↑ Select Previous Track", Shortcut = "Alt+↑", Execute = () => _ = SelectAdjacentTrackAsync(-1) },
+            new CommandPaletteItem { Title = "🔎 Focus Library Search", Shortcut = "Ctrl+F", Execute = () => DesktopSearchBar.Focus() },
+            new CommandPaletteItem { Title = "↻ Refresh / Rescan Folders", Shortcut = "F5", Execute = () => OnRefreshMenuClicked(this, EventArgs.Empty) },
+            new CommandPaletteItem { Title = "🌗 Toggle Dark / Light Theme", Shortcut = "", Execute = () => OnToggleThemeClicked(this, EventArgs.Empty) },
+            new CommandPaletteItem { Title = "+ Add Source Folder…", Shortcut = "", Execute = () => OnAddFolderMenuClicked(this, EventArgs.Empty) },
+            new CommandPaletteItem { Title = "🔑 Sources & API Keys", Shortcut = "", Execute = () => OnSourcesMenuClicked(this, EventArgs.Empty) },
+            new CommandPaletteItem { Title = "⚙ Settings & Folders", Shortcut = "", Execute = () => OnSettingsMenuClicked(this, EventArgs.Empty) }
+        });
+
+        CmdPaletteCollection.ItemsSource = _filteredPaletteCommands;
+        FilterCommandPalette(string.Empty);
+    }
+
+    private void FilterCommandPalette(string query)
+    {
+        _filteredPaletteCommands.Clear();
+        var q = query?.Trim() ?? string.Empty;
+        foreach (var item in _allPaletteCommands)
+        {
+            if (string.IsNullOrEmpty(q) || item.Title.Contains(q, StringComparison.OrdinalIgnoreCase))
+                _filteredPaletteCommands.Add(item);
+        }
+    }
+
+    private void OnOpenCommandPaletteClicked(object? sender, EventArgs e)
+    {
+        if (CommandPaletteOverlay.IsVisible)
+        {
+            CloseCommandPalette();
+            return;
+        }
+
+        CmdPaletteEntry.Text = string.Empty;
+        FilterCommandPalette(string.Empty);
+        CommandPaletteOverlay.IsVisible = true;
+        MainThread.BeginInvokeOnMainThread(() => CmdPaletteEntry.Focus());
+    }
+
+    private void CloseCommandPalette()
+    {
+        CommandPaletteOverlay.IsVisible = false;
+        CmdPaletteCollection.SelectedItem = null;
+    }
+
+    private void OnCloseCommandPaletteClicked(object? sender, EventArgs e) => CloseCommandPalette();
+
+    private void OnCommandPaletteTextChanged(object? sender, TextChangedEventArgs e)
+        => FilterCommandPalette(e.NewTextValue ?? string.Empty);
+
+    private void OnCommandPaletteSubmitted(object? sender, EventArgs e)
+    {
+        var first = _filteredPaletteCommands.FirstOrDefault();
+        CloseCommandPalette();
+        first?.Execute();
+    }
+
+    private void OnCommandPaletteItemSelected(object? sender, SelectionChangedEventArgs e)
+    {
+        if (e.CurrentSelection.FirstOrDefault() is CommandPaletteItem item)
+        {
+            CloseCommandPalette();
+            item.Execute();
+        }
+    }
+
+    // ==================== THEME TOGGLE ====================
+    private void OnToggleThemeClicked(object? sender, EventArgs e)
+    {
+        if (Application.Current == null) return;
+        var current = Application.Current.RequestedTheme;
+        Application.Current.UserAppTheme = current == AppTheme.Dark ? AppTheme.Light : AppTheme.Dark;
+        UpdateThemeButtonLabel();
+    }
+
+    private void UpdateThemeButtonLabel()
+    {
+        var isDark = (Application.Current?.RequestedTheme ?? AppTheme.Light) == AppTheme.Dark;
+        ThemeToggleButton.Text = isDark ? "☀ Light" : "🌙 Dark";
+    }
+
+    // ==================== TOAST & LIBRARY EVENTS ====================
+    private void OnToastRequested(object? sender, string message)
+        => ShowToast(message, isWarning: message.StartsWith("⚠", StringComparison.Ordinal));
 
     private void ShowToast(string message, bool isWarning = false)
     {
@@ -52,7 +348,7 @@ public partial class DesktopMainPage : ContentPage
             try
             {
                 ToastLabel.Text = message;
-                ToastBorder.Stroke = isWarning ? Color.FromArgb("#D97706") : Color.FromArgb("#16A34A");
+                ToastBorder.Stroke = isWarning ? Color.FromArgb("#F59E0B") : Color.FromArgb("#14B8A6");
                 ToastBorder.IsVisible = true;
                 await ToastBorder.FadeToAsync(1, 140);
                 await Task.Delay(3400, ct);
@@ -62,24 +358,39 @@ public partial class DesktopMainPage : ContentPage
                     ToastBorder.IsVisible = false;
                 }
             }
-            catch (OperationCanceledException)
-            {
-                // Replaced by newer toast.
-            }
-            catch
-            {
-                // Ignore transient UI animation failures.
-            }
+            catch (OperationCanceledException) { }
+            catch { }
         });
     }
 
     private void OnScrollToTrackRequested(object? sender, TrackItem track)
     {
-        MainThread.BeginInvokeOnMainThread(() =>
+        ScrollTrackIntoViewDeferred(track, ScrollToPosition.MakeVisible);
+    }
+
+    private void ScrollTrackIntoViewDeferred(TrackItem track, ScrollToPosition position = ScrollToPosition.MakeVisible)
+    {
+        MainThread.BeginInvokeOnMainThread(async () =>
         {
+            // Yield briefly so WinUI 3 ListView finishes layout after ObservableCollection updates/replacements.
+            await Task.Delay(60);
             try
             {
-                DesktopTracksCollection.ScrollTo(track, position: ScrollToPosition.Center, animate: true);
+                if (!_homeViewModel.Tracks.Contains(track))
+                    return;
+
+                _suppressSelectionChanged = true;
+                try
+                {
+                    _homeViewModel.SelectedTrack = track;
+                    DesktopTracksCollection.SelectedItem = track;
+                }
+                finally
+                {
+                    _suppressSelectionChanged = false;
+                }
+
+                DesktopTracksCollection.ScrollTo(track, position: position, animate: false);
             }
             catch { }
         });
@@ -92,13 +403,21 @@ public partial class DesktopMainPage : ContentPage
         try
         {
             selected = await _homeViewModel.RefreshAndSelectTrackAsync(savedFilePath);
+            DesktopTracksCollection.SelectedItem = selected;
         }
         finally
         {
             _suppressSelectionChanged = false;
         }
 
-        await _editViewModel.LoadFileAsync(selected?.FilePath ?? savedFilePath);
+        if (selected != null)
+        {
+            ScrollTrackIntoViewDeferred(selected, ScrollToPosition.MakeVisible);
+        }
+
+        var pathToLoad = selected?.FilePath ?? savedFilePath;
+        await _editViewModel.LoadFileAsync(pathToLoad);
+        _sourcesViewModel.ResetForTrack(pathToLoad);
     }
 
     private async void OnRemoveMissingTrackRequested(object? sender, string missingFilePath)
@@ -112,6 +431,7 @@ public partial class DesktopMainPage : ContentPage
         {
             _suppressSelectionChanged = false;
         }
+        _sourcesViewModel.ResetForTrack(null);
         ShowToast($"✓ Removed stale entry: {Path.GetFileName(missingFilePath)}");
     }
 
@@ -121,12 +441,15 @@ public partial class DesktopMainPage : ContentPage
         if (!string.IsNullOrWhiteSpace(_editViewModel.FilePath) && File.Exists(_editViewModel.FilePath))
         {
             await _editViewModel.LoadFileAsync(_editViewModel.FilePath);
+            _sourcesViewModel.ResetForTrack(_editViewModel.FilePath);
         }
     }
 
+    // ==================== PAGE LIFECYCLE ====================
     protected override async void OnAppearing()
     {
         base.OnAppearing();
+        _sourcesViewModel.OnAppearing();
         var pendingPath = HomeViewModel.PendingSelectedFilePath;
 
         _suppressSelectionChanged = true;
@@ -142,12 +465,14 @@ public partial class DesktopMainPage : ContentPage
         if (!string.IsNullOrWhiteSpace(pendingPath) && File.Exists(pendingPath))
         {
             await _editViewModel.LoadFileAsync(pendingPath);
+            _sourcesViewModel.ResetForTrack(pendingPath);
         }
         else if (!string.IsNullOrWhiteSpace(_editViewModel.FilePath) &&
                  !_editViewModel.HasUnsavedChanges &&
                  !_homeViewModel.Tracks.Any(t => string.Equals(t.FilePath, _editViewModel.FilePath, StringComparison.OrdinalIgnoreCase)))
         {
             await _editViewModel.ClearSelectionAsync();
+            _sourcesViewModel.ResetForTrack(null);
         }
 
 #if WINDOWS
@@ -163,6 +488,7 @@ public partial class DesktopMainPage : ContentPage
     protected override void OnDisappearing()
     {
         base.OnDisappearing();
+        _sourcesViewModel.OnDisappearing();
         DetachWindowClipboardRefresh();
 #if WINDOWS
         DetachWindowsClipboardListener();
@@ -190,49 +516,9 @@ public partial class DesktopMainPage : ContentPage
     }
 
     private void OnWindowActivatedForClipboard(object? sender, EventArgs e)
-    {
-        _ = _editViewModel.RefreshClipboardImageStateAsync();
-    }
+        => _ = _editViewModel.RefreshClipboardImageStateAsync();
 
-#if WINDOWS
-    private void AttachWindowsClipboardListener()
-    {
-        if (_clipboardListenerAttached)
-            return;
-
-        try
-        {
-            Windows.ApplicationModel.DataTransfer.Clipboard.ContentChanged += OnWindowsClipboardContentChanged;
-            _clipboardListenerAttached = true;
-        }
-        catch
-        {
-            // Fallback to Window.Activated refresh if clipboard change hook is unavailable.
-        }
-    }
-
-    private void DetachWindowsClipboardListener()
-    {
-        if (!_clipboardListenerAttached)
-            return;
-
-        try
-        {
-            Windows.ApplicationModel.DataTransfer.Clipboard.ContentChanged -= OnWindowsClipboardContentChanged;
-        }
-        catch
-        {
-            // Ignore cleanup failure.
-        }
-        _clipboardListenerAttached = false;
-    }
-
-    private void OnWindowsClipboardContentChanged(object? sender, object e)
-    {
-        _ = _editViewModel.RefreshClipboardImageStateAsync();
-    }
-#endif
-
+    // ==================== TRACK SELECTION & ADJACENT NAVIGATION ====================
     private async void OnDesktopTrackSelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
         if (_suppressSelectionChanged)
@@ -240,38 +526,77 @@ public partial class DesktopMainPage : ContentPage
 
         if (e.CurrentSelection.FirstOrDefault() is TrackItem track && track.IsFolderAccessible)
         {
-            if (string.Equals(track.FilePath, _editViewModel.FilePath, StringComparison.OrdinalIgnoreCase) &&
-                !_editViewModel.IsFileMissing)
-            {
-                return;
-            }
-
-            if (_editViewModel.HasUnsavedChanges)
-            {
-                var discard = await _editViewModel.ConfirmDiscardIfDirtyAsync();
-                if (!discard)
-                {
-                    // Restore visual selection back to the track currently being edited.
-                    var currentTrack = _homeViewModel.Tracks.FirstOrDefault(t =>
-                        string.Equals(t.FilePath, _editViewModel.FilePath, StringComparison.OrdinalIgnoreCase));
-                    _suppressSelectionChanged = true;
-                    try
-                    {
-                        _homeViewModel.SelectedTrack = currentTrack;
-                        DesktopTracksCollection.SelectedItem = currentTrack;
-                    }
-                    finally
-                    {
-                        _suppressSelectionChanged = false;
-                    }
-                    return;
-                }
-            }
-
-            await _editViewModel.LoadFileAsync(track.FilePath);
+            await SwitchToTrackAsync(track);
         }
     }
 
+    private async Task SwitchToTrackAsync(TrackItem track)
+    {
+        if (string.Equals(track.FilePath, _editViewModel.FilePath, StringComparison.OrdinalIgnoreCase) &&
+            !_editViewModel.IsFileMissing)
+        {
+            return;
+        }
+
+        if (_editViewModel.HasUnsavedChanges)
+        {
+            var discard = await _editViewModel.ConfirmDiscardIfDirtyAsync();
+            if (!discard)
+            {
+                var currentTrack = _homeViewModel.Tracks.FirstOrDefault(t =>
+                    string.Equals(t.FilePath, _editViewModel.FilePath, StringComparison.OrdinalIgnoreCase));
+                _suppressSelectionChanged = true;
+                try
+                {
+                    _homeViewModel.SelectedTrack = currentTrack;
+                    DesktopTracksCollection.SelectedItem = currentTrack;
+                }
+                finally
+                {
+                    _suppressSelectionChanged = false;
+                }
+                return;
+            }
+        }
+
+        await _editViewModel.LoadFileAsync(track.FilePath);
+        _sourcesViewModel.ResetForTrack(track.FilePath);
+    }
+
+    private async Task SelectAdjacentTrackAsync(int delta)
+    {
+        if (_homeViewModel.Tracks.Count == 0) return;
+
+        int currentIndex = -1;
+        for (int i = 0; i < _homeViewModel.Tracks.Count; i++)
+        {
+            if (string.Equals(_homeViewModel.Tracks[i].FilePath, _editViewModel.FilePath, StringComparison.OrdinalIgnoreCase))
+            {
+                currentIndex = i;
+                break;
+            }
+        }
+
+        int nextIndex = currentIndex < 0 ? 0 : Math.Clamp(currentIndex + delta, 0, _homeViewModel.Tracks.Count - 1);
+        var target = _homeViewModel.Tracks[nextIndex];
+        if (!target.IsFolderAccessible) return;
+
+        _suppressSelectionChanged = true;
+        try
+        {
+            _homeViewModel.SelectedTrack = target;
+            DesktopTracksCollection.SelectedItem = target;
+        }
+        finally
+        {
+            _suppressSelectionChanged = false;
+        }
+
+        await SwitchToTrackAsync(target);
+        OnScrollToTrackRequested(this, target);
+    }
+
+    // ==================== ALBUM ART LIGHTBOX ====================
     private async void OnOpenArtTileLightboxClicked(object? sender, EventArgs e)
     {
         if (_editViewModel.ArtCandidates.Count == 0)
@@ -299,61 +624,81 @@ public partial class DesktopMainPage : ContentPage
             }));
     }
 
-    private void OnFileDragOver(object? sender, DragEventArgs e)
-    {
-        e.AcceptedOperation = DataPackageOperation.Copy;
-#if WINDOWS
-        if (e.PlatformArgs?.DragEventArgs is { } winArgs)
-        {
-            winArgs.AcceptedOperation = Windows.ApplicationModel.DataTransfer.DataPackageOperation.Copy;
-            winArgs.DragUIOverride.Caption = "Open MP3 / FLAC in InfiniteSky";
-            winArgs.DragUIOverride.IsCaptionVisible = true;
-            winArgs.DragUIOverride.IsGlyphVisible = true;
-        }
-#endif
-        DropZoneBorder.StrokeThickness = 2.5;
-        DropZoneLabel.Text = "Release to open MP3 / FLAC file";
-    }
-
-    private void OnFileDragLeave(object? sender, DragEventArgs e)
-    {
-        DropZoneBorder.StrokeThickness = 1.5;
-        DropZoneLabel.Text = "Drop MP3 / FLAC file here to inspect & edit";
-    }
-
-    private async void OnFileDropped(object? sender, DropEventArgs e)
-    {
-        DropZoneBorder.StrokeThickness = 1.5;
-        DropZoneLabel.Text = "Drop MP3 / FLAC file here to inspect & edit";
-
-#if WINDOWS
-        try
-        {
-            if (e.PlatformArgs?.DragEventArgs?.DataView is { } dataView)
-            {
-                await HandleWindowsStorageDropAsync(dataView);
-            }
-        }
-        catch
-        {
-            ShowToast("⚠ Could not read dropped item — drop a local .mp3 or .flac file", isWarning: true);
-        }
-#else
-        await Task.CompletedTask;
-#endif
-    }
-
+    // ==================== MENU & SHORTCUT HANDLERS ====================
     private void OnAddFolderMenuClicked(object? sender, EventArgs e)
         => _homeViewModel.AddSourceFolderCommand.Execute(null);
 
     private async void OnRefreshMenuClicked(object? sender, EventArgs e)
     {
-        await _homeViewModel.RefreshAsync();
-        if (!string.IsNullOrWhiteSpace(_editViewModel.FilePath) &&
-            !_editViewModel.HasUnsavedChanges &&
-            !_homeViewModel.Tracks.Any(t => string.Equals(t.FilePath, _editViewModel.FilePath, StringComparison.OrdinalIgnoreCase)))
+        await RefreshLibraryAndCurrentTrackAsync();
+    }
+
+    private async Task RefreshLibraryAndCurrentTrackAsync()
+    {
+        var currentPath = _editViewModel.FilePath;
+
+        // 1. Immediately force-reload the currently open track from disk (<50 ms) before the folder scan,
+        // releasing any open WinRT MediaPlayer handle so Windows / Google Drive never serves stale data.
+        if (!string.IsNullOrWhiteSpace(currentPath))
         {
-            await _editViewModel.ClearSelectionAsync();
+            if (!File.Exists(currentPath))
+            {
+                if (!_editViewModel.HasUnsavedChanges)
+                {
+                    await _editViewModel.ClearSelectionAsync();
+                    _sourcesViewModel.ResetForTrack(null);
+                }
+            }
+            else
+            {
+                var shouldReload = true;
+                if (_editViewModel.HasUnsavedChanges)
+                {
+                    shouldReload = await DisplayAlertAsync(
+                        "Reload Current Track?",
+                        "You have unsaved edits for this track. Reloading from disk will discard them.",
+                        "Reload from Disk",
+                        "Keep My Edits");
+                }
+
+                if (shouldReload)
+                {
+                    await _editViewModel.PlaybackService.ReleaseFileHandleAsync();
+                    _suppressSelectionChanged = true;
+                    try
+                    {
+                        var updatedTrack = await _homeViewModel.RefreshTrackFromDiskAsync(currentPath);
+                        if (updatedTrack != null)
+                        {
+                            DesktopTracksCollection.SelectedItem = updatedTrack;
+                        }
+                    }
+                    finally
+                    {
+                        _suppressSelectionChanged = false;
+                    }
+
+                    await _editViewModel.LoadFileAsync(currentPath);
+                    _sourcesViewModel.ResetForTrack(currentPath);
+                }
+            }
+        }
+
+        // 2. Run fast incremental folder scan across all configured source folders to pick up other changes.
+        _suppressSelectionChanged = true;
+        try
+        {
+            await _homeViewModel.RefreshAsync();
+            DesktopTracksCollection.SelectedItem = _homeViewModel.SelectedTrack;
+        }
+        finally
+        {
+            _suppressSelectionChanged = false;
+        }
+
+        if (_homeViewModel.SelectedTrack != null)
+        {
+            ScrollTrackIntoViewDeferred(_homeViewModel.SelectedTrack, ScrollToPosition.MakeVisible);
         }
     }
 
@@ -369,21 +714,77 @@ public partial class DesktopMainPage : ContentPage
     private void OnSaveShortcutClicked(object? sender, EventArgs e)
     {
         if (!string.IsNullOrWhiteSpace(_editViewModel.FilePath) && _editViewModel.CanSaveChanges)
-        {
             _editViewModel.SaveChangesCommand.Execute(null);
-        }
     }
 
     private async void OnPlayPauseShortcutClicked(object? sender, EventArgs e)
+        => await _editViewModel.PlaybackService.TogglePlayPauseAsync();
+
+    // ==================== DRAG & DROP ====================
+    private void OnFileDragOver(object? sender, DragEventArgs e)
     {
-        await _editViewModel.PlaybackService.TogglePlayPauseAsync();
+        e.AcceptedOperation = DataPackageOperation.Copy;
+#if WINDOWS
+        if (e.PlatformArgs?.DragEventArgs is { } winArgs)
+        {
+            winArgs.AcceptedOperation = Windows.ApplicationModel.DataTransfer.DataPackageOperation.Copy;
+            winArgs.DragUIOverride.Caption = "Open MP3 / FLAC in InfiniteSky";
+            winArgs.DragUIOverride.IsCaptionVisible = true;
+            winArgs.DragUIOverride.IsGlyphVisible = true;
+        }
+#endif
+        DropZoneBorder.StrokeThickness = 2;
+        DropZoneLabel.Text = "Release to open MP3 / FLAC file";
+    }
+
+    private void OnFileDragLeave(object? sender, DragEventArgs e)
+    {
+        DropZoneBorder.StrokeThickness = 1;
+        DropZoneLabel.Text = "Drop MP3 / FLAC file here";
+    }
+
+    private async void OnFileDropped(object? sender, DropEventArgs e)
+    {
+        DropZoneBorder.StrokeThickness = 1;
+        DropZoneLabel.Text = "Drop MP3 / FLAC file here";
+
+#if WINDOWS
+        try
+        {
+            if (e.PlatformArgs?.DragEventArgs?.DataView is { } dataView)
+                await HandleWindowsStorageDropAsync(dataView);
+        }
+        catch
+        {
+            ShowToast("⚠ Could not read dropped item — drop a local .mp3 or .flac file", isWarning: true);
+        }
+#else
+        await Task.CompletedTask;
+#endif
     }
 
 #if WINDOWS
-    private bool _windowsKeyHooked;
-    private bool _windowsDropHooked;
-    private bool _windowsCloseHooked;
-    private bool _allowWindowClose;
+    private void AttachWindowsClipboardListener()
+    {
+        if (_clipboardListenerAttached) return;
+        try
+        {
+            Windows.ApplicationModel.DataTransfer.Clipboard.ContentChanged += OnWindowsClipboardContentChanged;
+            _clipboardListenerAttached = true;
+        }
+        catch { }
+    }
+
+    private void DetachWindowsClipboardListener()
+    {
+        if (!_clipboardListenerAttached) return;
+        try { Windows.ApplicationModel.DataTransfer.Clipboard.ContentChanged -= OnWindowsClipboardContentChanged; }
+        catch { }
+        _clipboardListenerAttached = false;
+    }
+
+    private void OnWindowsClipboardContentChanged(object? sender, object e)
+        => _ = _editViewModel.RefreshClipboardImageStateAsync();
 
     private void AttachWindowsKeyboardHandler()
     {
@@ -453,7 +854,7 @@ public partial class DesktopMainPage : ContentPage
             e.Handled = true;
             MainThread.BeginInvokeOnMainThread(() =>
             {
-                DropZoneBorder.StrokeThickness = 2.5;
+                DropZoneBorder.StrokeThickness = 2;
                 DropZoneLabel.Text = "Release to open MP3 / FLAC file";
             });
         }
@@ -463,8 +864,8 @@ public partial class DesktopMainPage : ContentPage
     {
         MainThread.BeginInvokeOnMainThread(() =>
         {
-            DropZoneBorder.StrokeThickness = 1.5;
-            DropZoneLabel.Text = "Drop MP3 / FLAC file here to inspect & edit";
+            DropZoneBorder.StrokeThickness = 1;
+            DropZoneLabel.Text = "Drop MP3 / FLAC file here";
         });
     }
 
@@ -472,8 +873,8 @@ public partial class DesktopMainPage : ContentPage
     {
         MainThread.BeginInvokeOnMainThread(() =>
         {
-            DropZoneBorder.StrokeThickness = 1.5;
-            DropZoneLabel.Text = "Drop MP3 / FLAC file here to inspect & edit";
+            DropZoneBorder.StrokeThickness = 1;
+            DropZoneLabel.Text = "Drop MP3 / FLAC file here";
         });
 
         try
@@ -533,6 +934,7 @@ public partial class DesktopMainPage : ContentPage
                 if (dropped != null)
                 {
                     await _editViewModel.LoadFileAsync(dropped.FilePath);
+                    _sourcesViewModel.ResetForTrack(dropped.FilePath);
                     loadedAny = true;
                     break;
                 }
@@ -540,17 +942,84 @@ public partial class DesktopMainPage : ContentPage
         }
 
         if (!loadedAny)
-        {
             ShowToast("⚠ Only .mp3 and .flac files are supported", isWarning: true);
-        }
     }
+
+    private static bool IsModifierDown(Windows.System.VirtualKey key)
+        => (Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(key) & Windows.UI.Core.CoreVirtualKeyStates.Down) != 0;
 
     private async void OnWindowsPreviewKeyDown(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs e)
     {
+        bool ctrl = IsModifierDown(Windows.System.VirtualKey.Control);
+        bool alt = IsModifierDown(Windows.System.VirtualKey.Menu);
+
+        if (e.Key == Windows.System.VirtualKey.Escape)
+        {
+            if (CommandPaletteOverlay.IsVisible)
+            {
+                e.Handled = true;
+                CloseCommandPalette();
+                return;
+            }
+            if (_isNarrowMode && _isNarrowDrawerOpen)
+            {
+                e.Handled = true;
+                _isNarrowDrawerOpen = false;
+                ApplyResponsiveLayout();
+                return;
+            }
+        }
+
+        if (ctrl)
+        {
+            switch (e.Key)
+            {
+                case Windows.System.VirtualKey.K:
+                    e.Handled = true;
+                    OnOpenCommandPaletteClicked(this, EventArgs.Empty);
+                    return;
+                case Windows.System.VirtualKey.Enter:
+                    e.Handled = true;
+                    await _sourcesViewModel.ApplyTopCandidateAsync();
+                    return;
+                case Windows.System.VirtualKey.Number1:
+                    e.Handled = true;
+                    EnsureSourcesVisible();
+                    _sourcesViewModel.SelectTab("0");
+                    return;
+                case Windows.System.VirtualKey.Number2:
+                    e.Handled = true;
+                    EnsureSourcesVisible();
+                    _sourcesViewModel.SelectTab("1");
+                    return;
+                case Windows.System.VirtualKey.Number3:
+                    e.Handled = true;
+                    EnsureSourcesVisible();
+                    _sourcesViewModel.SelectTab("2");
+                    return;
+            }
+        }
+
+        if (alt)
+        {
+            if (e.Key == Windows.System.VirtualKey.Down)
+            {
+                e.Handled = true;
+                await SelectAdjacentTrackAsync(+1);
+                return;
+            }
+            if (e.Key == Windows.System.VirtualKey.Up)
+            {
+                e.Handled = true;
+                await SelectAdjacentTrackAsync(-1);
+                return;
+            }
+        }
+
         if (e.Key == Windows.System.VirtualKey.F5)
         {
             e.Handled = true;
-            _homeViewModel.RefreshCommand.Execute(null);
+            await RefreshLibraryAndCurrentTrackAsync();
             return;
         }
 

@@ -26,8 +26,13 @@ public partial class HomeViewModel : ObservableObject, IQueryAttributable
     private CancellationTokenSource? _thumbCts;
     private CancellationTokenSource? _searchDebounceCts;
     private CancellationTokenSource? _queryCts;
+    private CancellationTokenSource? _startupScanCts;
+    private Task? _startupScanTask;
     private bool _isInitializing;
     private bool _hasRunStartupScan;
+
+    public string AppVersionBadge => AppVersionInfo.ShortVersion;
+    public string AppVersionTooltip => AppVersionInfo.TooltipText;
 
     public ObservableCollection<TrackItem> Tracks { get; } = new();
     public ObservableCollection<SourceFolderConfig> AccessLostFolders { get; } = new();
@@ -44,10 +49,16 @@ public partial class HomeViewModel : ObservableObject, IQueryAttributable
     };
 
     [ObservableProperty] private string _searchQuery = string.Empty;
-    [ObservableProperty] private string _selectedSourceFolder = "All";
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SelectedSourceFolderShortLabel))]
+    [NotifyPropertyChangedFor(nameof(IsSourceFilterActive))]
+    private string _selectedSourceFolder = "All";
     [ObservableProperty] private string _selectedFormatFilter = "All";
     [ObservableProperty] private string _selectedLyricsFilter = "All";
-    [ObservableProperty] private int _selectedSortIndex;
+    [ObservableProperty] private string _selectedHealthFilter = "All";
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SelectedSortShortLabel))]
+    private int _selectedSortIndex;
     [ObservableProperty] private bool _isRefreshing;
     [ObservableProperty] private bool _isBusy;
     [ObservableProperty] private string _fileCountText = "0 files found";
@@ -66,6 +77,32 @@ public partial class HomeViewModel : ObservableObject, IQueryAttributable
         _platformFolderService = platformFolderService;
         _artworkVisuals = artworkVisuals;
     }
+
+    public bool IsSourceFilterActive =>
+        !string.IsNullOrWhiteSpace(SelectedSourceFolder) &&
+        !string.Equals(SelectedSourceFolder, "All", StringComparison.OrdinalIgnoreCase);
+
+    public string SelectedSourceFolderShortLabel
+    {
+        get
+        {
+            if (!IsSourceFilterActive) return "📁 All ▾";
+            var trimmed = SelectedSourceFolder.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            var name = Path.GetFileName(trimmed);
+            return string.IsNullOrWhiteSpace(name) ? $"📁 {trimmed} ▾" : $"📁 {name} ▾";
+        }
+    }
+
+    public string SelectedSortShortLabel => SelectedSortIndex switch
+    {
+        0 => "↕ Newest ▾",
+        1 => "↕ Oldest ▾",
+        2 => "↕ A–Z ▾",
+        3 => "↕ Title ▾",
+        4 => "↕ Artist ▾",
+        5 => "↕ Modified ▾",
+        _ => "↕ Newest ▾"
+    };
 
     public TrackSortOrder CurrentSortOrder => SelectedSortIndex switch
     {
@@ -97,6 +134,12 @@ public partial class HomeViewModel : ObservableObject, IQueryAttributable
     }
 
     partial void OnSelectedLyricsFilterChanged(string value)
+    {
+        if (_isInitializing) return;
+        _ = QueryTracksAsync();
+    }
+
+    partial void OnSelectedHealthFilterChanged(string value)
     {
         if (_isInitializing) return;
         _ = QueryTracksAsync();
@@ -176,7 +219,7 @@ public partial class HomeViewModel : ObservableObject, IQueryAttributable
         if (!_hasRunStartupScan)
         {
             _hasRunStartupScan = true;
-            _ = RunStartupIncrementalScanAsync();
+            _startupScanTask = RunStartupIncrementalScanAsync();
         }
     }
 
@@ -184,6 +227,10 @@ public partial class HomeViewModel : ObservableObject, IQueryAttributable
     {
         if (IsRefreshing) return;
         IsRefreshing = true;
+        _startupScanCts?.Cancel();
+        _startupScanCts?.Dispose();
+        _startupScanCts = new CancellationTokenSource();
+        var ct = _startupScanCts.Token;
         try
         {
             var progress = new Progress<ScanProgress>(p =>
@@ -194,7 +241,10 @@ public partial class HomeViewModel : ObservableObject, IQueryAttributable
                 });
             });
 
-            var result = await _scanner.ScanAllFoldersAsync(progress);
+            var result = await _scanner.ScanAllFoldersAsync(progress, ct);
+            if (ct.IsCancellationRequested)
+                return;
+
             await MainThread.InvokeOnMainThreadAsync(async () =>
             {
                 StatusBannerText = string.Empty;
@@ -203,6 +253,10 @@ public partial class HomeViewModel : ObservableObject, IQueryAttributable
                     await QueryTracksAsync();
                 }
             });
+        }
+        catch (OperationCanceledException)
+        {
+            MainThread.BeginInvokeOnMainThread(() => StatusBannerText = string.Empty);
         }
         catch
         {
@@ -214,9 +268,45 @@ public partial class HomeViewModel : ObservableObject, IQueryAttributable
         }
     }
 
+    public async Task<TrackItem?> RefreshTrackFromDiskAsync(string filePath)
+    {
+        if (string.IsNullOrWhiteSpace(filePath))
+            return null;
+
+        var updated = await _scanner.RefreshTrackFromDiskAsync(filePath);
+        if (updated == null)
+            return null;
+
+        _artworkVisuals.InvalidateThumbnail(updated);
+
+        for (int i = 0; i < Tracks.Count; i++)
+        {
+            if (string.Equals(Tracks[i].FilePath, updated.FilePath, StringComparison.OrdinalIgnoreCase) ||
+                (Tracks[i].Id > 0 && Tracks[i].Id == updated.Id))
+            {
+                var wasSelected = ReferenceEquals(SelectedTrack, Tracks[i]) ||
+                    string.Equals(SelectedTrack?.FilePath, Tracks[i].FilePath, StringComparison.OrdinalIgnoreCase);
+                Tracks[i] = updated;
+                if (wasSelected)
+                    SelectedTrack = updated;
+                StartThumbnailHydration(new List<TrackItem> { updated });
+                break;
+            }
+        }
+
+        return updated;
+    }
+
     [RelayCommand]
     public async Task RefreshAsync()
     {
+        // If the startup background scan is still running, cancel it so explicit Refresh runs immediately.
+        if (_startupScanTask is { IsCompleted: false })
+        {
+            _startupScanCts?.Cancel();
+            try { await _startupScanTask; } catch { }
+        }
+
         if (IsRefreshing) return;
         IsRefreshing = true;
         StatusBannerText = "Scanning folders…";
@@ -241,9 +331,9 @@ public partial class HomeViewModel : ObservableObject, IQueryAttributable
                     StatusBannerText = $"Scanning… {p.ScannedFiles} files";
                 });
             });
-            var result = await _scanner.ScanAllFoldersAsync(progress);
+            var result = await _scanner.ScanAllFoldersAsync(progress, forceRescan: false);
             StatusBannerText = string.Empty;
-            await QueryTracksAsync();
+            await QueryTracksAsync(forceRefreshThumbnails: true);
 
             var summary = (result.AddedFiles == 0 && result.UpdatedFiles == 0 && result.RemovedFiles == 0)
                 ? $"✓ Library up to date ({result.ScannedFiles} files)"
@@ -281,6 +371,58 @@ public partial class HomeViewModel : ObservableObject, IQueryAttributable
     private void SelectLyricsFilter(string filter)
     {
         SelectedLyricsFilter = filter;
+    }
+
+    [RelayCommand]
+    private void SelectHealthFilter(string filter)
+    {
+        SelectedHealthFilter = string.IsNullOrWhiteSpace(filter) ? "All" : filter;
+    }
+
+    [RelayCommand]
+    private void ToggleHealthFilter(string filter)
+    {
+        if (string.IsNullOrWhiteSpace(filter))
+        {
+            SelectedHealthFilter = "All";
+            return;
+        }
+
+        SelectedHealthFilter = string.Equals(SelectedHealthFilter, filter, StringComparison.OrdinalIgnoreCase)
+            ? "All"
+            : filter;
+    }
+
+    [RelayCommand]
+    private async Task ChooseSourceFolderFilterAsync()
+    {
+        var page = Shell.Current?.CurrentPage;
+        if (page == null || SourceFolderOptions.Count == 0) return;
+
+        var options = SourceFolderOptions.ToArray();
+        var picked = await page.DisplayActionSheetAsync("Filter by Source Folder", "Cancel", null, options);
+        if (string.IsNullOrWhiteSpace(picked) || picked == "Cancel") return;
+        SelectedSourceFolder = picked;
+    }
+
+    [RelayCommand]
+    private async Task ChooseSortOrderAsync()
+    {
+        var page = Shell.Current?.CurrentPage;
+        if (page == null) return;
+
+        var options = SortDisplayOptions.ToArray();
+        var picked = await page.DisplayActionSheetAsync("Sort Library", "Cancel", null, options);
+        if (string.IsNullOrWhiteSpace(picked) || picked == "Cancel") return;
+
+        for (int i = 0; i < options.Length; i++)
+        {
+            if (string.Equals(options[i], picked, StringComparison.Ordinal))
+            {
+                SelectedSortIndex = i;
+                break;
+            }
+        }
     }
 
     [RelayCommand]
@@ -439,9 +581,12 @@ public partial class HomeViewModel : ObservableObject, IQueryAttributable
     public async Task OpenTrackIdentificationAsync(TrackItem? track)
     {
         if (track == null || !track.IsFolderAccessible) return;
-        await Shell.Current.GoToAsync("TrackIdentificationPage", new Dictionary<string, object>
+        // Prototype B (Android 2-screen flow): open Always-Visible Editor and immediately
+        // snap the peeking bottom Sources sheet to half-height + run unified Search.
+        await Shell.Current.GoToAsync("EditMetadataPage", new Dictionary<string, object>
         {
-            ["FilePath"] = track.FilePath
+            ["FilePath"] = track.FilePath,
+            ["AutoSearch"] = true
         });
     }
 
@@ -570,7 +715,7 @@ public partial class HomeViewModel : ObservableObject, IQueryAttributable
         HasAccessLostFolders = AccessLostFolders.Count > 0;
     }
 
-    private async Task QueryTracksAsync()
+    private async Task QueryTracksAsync(bool forceRefreshThumbnails = false)
     {
         _queryCts?.Cancel();
         _queryCts?.Dispose();
@@ -591,6 +736,15 @@ public partial class HomeViewModel : ObservableObject, IQueryAttributable
             _ => LyricsFilter.All
         };
 
+        LibraryHealthFilter healthFilter = SelectedHealthFilter switch
+        {
+            "NeedsTags" => LibraryHealthFilter.NeedsTags,
+            "NoArt" => LibraryHealthFilter.NoArt,
+            "NoLyrics" => LibraryHealthFilter.NoLyrics,
+            "UnsyncedLyrics" => LibraryHealthFilter.UnsyncedLyrics,
+            _ => LibraryHealthFilter.All
+        };
+
         var folderFilter = string.Equals(SelectedSourceFolder, "All", StringComparison.OrdinalIgnoreCase)
             ? null
             : SelectedSourceFolder;
@@ -604,7 +758,8 @@ public partial class HomeViewModel : ObservableObject, IQueryAttributable
                 format,
                 CurrentSortOrder,
                 lyricsFilter,
-                ct);
+                ct,
+                healthFilter);
         }
         catch (OperationCanceledException)
         {
@@ -624,19 +779,34 @@ public partial class HomeViewModel : ObservableObject, IQueryAttributable
         }
 
         // Preserve existing TrackItem instances (and CollectionView scroll position & thumbnails)
-        // when the ordered path list has not changed.
+        // when the ordered track list has not changed (matching by FilePath or stable SQLite Id across renames),
+        // or when items were only removed in-place (e.g., a saved track no longer matches active filter criteria).
         var previousSelectedPath = SelectedTrack?.FilePath;
         var sameOrder = Tracks.Count == results.Count &&
-                        Tracks.Zip(results).All(pair =>
-                            string.Equals(pair.First.FilePath, pair.Second.FilePath, StringComparison.OrdinalIgnoreCase));
+                        Tracks.Zip(results).All(pair => IsSameTrackIdentity(pair.First, pair.Second));
+        var removedIndices = !sameOrder ? TryFindRemovedIndices(Tracks, results) : null;
 
-        if (sameOrder)
+        if (sameOrder || removedIndices != null)
         {
+            if (removedIndices != null)
+            {
+                for (int r = removedIndices.Count - 1; r >= 0; r--)
+                {
+                    int removeIdx = removedIndices[r];
+                    if (SelectedTrack != null && ReferenceEquals(SelectedTrack, Tracks[removeIdx]))
+                    {
+                        SelectedTrack = null;
+                    }
+                    Tracks.RemoveAt(removeIdx);
+                }
+            }
+
             for (int i = 0; i < results.Count; i++)
             {
                 var existing = Tracks[i];
                 var updated = results[i];
                 var metaChanged =
+                    !string.Equals(existing.FilePath, updated.FilePath, StringComparison.OrdinalIgnoreCase) ||
                     existing.FileName != updated.FileName ||
                     existing.Title != updated.Title ||
                     existing.Artists != updated.Artists ||
@@ -647,15 +817,25 @@ public partial class HomeViewModel : ObservableObject, IQueryAttributable
                     existing.HasLyrics != updated.HasLyrics ||
                     existing.HasSyncedLyrics != updated.HasSyncedLyrics ||
                     existing.IsFolderAccessible != updated.IsFolderAccessible ||
+                    existing.FileSizeBytes != updated.FileSizeBytes ||
                     existing.LastModifiedUtc != updated.LastModifiedUtc;
 
                 if (metaChanged)
                 {
-                    if (existing.HasEmbeddedArt && updated.HasEmbeddedArt && existing.LastModifiedUtc == updated.LastModifiedUtc)
+                    if (forceRefreshThumbnails)
+                    {
+                        _artworkVisuals.InvalidateThumbnail(updated);
+                    }
+                    else if (existing.HasEmbeddedArt && updated.HasEmbeddedArt && existing.LastModifiedUtc == updated.LastModifiedUtc)
                     {
                         updated.ThumbnailPath = existing.ThumbnailPath;
                     }
                     Tracks[i] = updated;
+                    if (!string.IsNullOrWhiteSpace(previousSelectedPath) &&
+                        string.Equals(updated.FilePath, previousSelectedPath, StringComparison.OrdinalIgnoreCase))
+                    {
+                        SelectedTrack = updated;
+                    }
                 }
             }
         }
@@ -696,8 +876,13 @@ public partial class HomeViewModel : ObservableObject, IQueryAttributable
                 SelectedTrack = match;
                 ScrollToTrackRequested?.Invoke(this, match);
             }
+            else
+            {
+                // Saved track no longer matches active search/filter criteria.
+                SelectedTrack = null;
+            }
         }
-        else if (!sameOrder && !string.IsNullOrWhiteSpace(previousSelectedPath))
+        else if (!sameOrder && removedIndices == null && !string.IsNullOrWhiteSpace(previousSelectedPath))
         {
             var restored = Tracks.FirstOrDefault(t =>
                 string.Equals(t.FilePath, previousSelectedPath, StringComparison.OrdinalIgnoreCase));
@@ -706,6 +891,32 @@ public partial class HomeViewModel : ObservableObject, IQueryAttributable
                 SelectedTrack = restored;
             }
         }
+    }
+
+    private static bool IsSameTrackIdentity(TrackItem a, TrackItem b) =>
+        string.Equals(a.FilePath, b.FilePath, StringComparison.OrdinalIgnoreCase) ||
+        (a.Id > 0 && a.Id == b.Id);
+
+    private static List<int>? TryFindRemovedIndices(ObservableCollection<TrackItem> current, List<TrackItem> updated)
+    {
+        if (updated.Count >= current.Count || updated.Count == 0)
+            return null;
+
+        var removed = new List<int>(current.Count - updated.Count);
+        int j = 0;
+        for (int i = 0; i < current.Count; i++)
+        {
+            if (j < updated.Count && IsSameTrackIdentity(current[i], updated[j]))
+            {
+                j++;
+            }
+            else
+            {
+                removed.Add(i);
+            }
+        }
+
+        return j == updated.Count ? removed : null;
     }
 
     private void StartThumbnailHydration(List<TrackItem> snapshot)

@@ -126,6 +126,7 @@ public partial class LyricsSyncViewModel : ObservableObject, IQueryAttributable
 
     public int TotalEffectiveOffsetMs => CumulativeAppliedOffsetMs + OffsetMs;
     public bool HasUnsavedSyncChanges => TotalEffectiveOffsetMs != 0 || _baseDocument.HadOffsetHeader;
+    public string PrimaryCommitButtonText => _onSyncApplied != null ? "Apply to Editor" : "Save to File";
 
     public string PlayPauseGlyph => IsPlaying ? "⏸" : "▶";
     public bool ShowBackToCurrentLine => IsAutoScrollPaused && ActiveLineIndex >= 0;
@@ -153,6 +154,7 @@ public partial class LyricsSyncViewModel : ObservableObject, IQueryAttributable
         ArgumentNullException.ThrowIfNull(request);
 
         _onSyncApplied = request.OnSyncApplied;
+        OnPropertyChanged(nameof(PrimaryCommitButtonText));
         _trackFilePath = request.TrackFilePath;
         _languageCode = string.IsNullOrWhiteSpace(request.LanguageCode) ? null : request.LanguageCode.Trim();
 
@@ -175,7 +177,14 @@ public partial class LyricsSyncViewModel : ObservableObject, IQueryAttributable
 
         RebuildLinesFromWorkingDocument();
 
-        SetOffsetInternal(0, updateSlider: true, updateCustomText: true);
+        int initialOffset = request.InitialOffsetMs ?? 0;
+        SetOffsetInternal(initialOffset, updateSlider: true, updateCustomText: true);
+        if (initialOffset != 0)
+        {
+            PreviewStatusBanner = $"Suggested duration offset ({FormatSignedMs(initialOffset)}) pre-applied — play audio to verify, then tap {PrimaryCommitButtonText}.";
+            HasPreviewStatusBanner = true;
+            IsPreviewBannerError = false;
+        }
         SetTargetLineIndex(Lines.Count > 0 ? 0 : -1);
         IsAutoScrollPaused = false;
         ActiveLineIndex = -1;
@@ -447,6 +456,22 @@ public partial class LyricsSyncViewModel : ObservableObject, IQueryAttributable
             var serialized = _lrcParser.Serialize(finalDoc);
             int totalOffset = CumulativeAppliedOffsetMs + OffsetMs;
 
+            // Unified Editor-Draft Save Model (FR-3.2): when opened from an active Editor,
+            // stage the shifted timestamps back into the Editor draft without writing to disk
+            // separately, so metadata, art, lyrics, rename, and move commit in one atomic Safe Write.
+            if (_onSyncApplied != null)
+            {
+                _onSyncApplied.Invoke(new LyricsSyncResult
+                {
+                    SyncedLrcText = serialized,
+                    AppliedOffsetMs = totalOffset,
+                    FoldedOffsetMs = _originalDocument.FoldedOffsetMs
+                });
+
+                await CloseNavigationAsync();
+                return;
+            }
+
             if (!string.IsNullOrWhiteSpace(_trackFilePath) &&
                 File.Exists(_trackFilePath) &&
                 _tagService != null &&
@@ -483,13 +508,6 @@ public partial class LyricsSyncViewModel : ObservableObject, IQueryAttributable
                     return;
                 }
             }
-
-            _onSyncApplied?.Invoke(new LyricsSyncResult
-            {
-                SyncedLrcText = serialized,
-                AppliedOffsetMs = totalOffset,
-                FoldedOffsetMs = _originalDocument.FoldedOffsetMs
-            });
 
             if (!string.IsNullOrWhiteSpace(_trackFilePath))
             {

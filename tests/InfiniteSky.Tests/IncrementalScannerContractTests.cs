@@ -383,4 +383,151 @@ public class IncrementalScannerContractTests
         Assert.Single(withoutLyrics);
         Assert.Equal(Path.GetFullPath(withoutLyricsPath), Path.GetFullPath(withoutLyrics[0].FilePath), ignoreCase: true);
     }
+
+    [Fact]
+    public async Task QueryTracksAsync_FiltersByLibraryHealth()
+    {
+        using var temp = new TempTestDirectory("HealthFilter");
+        string dataDir = temp.Combine("appdata");
+        string musicDir = temp.Combine("music");
+
+        // Track 1: Complete (tags + art + lyrics)
+        string completePath = TestAudioFileGenerator.CreateMinimalMp3(Path.Combine(musicDir, "complete.mp3"));
+        using (var tf = TagLib.File.Create(completePath))
+        {
+            tf.Tag.Title = "Complete Track";
+            tf.Tag.Performers = new[] { "Artist Complete" };
+            tf.Tag.Lyrics = "[00:01.00]Lyrics line";
+            tf.Tag.Pictures = new TagLib.IPicture[]
+            {
+                new TagLib.Picture(new TagLib.ByteVector(new byte[] { 0xFF, 0xD8, 0xFF, 0xD9 }))
+                {
+                    Type = TagLib.PictureType.FrontCover,
+                    MimeType = "image/jpeg"
+                }
+            };
+            tf.Save();
+        }
+
+        // Track 2: Missing tags, art, and lyrics
+        string untaggedPath = TestAudioFileGenerator.CreateMinimalFlac(Path.Combine(musicDir, "untagged.flac"));
+
+        // Track 3: Has tags, missing art & lyrics
+        string taggedOnlyPath = TestAudioFileGenerator.CreateMinimalMp3(Path.Combine(musicDir, "tagged_only.mp3"));
+        using (var tf = TagLib.File.Create(taggedOnlyPath))
+        {
+            tf.Tag.Title = "Tagged Only";
+            tf.Tag.Performers = new[] { "Artist Tagged" };
+            tf.Save();
+        }
+
+        // Track 4: Has tags + plain (unsynced) lyrics, missing art
+        string unsyncedLyricsPath = TestAudioFileGenerator.CreateMinimalMp3(Path.Combine(musicDir, "unsynced_lyrics.mp3"));
+        using (var tf = TagLib.File.Create(unsyncedLyricsPath))
+        {
+            tf.Tag.Title = "Unsynced Lyrics Track";
+            tf.Tag.Performers = new[] { "Artist Plain" };
+            tf.Tag.Lyrics = "Just plain lyrics without timestamps";
+            tf.Save();
+        }
+
+        var settingsService = TestServiceFactory.TryCreateSettingsService(dataDir);
+        var scanner = TestServiceFactory.TryCreateLibraryScanner(dataDir, settingsService);
+        if (settingsService == null || scanner == null) return;
+
+        var settings = await settingsService.LoadAsync();
+        settings.SourceFolders.Add(new SourceFolderConfig { Path = musicDir, IsAccessible = true });
+        await settingsService.SaveAsync(settings);
+        await scanner.ScanAllFoldersAsync();
+
+        var needsTags = await scanner.QueryTracksAsync(healthFilter: LibraryHealthFilter.NeedsTags);
+        Assert.Single(needsTags);
+        Assert.Equal(Path.GetFullPath(untaggedPath), Path.GetFullPath(needsTags[0].FilePath), ignoreCase: true);
+
+        var noArt = await scanner.QueryTracksAsync(healthFilter: LibraryHealthFilter.NoArt);
+        Assert.Equal(3, noArt.Count);
+        Assert.DoesNotContain(noArt, t => string.Equals(Path.GetFullPath(t.FilePath), Path.GetFullPath(completePath), StringComparison.OrdinalIgnoreCase));
+
+        var noLyrics = await scanner.QueryTracksAsync(healthFilter: LibraryHealthFilter.NoLyrics);
+        Assert.Equal(2, noLyrics.Count);
+        Assert.DoesNotContain(noLyrics, t => string.Equals(Path.GetFullPath(t.FilePath), Path.GetFullPath(completePath), StringComparison.OrdinalIgnoreCase));
+        Assert.DoesNotContain(noLyrics, t => string.Equals(Path.GetFullPath(t.FilePath), Path.GetFullPath(unsyncedLyricsPath), StringComparison.OrdinalIgnoreCase));
+
+        var unsyncedLyrics = await scanner.QueryTracksAsync(healthFilter: LibraryHealthFilter.UnsyncedLyrics);
+        Assert.Single(unsyncedLyrics);
+        Assert.Equal(Path.GetFullPath(unsyncedLyricsPath), Path.GetFullPath(unsyncedLyrics[0].FilePath), ignoreCase: true);
+    }
+
+    [Fact]
+    public async Task ScanAllFoldersAsync_ForceRescan_DetectsExternalTagEditsEvenWhenTimestampIsPreserved()
+    {
+        using var temp = new TempTestDirectory("ForceRescan");
+        string dataDir = temp.Combine("appdata");
+        string musicDir = temp.Combine("music");
+
+        string mp3Path = TestAudioFileGenerator.CreateMinimalMp3(Path.Combine(musicDir, "external_edit.mp3"));
+        using (var tf = TagLib.File.Create(mp3Path))
+        {
+            tf.Tag.Title = "Old Title";
+            tf.Tag.Performers = new[] { "Old Artist" };
+            tf.Save();
+        }
+
+        var originalMtime = File.GetLastWriteTimeUtc(mp3Path);
+
+        var settingsService = TestServiceFactory.TryCreateSettingsService(dataDir);
+        var scanner = TestServiceFactory.TryCreateLibraryScanner(dataDir, settingsService);
+        if (settingsService == null || scanner == null) return;
+
+        var settings = await settingsService.LoadAsync();
+        settings.SourceFolders.Add(new SourceFolderConfig { Path = musicDir, IsAccessible = true });
+        await settingsService.SaveAsync(settings);
+
+        await scanner.ScanAllFoldersAsync();
+        var before = await scanner.GetTrackByPathAsync(mp3Path);
+        Assert.NotNull(before);
+        Assert.Equal("Old Title", before!.Title);
+        var originalDateAdded = before.DateAddedUtc;
+
+        // Simulate external tagger (e.g., MediaMonkey) modifying tags while preserving file timestamp
+        using (var tf = TagLib.File.Create(mp3Path))
+        {
+            tf.Tag.Title = "New Title";
+            tf.Tag.Performers = new[] { "New Artist" };
+            tf.Tag.Album = "New Album";
+            tf.Save();
+        }
+        File.SetLastWriteTimeUtc(mp3Path, originalMtime);
+
+        // Explicit manual Refresh (forceRescan: true) must detect the updated tags and preserve DateAddedUtc
+        var rescan = await scanner.ScanAllFoldersAsync(forceRescan: true);
+        Assert.Equal(1, rescan.UpdatedFiles);
+
+        var after = await scanner.GetTrackByPathAsync(mp3Path);
+        Assert.NotNull(after);
+        Assert.Equal("New Title", after!.Title);
+        Assert.Equal("New Artist", after.Artists);
+        Assert.Equal("New Album", after.Album);
+        Assert.Equal(originalDateAdded, after.DateAddedUtc);
+
+        // A second forceRescan with no further tag changes should report 0 updates
+        var rescan2 = await scanner.ScanAllFoldersAsync(forceRescan: true);
+        Assert.Equal(0, rescan2.UpdatedFiles);
+        Assert.Equal(1, rescan2.SkippedUnchangedFiles);
+
+        // Single-track RefreshTrackFromDiskAsync must also immediately reload external edits even with preserved mtime
+        using (var tf = TagLib.File.Create(mp3Path))
+        {
+            tf.Tag.Title = "Instant Reload Title";
+            tf.Tag.Genres = new[] { "English Pop" };
+            tf.Save();
+        }
+        File.SetLastWriteTimeUtc(mp3Path, originalMtime);
+
+        var refreshed = await scanner.RefreshTrackFromDiskAsync(mp3Path);
+        Assert.NotNull(refreshed);
+        Assert.Equal("Instant Reload Title", refreshed!.Title);
+        Assert.Equal("English Pop", refreshed.Genre);
+        Assert.Equal(originalDateAdded, refreshed.DateAddedUtc);
+    }
 }

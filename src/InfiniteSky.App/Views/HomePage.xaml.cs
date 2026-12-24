@@ -69,11 +69,15 @@ public partial class HomePage : ContentPage
 
     private void OnScrollToTrackRequested(object? sender, TrackItem track)
     {
-        MainThread.BeginInvokeOnMainThread(() =>
+        MainThread.BeginInvokeOnMainThread(async () =>
         {
+            await Task.Delay(50);
             try
             {
-                HomeTracksCollection.ScrollTo(track, position: ScrollToPosition.Center, animate: true);
+                if (_viewModel.Tracks.Contains(track))
+                {
+                    HomeTracksCollection.ScrollTo(track, position: ScrollToPosition.Center, animate: true);
+                }
             }
             catch
             {

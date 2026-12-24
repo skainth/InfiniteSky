@@ -562,6 +562,41 @@ public partial class LyricsSearchViewModel : ObservableObject, IQueryAttributabl
             {
                 ApplySelectedCandidate(selected);
                 OpenSyncScreenForCurrentLyrics();
+            },
+            OnAdjustSyncWithOffsetRequested = (selected, offsetMs) =>
+            {
+                ApplySelectedCandidate(selected);
+                OpenSyncScreenForCurrentLyrics(offsetMs);
+            }
+        };
+
+        OpenPreviewModalRequested?.Invoke(this, previewRequest);
+    }
+
+    [RelayCommand]
+    private void PreviewWithSuggestedOffset(LyricCandidateItem? item)
+    {
+        if (item == null || !item.HasSuggestedOffset || !item.SuggestedOffsetMs.HasValue) return;
+
+        var previewRequest = new LyricsPreviewRequest
+        {
+            TrackFilePath = _request.TrackFilePath,
+            Candidate = item.Candidate,
+            InitialOffsetMs = item.SuggestedOffsetMs.Value,
+            AutoPlay = true,
+            OnSelected = selected =>
+            {
+                ApplySelectedCandidate(selected);
+            },
+            OnAdjustSyncRequested = selected =>
+            {
+                ApplySelectedCandidate(selected);
+                OpenSyncScreenForCurrentLyrics(item.SuggestedOffsetMs.Value);
+            },
+            OnAdjustSyncWithOffsetRequested = (selected, offsetMs) =>
+            {
+                ApplySelectedCandidate(selected);
+                OpenSyncScreenForCurrentLyrics(offsetMs);
             }
         };
 
@@ -798,7 +833,7 @@ public partial class LyricsSearchViewModel : ObservableObject, IQueryAttributabl
         IsLanguageAutoDetected = autoDetected;
     }
 
-    private void OpenSyncScreenForCurrentLyrics()
+    private void OpenSyncScreenForCurrentLyrics(int? initialOffsetMs = null)
     {
         if (string.IsNullOrWhiteSpace(EditableLyricsText)) return;
 
@@ -809,6 +844,7 @@ public partial class LyricsSearchViewModel : ObservableObject, IQueryAttributabl
             ArtistName = _request.Artists,
             LrcText = EditableLyricsText,
             LanguageCode = SelectedLanguage?.Code ?? _request.ExistingLanguageCode,
+            InitialOffsetMs = initialOffsetMs,
             OnSyncApplied = syncResult =>
             {
                 EditableLyricsText = syncResult.SyncedLrcText;

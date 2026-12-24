@@ -425,7 +425,7 @@
                                 LineBreakMode="TailTruncation"
                                 Padding="8,7" />
                         <Button Grid.Column="2"
-                                Text="Save to File"
+                                Text="{Binding PrimaryCommitButtonText}"
                                 FontSize="12"
                                 FontAttributes="Bold"
                                 MinimumWidthRequest="0"

@@ -15,10 +15,10 @@ public interface ITagService
 public interface IImageResizeService
 {
     /// <summary>
-    /// Ensures album art is <= 2 MB (2,097,152 bytes). If larger, resizes width to <= 1200px
+    /// Ensures album art is <= 3 MB (3,145,728 bytes). If larger, resizes width to <= 1200px
     /// proportionally and compresses as needed.
     /// </summary>
-    ImageResizeResult EnsureWithinLimit(byte[] imageBytes, string mimeType, int maxBytes = 2 * 1024 * 1024, int maxWidthPx = 1200);
+    ImageResizeResult EnsureWithinLimit(byte[] imageBytes, string mimeType, int maxBytes = 3 * 1024 * 1024, int maxWidthPx = 1200);
     (int Width, int Height) GetImageDimensions(byte[] imageBytes);
 
     /// <summary>
@@ -46,7 +46,7 @@ public interface IFileWriteService
 {
     /// <summary>
     /// Executes the 4-step Safe Write & Move Protocol, including external-change detection,
-    /// collision detection, 2 MB art guardrail, audio verification, and MediaStore refresh notification.
+    /// collision detection, 3 MB art guardrail, audio verification, and MediaStore refresh notification.
     /// </summary>
     Task<FileWriteResult> SaveAndMoveAsync(FileWriteRequest request, CancellationToken ct = default);
 }

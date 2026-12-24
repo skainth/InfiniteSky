@@ -1,0 +1,118 @@
+{
+  "$schema": "https://design-tokens.github.io/community-group/format/",
+  "$description": "InfiniteSky v1/v2 Adopted Design Tokens — Workbench (Inline Inspector) Architecture. Light-first default with crisp dark mode.",
+  "color": {
+    "dark": {
+      "bg": {
+        "app": { "$type": "color", "$value": "#11161f", "$description": "Primary application canvas" },
+        "panel": { "$type": "color", "$value": "#161c27", "$description": "Sidebar, Inspector, and Header panels" },
+        "surface": { "$type": "color", "$value": "#1c2432", "$description": "Cards, secondary buttons, filter chips" },
+        "surface2": { "$type": "color", "$value": "#232d3f", "$description": "Nested surfaces, kbd badges, progress tracks" },
+        "hover": { "$type": "color", "$value": "#242f42", "$description": "Interactive hover background" },
+        "input": { "$type": "color", "$value": "#0e131b", "$description": "Text inputs, dropdowns, code/LRC textareas" }
+      },
+      "border": {
+        "default": { "$type": "color", "$value": "#263143", "$description": "1 px crisp panel and card borders" },
+        "strong": { "$type": "color", "$value": "#35445c", "$description": "Hover borders, popover borders, sheet drag handle" }
+      },
+      "text": {
+        "primary": { "$type": "color", "$value": "#e6edf7", "$description": "Primary readable body and heading text" },
+        "muted": { "$type": "color", "$value": "#93a3b8", "$description": "Secondary metadata, labels, inactive tabs" },
+        "dim": { "$type": "color", "$value": "#64748b", "$description": "Subtle hints, past lyric lines, timestamps" }
+      },
+      "accent": {
+        "primary": { "$type": "color", "$value": "#14b8a6", "$description": "Primary CTA, active tab, changed-field bar, focus ring" },
+        "hover": { "$type": "color", "$value": "#2dd4bf", "$description": "Primary CTA hover state" },
+        "soft": { "$type": "color", "$value": "rgba(20, 184, 166, 0.14)", "$description": "Active chip fill, active lyric line highlight, focus glow" },
+        "border": { "$type": "color", "$value": "rgba(20, 184, 166, 0.45)", "$description": "Active chip and selected card border" },
+        "onPrimary": { "$type": "color", "$value": "#042f2e", "$description": "High-contrast text on primary accent fill" }
+      },
+      "status": {
+        "ok": { "$type": "color", "$value": "#22c55e", "$description": "Art ✓, green duration band (<=2s), connected provider" },
+        "okSoft": { "$type": "color", "$value": "rgba(34, 197, 94, 0.14)" },
+        "warn": { "$type": "color", "$value": "#f59e0b", "$description": "Needs Tags, amber duration band (2-5s or >10s match mismatch), read-only banner" },
+        "warnSoft": { "$type": "color", "$value": "rgba(245, 158, 11, 0.15)" },
+        "err": { "$type": "color", "$value": "#ef4444", "$description": "Red duration band (>5s timing likely wrong), invalid key, destructive actions" },
+        "errSoft": { "$type": "color", "$value": "rgba(239, 68, 68, 0.15)" },
+        "info": { "$type": "color", "$value": "#38bdf8", "$description": "Regular lyrics pill, informational notices" },
+        "infoSoft": { "$type": "color", "$value": "rgba(56, 189, 248, 0.14)" }
+      }
+    },
+    "light": {
+      "bg": {
+        "app": { "$type": "color", "$value": "#f6f8fb" },
+        "panel": { "$type": "color", "$value": "#ffffff" },
+        "surface": { "$type": "color", "$value": "#f1f5f9" },
+        "surface2": { "$type": "color", "$value": "#e6edf5" },
+        "hover": { "$type": "color", "$value": "#e9f0f7" },
+        "input": { "$type": "color", "$value": "#ffffff" }
+      },
+      "border": {
+        "default": { "$type": "color", "$value": "#d8e1ec" },
+        "strong": { "$type": "color", "$value": "#b8c7d9" }
+      },
+      "text": {
+        "primary": { "$type": "color", "$value": "#0f172a" },
+        "muted": { "$type": "color", "$value": "#475569" },
+        "dim": { "$type": "color", "$value": "#7b8ca3" }
+      },
+      "accent": {
+        "primary": { "$type": "color", "$value": "#0d9488" },
+        "hover": { "$type": "color", "$value": "#0f766e" },
+        "soft": { "$type": "color", "$value": "rgba(13, 148, 136, 0.11)" },
+        "border": { "$type": "color", "$value": "rgba(13, 148, 136, 0.45)" },
+        "onPrimary": { "$type": "color", "$value": "#ffffff" }
+      },
+      "status": {
+        "ok": { "$type": "color", "$value": "#16a34a" },
+        "okSoft": { "$type": "color", "$value": "rgba(22, 163, 74, 0.12)" },
+        "warn": { "$type": "color", "$value": "#d97706" },
+        "warnSoft": { "$type": "color", "$value": "rgba(217, 119, 6, 0.13)" },
+        "err": { "$type": "color", "$value": "#dc2626" },
+        "errSoft": { "$type": "color", "$value": "rgba(220, 38, 38, 0.12)" },
+        "info": { "$type": "color", "$value": "#0284c7" },
+        "infoSoft": { "$type": "color", "$value": "rgba(2, 132, 199, 0.12)" }
+      }
+    }
+  },
+  "typography": {
+    "fontFamily": {
+      "sans": { "$type": "fontFamily", "$value": ["Segoe UI Variable", "Segoe UI", "Roboto", "system-ui", "sans-serif"] },
+      "mono": { "$type": "fontFamily", "$value": ["Cascadia Mono", "JetBrains Mono", "Consolas", "ui-monospace", "monospace"] }
+    },
+    "fontSize": {
+      "xs": { "$type": "dimension", "$value": "11px", "$description": "Status pills, kbd hints, compact badges" },
+      "sm": { "$type": "dimension", "$value": "12px", "$description": "Buttons, labels, secondary metadata" },
+      "base": { "$type": "dimension", "$value": "13px", "$description": "Default workbench body and form inputs" },
+      "md": { "$type": "dimension", "$value": "14px", "$description": "Panel titles, active lyric line" },
+      "lg": { "$type": "dimension", "$value": "16px", "$description": "Track header title, modal headings" }
+    }
+  },
+  "radius": {
+    "sm": { "$type": "dimension", "$value": "6px", "$description": "Inputs, buttons, track thumbnails" },
+    "md": { "$type": "dimension", "$value": "10px", "$description": "Cards, summary strips, popovers" },
+    "lg": { "$type": "dimension", "$value": "14px", "$description": "Modals, Android bottom sheet top corners" },
+    "pill": { "$type": "dimension", "$value": "99px", "$description": "Badge counts, progress bars, drag handle" }
+  },
+  "layout": {
+    "desktop": {
+      "referenceViewport": { "$type": "string", "$value": "1280x800" },
+      "libraryColumnWidth": { "$type": "dimension", "$value": "290px" },
+      "editorColumnWidth": { "$type": "string", "$value": "1fr (min-width 420px, max content width 780px)" },
+      "sourcesColumnWidth": { "$type": "dimension", "$value": "390px" },
+      "titlebarHeight": { "$type": "dimension", "$value": "36px" },
+      "trackThumbnailSize": { "$type": "dimension", "$value": "40px" }
+    },
+    "android": {
+      "referenceViewport": { "$type": "string", "$value": "390x844" },
+      "sheetCollapsedHeight": { "$type": "dimension", "$value": "46px" },
+      "sheetHalfHeight": { "$type": "string", "$value": "54%" },
+      "sheetFullHeight": { "$type": "string", "$value": "90%" },
+      "sheetHandleSize": { "$type": "string", "$value": "38x4px" },
+      "trackThumbnailSize": { "$type": "dimension", "$value": "42px" }
+    }
+  },
+  "motion": {
+    "standard": { "$type": "duration", "$value": "140ms", "$description": "Hover, tab switches, sheet snap transitions (cubic-bezier(0.2, 0.8, 0.2, 1))" }
+  }
+}

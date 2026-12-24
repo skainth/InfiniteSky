@@ -15,7 +15,7 @@ public class AlbumArtCandidate
     public bool IsExistingEmbedded { get; set; }
     public bool IsLocalCustom { get; set; }
     public byte[]? LoadedBytes { get; set; }
-    public bool NeedsAutoResize => (FileSizeBytes ?? LoadedBytes?.LongLength ?? 0) > 2 * 1024 * 1024;
+    public bool NeedsAutoResize => (FileSizeBytes ?? LoadedBytes?.LongLength ?? 0) > 3 * 1024 * 1024;
 
     public string DimensionsBadge => Width > 0 && Height > 0 ? $"{Width} × {Height}" : "Unknown";
 }

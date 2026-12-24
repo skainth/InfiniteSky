@@ -59,10 +59,10 @@ public class TestAudioFileGeneratorTests
     }
 
     [Fact]
-    public void CreateLargeImageOver2Mb_Exceeds2MbAndDecodesWithSkiaSharp()
+    public void CreateLargeImageOver3Mb_Exceeds3MbAndDecodesWithSkiaSharp()
     {
-        byte[] bytes = TestAudioFileGenerator.CreateLargeImageOver2Mb(2400, 1800);
-        Assert.True(bytes.Length > 2 * 1024 * 1024, $"Expected > 2 MB, got {bytes.Length} bytes");
+        byte[] bytes = TestAudioFileGenerator.CreateLargeImageOver3Mb(2400, 1800);
+        Assert.True(bytes.Length > 3 * 1024 * 1024, $"Expected > 3 MB, got {bytes.Length} bytes");
 
         using var bitmap = SKBitmap.Decode(bytes);
         Assert.NotNull(bitmap);

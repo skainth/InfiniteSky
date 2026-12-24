@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using InfiniteSky.App.Services;
 using InfiniteSky.Core.Interfaces;
 using InfiniteSky.Core.Models;
 
@@ -37,6 +38,9 @@ public partial class SettingsViewModel : ObservableObject
 
     private AppSettings _settings = new();
     private bool _isLoading;
+
+    public string AppVersionDisplay => AppVersionInfo.VersionWithBuild;
+    public string AppBuildTimeDisplay => AppVersionInfo.BuildTimeDisplay;
 
     public ObservableCollection<SettingsSourceFolderItem> SourceFolders { get; } = new();
     public ObservableCollection<DestinationFolderConfig> DestinationFolders { get; } = new();

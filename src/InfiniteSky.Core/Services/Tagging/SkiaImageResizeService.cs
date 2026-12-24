@@ -5,7 +5,7 @@ using SkiaSharp;
 namespace InfiniteSky.Core.Services.Tagging;
 
 /// <summary>
-/// Uses SkiaSharp to inspect album art dimensions and enforce the 2 MB embedded album art limit
+/// Uses SkiaSharp to inspect album art dimensions and enforce the 3 MB embedded album art limit
 /// by resizing width to &lt;= 1200px proportionally and compressing as JPEG iteratively.
 /// </summary>
 public sealed class SkiaImageResizeService : IImageResizeService
@@ -105,7 +105,7 @@ public sealed class SkiaImageResizeService : IImageResizeService
     public ImageResizeResult EnsureWithinLimit(
         byte[] imageBytes,
         string mimeType,
-        int maxBytes = 2 * 1024 * 1024,
+        int maxBytes = 3 * 1024 * 1024,
         int maxWidthPx = 1200)
     {
         if (imageBytes is null || imageBytes.Length == 0)

@@ -8,13 +8,24 @@ public partial class App : Application
     {
         InitializeComponent();
         _shell = shell;
+#if WINDOWS
+        // Light-first Workbench default; user can toggle Light/Dark live in the top bar.
+        UserAppTheme = AppTheme.Light;
+#endif
     }
 
     protected override Window CreateWindow(IActivationState? activationState)
     {
-        return new Window(_shell)
+        var window = new Window(_shell)
         {
-            Title = "InfiniteSky Music Organizer"
+            Title = "InfiniteSky — Music Organizer"
         };
+#if WINDOWS
+        window.Width = 1320;
+        window.Height = 820;
+        window.MinimumWidth = 900;
+        window.MinimumHeight = 620;
+#endif
+        return window;
     }
 }

@@ -120,17 +120,53 @@
             </Grid>
         </Border>
 
-        <!-- Folded [offset:] Header Notice -->
-        <Border Grid.Row="2"
-                IsVisible="{Binding HasFoldedOffsetNotice}"
-                StrokeShape="RoundRectangle 8"
-                StrokeThickness="0"
-                BackgroundColor="{AppThemeBinding Light={StaticResource PrimaryContainerLight}, Dark={StaticResource PrimaryContainerDark}}"
-                Padding="10,6">
-            <Label Text="{Binding FoldedOffsetNotice}"
-                   FontSize="11"
-                   TextColor="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
-        </Border>
+        <!-- Notices: Suggested Duration Offset Preview + Folded [offset:] Header -->
+        <VerticalStackLayout Grid.Row="2" Spacing="6">
+            <Border IsVisible="{Binding HasSuggestedOffset}"
+                    StrokeShape="RoundRectangle 8"
+                    StrokeThickness="1"
+                    Stroke="{AppThemeBinding Light={StaticResource WarningAmber}, Dark={StaticResource WarningAmberDark}}"
+                    BackgroundColor="{AppThemeBinding Light={StaticResource WarningSoftLight}, Dark={StaticResource WarningSoftDark}}"
+                    Padding="10,7">
+                <Border.Triggers>
+                    <DataTrigger TargetType="Border" Binding="{Binding IsSuggestedOffsetApplied}" Value="True">
+                        <Setter Property="Stroke" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+                        <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource PrimaryContainerLight}, Dark={StaticResource PrimaryContainerDark}}" />
+                    </DataTrigger>
+                </Border.Triggers>
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                    <Label Grid.Column="0"
+                           Text="{Binding SuggestedOffsetBarText}"
+                           FontSize="11.5"
+                           FontAttributes="Bold"
+                           VerticalTextAlignment="Center"
+                           TextColor="{AppThemeBinding Light={StaticResource WarningAmber}, Dark={StaticResource WarningAmberDark}}">
+                        <Label.Triggers>
+                            <DataTrigger TargetType="Label" Binding="{Binding IsSuggestedOffsetApplied}" Value="True">
+                                <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+                            </DataTrigger>
+                        </Label.Triggers>
+                    </Label>
+                    <Button Grid.Column="1"
+                            Text="{Binding SuggestedOffsetToggleText}"
+                            Command="{Binding ToggleSuggestedOffsetPreviewCommand}"
+                            FontSize="11"
+                            Padding="10,4"
+                            MinimumHeightRequest="28"
+                            VerticalOptions="Center" />
+                </Grid>
+            </Border>
+
+            <Border IsVisible="{Binding HasFoldedOffsetNotice}"
+                    StrokeShape="RoundRectangle 8"
+                    StrokeThickness="0"
+                    BackgroundColor="{AppThemeBinding Light={StaticResource PrimaryContainerLight}, Dark={StaticResource PrimaryContainerDark}}"
+                    Padding="10,6">
+                <Label Text="{Binding FoldedOffsetNotice}"
+                       FontSize="11"
+                       TextColor="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+            </Border>
+        </VerticalStackLayout>
 
         <!-- Lyrics Content Area -->
         <Grid Grid.Row="3">
@@ -256,20 +292,23 @@
             </Grid>
         </Grid>
 
-        <!-- Bottom Action Bar (Content-Sized, Right-Aligned) -->
-        <HorizontalStackLayout Grid.Row="4" Spacing="10" HorizontalOptions="End" Padding="0,4,0,0">
+        <!-- Bottom Action Bar (Responsive Wrapping for 360dp Mobile & Right-Aligned Desktop) -->
+        <FlexLayout Grid.Row="4" Wrap="Wrap" JustifyContent="End" AlignItems="Center" Padding="0,4,0,0">
             <Button Text="Close"
                     Style="{StaticResource SecondaryButton}"
-                    MinimumWidthRequest="90"
+                    MinimumWidthRequest="84"
+                    Margin="0,0,8,4"
                     Command="{Binding CloseCommand}" />
             <Button Text="⏱ Adjust Sync"
                     IsVisible="{Binding IsTimeSynced}"
                     Style="{StaticResource SecondaryButton}"
-                    MinimumWidthRequest="130"
+                    MinimumWidthRequest="118"
+                    Margin="0,0,8,4"
                     Command="{Binding AdjustSyncCommand}" />
-            <Button Text="Select This"
-                    MinimumWidthRequest="130"
+            <Button Text="{Binding SelectButtonText}"
+                    MinimumWidthRequest="118"
+                    Margin="0,0,0,4"
                     Command="{Binding SelectThisCommand}" />
-        </HorizontalStackLayout>
+        </FlexLayout>
     </Grid>
 </ContentPage>

@@ -48,6 +48,14 @@ public sealed partial class LyricsAggregatorService : ILyricsAggregator
             var cached = await _cacheStore.TryGetAsync(cacheKey, ct).ConfigureAwait(false);
             if (cached != null)
             {
+                foreach (var c in cached.TimeSyncedCandidates)
+                {
+                    ApplyDurationTolerance(c, query.DurationSeconds);
+                }
+                foreach (var c in cached.RegularCandidates)
+                {
+                    ApplyDurationTolerance(c, query.DurationSeconds);
+                }
                 AttachExistingEmbeddedIfNeeded(cached, existingEmbeddedLyrics, existingIsSynced, query);
                 return cached;
             }
@@ -324,13 +332,21 @@ public sealed partial class LyricsAggregatorService : ILyricsAggregator
             !candidate.DurationSeconds.HasValue || candidate.DurationSeconds.Value <= 0)
         {
             candidate.DurationDeltaSeconds = null;
+            candidate.SignedDurationDeltaSeconds = null;
+            candidate.SuggestedOffsetMs = null;
             candidate.DurationBand = DurationToleranceBand.Unknown;
             return;
         }
 
-        var delta = Math.Abs(candidate.DurationSeconds.Value - localDurationSeconds.Value);
-        candidate.DurationDeltaSeconds = Math.Round(delta, 2);
-        candidate.DurationBand = delta switch
+        var signedDelta = candidate.DurationSeconds.Value - localDurationSeconds.Value;
+        var absDelta = Math.Abs(signedDelta);
+        candidate.DurationDeltaSeconds = Math.Round(absDelta, 2);
+        candidate.SignedDurationDeltaSeconds = Math.Round(signedDelta, 2);
+        // Suggested offset = local - candidate (if local is 5s longer, shift lyrics +5000 ms later)
+        candidate.SuggestedOffsetMs = candidate.IsTimeSynced && absDelta >= 0.5
+            ? (int)Math.Round(-signedDelta * 1000.0)
+            : null;
+        candidate.DurationBand = absDelta switch
         {
             <= 2.0 => DurationToleranceBand.Good,
             <= 5.0 => DurationToleranceBand.Warning,
@@ -429,6 +445,8 @@ public sealed partial class LyricsAggregatorService : ILyricsAggregator
                 {
                     existing.DurationSeconds = candidate.DurationSeconds;
                     existing.DurationDeltaSeconds = candidate.DurationDeltaSeconds;
+                    existing.SignedDurationDeltaSeconds = candidate.SignedDurationDeltaSeconds;
+                    existing.SuggestedOffsetMs = candidate.SuggestedOffsetMs;
                     existing.DurationBand = candidate.DurationBand;
                 }
                 if (existing.IsPartial && !candidate.IsPartial)

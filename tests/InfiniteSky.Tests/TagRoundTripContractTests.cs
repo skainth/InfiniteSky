@@ -11,7 +11,7 @@ namespace InfiniteSky.Tests;
 ///   + unmanaged ReplayGain TXXX preservation
 /// - Golden FLAC Vorbis multi-value ARTIST/ALBUMARTIST/GENRE + LYRICS + stale UNSYNCEDLYRICS removal
 ///   + METADATA_BLOCK_PICTURE FrontCover round-trip
-/// - SkiaSharp 2 MB / <= 1200px proportional resize guardrail
+/// - SkiaSharp 3 MB / <= 1200px proportional resize guardrail
 /// </summary>
 public class TagRoundTripContractTests
 {
@@ -274,34 +274,35 @@ public class TagRoundTripContractTests
     }
 
     [Fact]
-    public void ImageResizeService_Over2MbImage_ResizesProportionallyToMax1200PxAndUnder2Mb()
+    public void ImageResizeService_Over3MbImage_ResizesProportionallyToMax1200PxAndUnder3Mb()
     {
         var resizeService = TestServiceFactory.TryCreateImageResizeService();
         if (resizeService == null) return;
 
-        byte[] largePng = TestAudioFileGenerator.CreateLargeImageOver2Mb(2400, 1800);
-        Assert.True(largePng.Length > 2 * 1024 * 1024);
+        byte[] largePng = TestAudioFileGenerator.CreateLargeImageOver3Mb(2400, 1800);
+        Assert.True(largePng.Length > 3 * 1024 * 1024);
 
         var result = resizeService.EnsureWithinLimit(largePng, "image/png");
 
         Assert.True(result.WasResized);
-        Assert.True(result.FinalSizeBytes <= 2 * 1024 * 1024, $"Expected <= 2 MB, got {result.FinalSizeBytes}");
+        Assert.True(result.FinalSizeBytes <= 3 * 1024 * 1024, $"Expected <= 3 MB, got {result.FinalSizeBytes}");
         Assert.True(result.Width <= 1200, $"Expected width <= 1200, got {result.Width}");
         // Proportional aspect ratio check (2400:1800 = 4:3 -> 1200x900)
         double originalRatio = 2400.0 / 1800.0;
         double resizedRatio = (double)result.Width / result.Height;
         Assert.InRange(Math.Abs(originalRatio - resizedRatio), 0.0, 0.03);
         Assert.False(string.IsNullOrWhiteSpace(result.NoticeMessage));
+        Assert.Contains("3 MB", result.NoticeMessage);
     }
 
     [Fact]
-    public void ImageResizeService_Under2MbImage_PassesThroughUnchanged()
+    public void ImageResizeService_Under3MbImage_PassesThroughUnchanged()
     {
         var resizeService = TestServiceFactory.TryCreateImageResizeService();
         if (resizeService == null) return;
 
         byte[] smallJpeg = TestAudioFileGenerator.CreateSmallJpegImage(600, 600);
-        Assert.True(smallJpeg.Length < 2 * 1024 * 1024);
+        Assert.True(smallJpeg.Length < 3 * 1024 * 1024);
 
         var (w, h) = resizeService.GetImageDimensions(smallJpeg);
         Assert.Equal(600, w);
@@ -311,5 +312,15 @@ public class TagRoundTripContractTests
         Assert.False(result.WasResized);
         Assert.Equal(600, result.Width);
         Assert.Equal(600, result.Height);
+
+        // Image between 2 MB and 3 MB (~2.5 MB noisy PNG) must also pass through untouched.
+        byte[] midPng = TestAudioFileGenerator.CreateLargeImageOver3Mb(950, 900);
+        Assert.InRange(midPng.Length, 2 * 1024 * 1024 + 1, 3 * 1024 * 1024);
+
+        var midResult = resizeService.EnsureWithinLimit(midPng, "image/png");
+        Assert.False(midResult.WasResized);
+        Assert.Equal(midPng.Length, midResult.FinalSizeBytes);
+        Assert.Equal(950, midResult.Width);
+        Assert.Equal(900, midResult.Height);
     }
 }

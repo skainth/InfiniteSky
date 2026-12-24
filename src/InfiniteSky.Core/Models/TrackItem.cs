@@ -26,6 +26,15 @@ public enum LyricsFilter
     WithoutLyrics = 2
 }
 
+public enum LibraryHealthFilter
+{
+    All = 0,
+    NeedsTags = 1,
+    NoArt = 2,
+    NoLyrics = 3,
+    UnsyncedLyrics = 4
+}
+
 public class TrackItem : INotifyPropertyChanged
 {
     private string? _thumbnailPath;

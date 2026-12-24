@@ -41,7 +41,7 @@
                                 <Label Text="♪" FontSize="56" TextColor="#E0E7FF" HorizontalTextAlignment="Center" VerticalTextAlignment="Center"
                                        IsVisible="{Binding HasAlbumArt, Converter={StaticResource InvBool}}" />
                                 <Image Source="{Binding AlbumArtImage}"
-                                       Aspect="AspectFill"
+                                       Aspect="AspectFit"
                                        IsVisible="{Binding HasAlbumArt}">
                                     <Image.GestureRecognizers>
                                         <TapGestureRecognizer Tapped="OnAlbumArtTapped" />

@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.Input;
 using InfiniteSky.App.Services;
 using InfiniteSky.Core.Interfaces;
 using InfiniteSky.Core.Models;
+using InfiniteSky.Core.Services.Tagging;
 
 namespace InfiniteSky.App.ViewModels;
 
@@ -82,9 +83,29 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
     /// the library list, keep the saved track selected, and display a confirmation toast.
     /// </summary>
     public event EventHandler<string>? FileSaved;
+    public event EventHandler<string>? FileLoaded;
     public event EventHandler<string>? ToastRequested;
     public event EventHandler<string>? RemoveMissingTrackRequested;
     public event EventHandler? RescanLibraryRequested;
+    public event EventHandler? InlineSearchRequested;
+    public event EventHandler<bool>? InlineOpenArtRequested;
+    public event EventHandler<string>? InlineOpenLyricsRequested;
+
+    public double OriginalDurationSeconds => _originalMetadata.TechDetails.Duration.TotalSeconds;
+    public string? OriginalLyricsText => _originalMetadata.Lyrics;
+    public bool OriginalIsSyncedLyrics => _originalMetadata.IsSyncedLyrics;
+    public string OriginalLyricsLanguageCode => string.IsNullOrWhiteSpace(_originalMetadata.LyricsLanguageCode) ? "eng" : _originalMetadata.LyricsLanguageCode;
+    public int ExistingLyricTagCount => _originalMetadata.ExistingLyricTagCount;
+    public string? CurrentMusicBrainzRecordingId => _musicBrainzRecordingId;
+    public string? CurrentIsrc => _isrc;
+    public string ParsedArtistsCommaList
+    {
+        get
+        {
+            var artists = _tagService.ParseMultiValueField(ArtistsText);
+            return artists.Count > 0 ? string.Join(", ", artists) : ArtistsText;
+        }
+    }
 
     public ObservableCollection<ArtCandidateDisplayItem> ArtCandidates { get; } = new();
     public ObservableCollection<string> ArtistSuggestions { get; } = new();
@@ -97,6 +118,12 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
     [ObservableProperty] private bool _isBusy;
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanSaveChanges))]
+    [NotifyPropertyChangedFor(nameof(DesktopSaveButtonText))]
+    [NotifyPropertyChangedFor(nameof(MobileSaveButtonText))]
+    private bool _isSaving;
+    [ObservableProperty] private string _saveProgressText = string.Empty;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanSaveChanges))]
     private bool _hasUnsavedChanges;
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanSaveChanges))]
@@ -106,9 +133,12 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
     [ObservableProperty] private string _missingFileMessage = string.Empty;
     [ObservableProperty] private string _loadErrorMessage = string.Empty;
     [ObservableProperty] private string _yearValidationError = string.Empty;
+    [ObservableProperty] private string _trackValidationError = string.Empty;
     [ObservableProperty] private string _renameSkippedHint = string.Empty;
 
-    public bool CanSaveChanges => HasUnsavedChanges && !IsReadOnlyBlocked;
+    public bool CanSaveChanges => HasUnsavedChanges && !IsReadOnlyBlocked && !IsSaving;
+    public string DesktopSaveButtonText => IsSaving ? "Saving…" : "💾 Save (Ctrl+S)";
+    public string MobileSaveButtonText => IsSaving ? "Saving…" : "Save";
 
     // Essential fields
     [ObservableProperty] private string _titleText = string.Empty;
@@ -163,14 +193,15 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
     // Album art state
     [ObservableProperty] private ArtCandidateDisplayItem? _selectedArtCandidate;
     [ObservableProperty] private ImageSource? _selectedArtImage;
+    [ObservableProperty] private ImageSource? _headerArtImage;
     [ObservableProperty] private bool _hasSelectedArt;
     [ObservableProperty] private string _selectedArtBadgeText = "No embedded album art";
     [ObservableProperty] private string _headerAlbumYearText = string.Empty;
     [ObservableProperty] private string _headerFormatBadge = string.Empty;
     [ObservableProperty] private string _headerTechSummary = string.Empty;
     [ObservableProperty] private Color _headerTintBackground = Color.FromArgb("#FFFFFF");
-    [ObservableProperty] private Color _headerTintBorder = Color.FromArgb("#E2E8F0");
-    [ObservableProperty] private Color _artworkAccentColor = Color.FromArgb("#6366F1");
+    [ObservableProperty] private Color _headerTintBorder = Color.FromArgb("#D8E1EC");
+    [ObservableProperty] private Color _artworkAccentColor = Color.FromArgb("#0D9488");
     [ObservableProperty] private bool _keepExistingArt = true;
     [ObservableProperty] private bool _removeAlbumArt;
     [ObservableProperty] private bool _showAutoResizeNotice;
@@ -262,7 +293,17 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
             if (query.TryGetValue("Candidate", out var candObj) && candObj is TrackMatchCandidate c)
                 candidate = c;
 
-            _ = LoadFileAsync(path, candidate);
+            var autoSearch = query.TryGetValue("AutoSearch", out var autoObj) && autoObj is true;
+            _ = LoadAndOptionallyAutoSearchAsync(path, candidate, autoSearch);
+        }
+    }
+
+    private async Task LoadAndOptionallyAutoSearchAsync(string path, TrackMatchCandidate? candidate, bool autoSearch)
+    {
+        await LoadFileAsync(path, candidate);
+        if (autoSearch && !IsFileMissing && string.IsNullOrWhiteSpace(LoadErrorMessage))
+        {
+            InlineSearchRequested?.Invoke(this, EventArgs.Empty);
         }
     }
 
@@ -411,6 +452,7 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
             RecomputeDiffAndPreviews();
             IsCreditsExpanded = true;
             _ = RefreshClipboardImageStateAsync();
+            FileLoaded?.Invoke(this, path);
         }
     }
 
@@ -436,6 +478,144 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
         RecomputeDiffAndPreviews();
         var src = string.IsNullOrWhiteSpace(candidate.MatchSource) ? "Online Search" : candidate.MatchSource;
         ToastRequested?.Invoke(this, $"✓ Metadata loaded from {src} — review changes & save");
+    }
+
+    /// <summary>
+    /// Pulls a single field from an online match candidate into the Editor without overwriting other fields (Prototype B per-field →).
+    /// </summary>
+    public void ApplySingleField(TrackMatchCandidate candidate, string fieldKey)
+    {
+        if (candidate == null || string.IsNullOrWhiteSpace(FilePath) || IsFileMissing)
+            return;
+
+        _isLoading = true;
+        try
+        {
+            switch (fieldKey.ToLowerInvariant())
+            {
+                case "title":
+                    if (!string.IsNullOrWhiteSpace(candidate.Title)) TitleText = candidate.Title;
+                    break;
+                case "artists":
+                    if (candidate.Artists.Count > 0) ArtistsText = _tagService.FormatMultiValueField(candidate.Artists, _settings.TagSeparator);
+                    break;
+                case "album":
+                    if (!string.IsNullOrWhiteSpace(candidate.Album)) AlbumText = candidate.Album;
+                    break;
+                case "albumartist":
+                    if (candidate.AlbumArtists.Count > 0) AlbumArtistText = _tagService.FormatMultiValueField(candidate.AlbumArtists, _settings.TagSeparator);
+                    break;
+                case "year":
+                    if (candidate.Year.HasValue) YearText = candidate.Year.Value.ToString();
+                    break;
+                case "track":
+                    if (candidate.TrackNumber.HasValue) TrackNumberText = candidate.TrackNumber.Value.ToString();
+                    if (candidate.TrackTotal.HasValue) TrackTotalText = candidate.TrackTotal.Value.ToString();
+                    break;
+                case "genre":
+                    if (candidate.Genres.Count > 0) GenreText = _tagService.FormatMultiValueField(candidate.Genres, _settings.TagSeparator);
+                    break;
+                case "lyricist":
+                    if (!string.IsNullOrWhiteSpace(candidate.Lyricist)) LyricistText = candidate.Lyricist;
+                    break;
+                case "composer":
+                    if (!string.IsNullOrWhiteSpace(candidate.Composer)) ComposerText = candidate.Composer;
+                    break;
+            }
+
+            _musicBrainzRecordingId = candidate.MusicBrainzRecordingId ?? _musicBrainzRecordingId;
+            _musicBrainzReleaseId = candidate.MusicBrainzReleaseId ?? _musicBrainzReleaseId;
+            _musicBrainzReleaseGroupId = candidate.MusicBrainzReleaseGroupId ?? _musicBrainzReleaseGroupId;
+            _acoustId = candidate.AcoustId ?? _acoustId;
+            _isrc = candidate.Isrc ?? _isrc;
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+
+        RecomputeDiffAndPreviews();
+        ToastRequested?.Invoke(this, $"→ Pulled {fieldKey} into editor");
+    }
+
+    /// <summary>
+    /// Applies lyrics edits/selection/sync from the inline Sources Inspector directly to the draft metadata.
+    /// </summary>
+    public void ApplyInlineLyrics(string? lyricsText, bool isSynced, string? languageCode = null, bool clear = false)
+    {
+        if (string.IsNullOrWhiteSpace(FilePath) || IsFileMissing)
+            return;
+
+        if (clear)
+        {
+            LyricsText = null;
+            IsSyncedLyrics = false;
+        }
+        else
+        {
+            LyricsText = lyricsText;
+            IsSyncedLyrics = isSynced;
+            if (!string.IsNullOrWhiteSpace(languageCode))
+                LyricsLanguageCode = languageCode.Trim().ToLowerInvariant();
+        }
+
+        UpdateLyricsDisplay();
+        RecomputeDiffAndPreviews();
+    }
+
+    public void ApplyEmptyCreditsSuggestion(string? lyricist, string? composer)
+    {
+        if (string.IsNullOrWhiteSpace(FilePath) || IsFileMissing)
+            return;
+
+        bool changed = false;
+        if (string.IsNullOrWhiteSpace(LyricistText) && !string.IsNullOrWhiteSpace(lyricist))
+        {
+            LyricistText = lyricist.Trim();
+            changed = true;
+        }
+        if (string.IsNullOrWhiteSpace(ComposerText) && !string.IsNullOrWhiteSpace(composer))
+        {
+            ComposerText = composer.Trim();
+            changed = true;
+        }
+
+        if (changed)
+        {
+            RecomputeDiffAndPreviews();
+            ToastRequested?.Invoke(this, "✓ Filled empty Lyricist/Composer credits");
+        }
+    }
+
+    [RelayCommand]
+    private void SelectKeepExistingArt()
+    {
+        KeepExistingArt = true;
+    }
+
+    [RelayCommand]
+    private void OpenInlineArtTab()
+    {
+        if (IsInlineDesktopMode)
+            InlineOpenArtRequested?.Invoke(this, false);
+    }
+
+    [RelayCommand]
+    private void FindArtInline()
+    {
+        if (IsInlineDesktopMode)
+            InlineOpenArtRequested?.Invoke(this, true);
+        else
+            _ = FetchOnlineAlbumArtAsync();
+    }
+
+    [RelayCommand]
+    private void OpenInlineLyricsEdit()
+    {
+        if (IsInlineDesktopMode)
+            InlineOpenLyricsRequested?.Invoke(this, "edit");
+        else
+            _ = OpenLyricsSearchAsync();
     }
 
     private void ApplyCandidateFieldsCore(TrackMatchCandidate candidate)
@@ -808,9 +988,12 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
 
     private void RefreshSelectedArtPreview()
     {
+        // Reset to null first so WinUI ImageHandler flushes any cached BitmapImage on track switch.
+        SelectedArtImage = null;
+        HeaderArtImage = null;
+
         if (RemoveAlbumArt || SelectedArtCandidate == null)
         {
-            SelectedArtImage = null;
             HasSelectedArt = false;
             SelectedArtBadgeText = RemoveAlbumArt ? "Album art will be removed on save" : "No embedded album art";
             ApplyArtworkTint(null);
@@ -818,12 +1001,26 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
         }
 
         var cand = SelectedArtCandidate.Candidate;
-        SelectedArtImage = SelectedArtCandidate.ThumbnailImage;
+        // Create distinct ImageSource instances per Image host (sharing one ImageSource across multiple
+        // MAUI Image controls reparents the BindableObject and stalls WinUI 3 ImageHandler updates).
+        SelectedArtImage = CreateFreshImageSource(cand);
+        HeaderArtImage = CreateFreshImageSource(cand);
         HasSelectedArt = SelectedArtImage != null;
         var dims = cand.DimensionsBadge;
         var sizeFmt = SelectedArtCandidate.FormatSizeBadge;
         SelectedArtBadgeText = string.IsNullOrWhiteSpace(sizeFmt) ? dims : $"{dims} • {sizeFmt}";
         ApplyArtworkTint(cand.LoadedBytes);
+    }
+
+    private static ImageSource? CreateFreshImageSource(AlbumArtCandidate candidate)
+    {
+        if (candidate.LoadedBytes is { Length: > 0 } bytes)
+            return ImageSource.FromStream(() => new MemoryStream(bytes));
+        if (!string.IsNullOrWhiteSpace(candidate.ThumbnailUrl))
+            return ImageSource.FromUri(new Uri(candidate.ThumbnailUrl));
+        if (!string.IsNullOrWhiteSpace(candidate.ImageUrl))
+            return ImageSource.FromUri(new Uri(candidate.ImageUrl));
+        return null;
     }
 
     private void ApplyArtworkTint(byte[]? imageBytes)
@@ -1065,20 +1262,41 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
         ArtSectionHeader = $"ALBUM ART ({ArtCandidates.Count})";
     }
 
+    public void RaiseToast(string message)
+    {
+        if (!string.IsNullOrWhiteSpace(message))
+            ToastRequested?.Invoke(this, message);
+    }
+
     [RelayCommand]
-    public async Task FetchOnlineAlbumArtAsync()
+    public Task FetchOnlineAlbumArtAsync()
+    {
+        var artists = _tagService.ParseMultiValueField(ArtistsText);
+        return FetchOnlineAlbumArtForQueryAsync(
+            TitleText.Trim(),
+            artists.FirstOrDefault() ?? string.Empty,
+            AlbumText.Trim(),
+            _musicBrainzReleaseId,
+            _musicBrainzReleaseGroupId);
+    }
+
+    public async Task FetchOnlineAlbumArtForQueryAsync(
+        string title,
+        string artist,
+        string album,
+        string? releaseId = null,
+        string? releaseGroupId = null)
     {
         if (_artProviders.Count == 0 || string.IsNullOrWhiteSpace(FilePath) || IsFileMissing)
             return;
 
-        var artists = _tagService.ParseMultiValueField(ArtistsText);
         var query = new AlbumArtQuery
         {
-            Title = TitleText.Trim(),
-            Artist = artists.FirstOrDefault() ?? string.Empty,
-            Album = AlbumText.Trim(),
-            MusicBrainzReleaseId = _musicBrainzReleaseId,
-            MusicBrainzReleaseGroupId = _musicBrainzReleaseGroupId
+            Title = title.Trim(),
+            Artist = artist.Trim(),
+            Album = album.Trim(),
+            MusicBrainzReleaseId = releaseId ?? _musicBrainzReleaseId,
+            MusicBrainzReleaseGroupId = releaseGroupId ?? _musicBrainzReleaseGroupId
         };
 
         if (string.IsNullOrWhiteSpace(query.Title) && string.IsNullOrWhiteSpace(query.Album))
@@ -1237,18 +1455,16 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
     [RelayCommand]
     public Task ReSearchAsync()
     {
+        if (IsInlineDesktopMode)
+        {
+            InlineSearchRequested?.Invoke(this, EventArgs.Empty);
+            return Task.CompletedTask;
+        }
+
         var navParams = new Dictionary<string, object>
         {
             ["FilePath"] = FilePath
         };
-
-        if (IsInlineDesktopMode)
-        {
-            navParams["OnCandidateSelected"] = (Action<TrackMatchCandidate>)(candidate =>
-            {
-                MainThread.BeginInvokeOnMainThread(() => ApplyMatchCandidate(candidate));
-            });
-        }
 
         return Shell.Current.GoToAsync("TrackIdentificationPage", navParams);
     }
@@ -1256,6 +1472,12 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
     [RelayCommand]
     public Task OpenLyricsSearchAsync()
     {
+        if (IsInlineDesktopMode)
+        {
+            InlineOpenLyricsRequested?.Invoke(this, "results");
+            return Task.CompletedTask;
+        }
+
         var artists = _tagService.ParseMultiValueField(ArtistsText);
         var request = new InfiniteSky.App.ViewModels.Lyrics.LyricsSearchRequest
         {
@@ -1308,6 +1530,12 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
     [RelayCommand]
     public Task OpenLyricsSyncAsync()
     {
+        if (IsInlineDesktopMode)
+        {
+            InlineOpenLyricsRequested?.Invoke(this, "sync");
+            return Task.CompletedTask;
+        }
+
         var request = new InfiniteSky.App.ViewModels.Lyrics.LyricsSyncRequest
         {
             TrackFilePath = FilePath,
@@ -1358,10 +1586,13 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
         }
 
         IsBusy = true;
+        IsSaving = true;
+        SaveProgressText = "Preparing metadata & releasing audio handle…";
         try
         {
             await _playbackService.ReleaseFileHandleAsync();
 
+            SaveProgressText = "Preparing tags & artwork…";
             var metadataToWrite = await BuildMetadataForSaveAsync();
             var request = new FileWriteRequest
             {
@@ -1377,6 +1608,9 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
                 InvalidCharStrategy = _settings.InvalidCharStrategy
             };
 
+            SaveProgressText = willMoveFolder
+                ? "Safe write: writing tags, verifying & moving file…"
+                : "Safe write: writing tags & verifying file integrity…";
             var result = await _fileWriteService.SaveAndMoveAsync(request);
 
             // Handle collision prompt loop (supports repeated custom-filename retries, capped at 5 attempts)
@@ -1444,7 +1678,7 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
                 {
                     await page.DisplayAlertAsync(
                         "Album Art Resized",
-                        result.AlbumArtResizeInfo.NoticeMessage ?? "Album art was automatically resized to stay under 2 MB.",
+                        result.AlbumArtResizeInfo.NoticeMessage ?? "Album art was automatically resized to stay under 3 MB.",
                         "OK");
                 }
 
@@ -1489,6 +1723,8 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
         }
         finally
         {
+            IsSaving = false;
+            SaveProgressText = string.Empty;
             IsBusy = false;
         }
     }
@@ -1521,8 +1757,9 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
         meta.Album = AlbumText.Trim();
         meta.AlbumArtists = albumArtists;
         meta.Year = int.TryParse(YearText.Trim(), out var y) && y >= 1000 && y <= 2100 ? y : null;
-        meta.TrackNumber = int.TryParse(TrackNumberText.Trim(), out var tn) ? tn : null;
-        meta.TrackTotal = int.TryParse(TrackTotalText.Trim(), out var tt) ? tt : null;
+        var trackValidation = TrackFieldValidator.Validate(TrackNumberText, TrackTotalText);
+        meta.TrackNumber = trackValidation.IsValid ? trackValidation.TrackNumber : null;
+        meta.TrackTotal = trackValidation.IsValid ? trackValidation.TrackTotal : null;
         meta.Genres = genres;
         meta.Lyricist = LyricistText.Trim();
         meta.Composer = ComposerText.Trim();
@@ -1612,18 +1849,18 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
         var origAlbumArtists = _tagService.FormatMultiValueField(_originalMetadata.AlbumArtists, _settings.TagSeparator);
         var origGenres = _tagService.FormatMultiValueField(_originalMetadata.Genres, _settings.TagSeparator);
 
-        IsTitleChanged = !string.Equals(TitleText.Trim(), _originalMetadata.Title, StringComparison.Ordinal);
-        IsArtistsChanged = !string.Equals(ArtistsText.Trim(), origArtists, StringComparison.Ordinal);
-        IsAlbumChanged = !string.Equals(AlbumText.Trim(), _originalMetadata.Album, StringComparison.Ordinal);
-        IsYearChanged = !string.Equals(YearText.Trim(), _originalMetadata.Year?.ToString() ?? string.Empty, StringComparison.Ordinal);
-        IsGenreChanged = !string.Equals(GenreText.Trim(), origGenres, StringComparison.Ordinal);
+        IsTitleChanged = !string.Equals((TitleText ?? string.Empty).Trim(), (_originalMetadata.Title ?? string.Empty).Trim(), StringComparison.Ordinal);
+        IsArtistsChanged = !string.Equals((ArtistsText ?? string.Empty).Trim(), (origArtists ?? string.Empty).Trim(), StringComparison.Ordinal);
+        IsAlbumChanged = !string.Equals((AlbumText ?? string.Empty).Trim(), (_originalMetadata.Album ?? string.Empty).Trim(), StringComparison.Ordinal);
+        IsYearChanged = !string.Equals((YearText ?? string.Empty).Trim(), _originalMetadata.Year?.ToString() ?? string.Empty, StringComparison.Ordinal);
+        IsGenreChanged = !string.Equals((GenreText ?? string.Empty).Trim(), (origGenres ?? string.Empty).Trim(), StringComparison.Ordinal);
 
-        IsAlbumArtistChanged = !string.Equals(AlbumArtistText.Trim(), origAlbumArtists, StringComparison.Ordinal);
-        IsTrackChanged = !string.Equals(TrackNumberText.Trim(), _originalMetadata.TrackNumber?.ToString() ?? string.Empty, StringComparison.Ordinal)
-                      || !string.Equals(TrackTotalText.Trim(), _originalMetadata.TrackTotal?.ToString() ?? string.Empty, StringComparison.Ordinal);
-        IsLyricistChanged = !string.Equals(LyricistText.Trim(), _originalMetadata.Lyricist, StringComparison.Ordinal);
-        IsComposerChanged = !string.Equals(ComposerText.Trim(), _originalMetadata.Composer, StringComparison.Ordinal);
-        IsCommentsChanged = !string.Equals(CommentsText.Trim(), _originalMetadata.Comments, StringComparison.Ordinal);
+        IsAlbumArtistChanged = !string.Equals((AlbumArtistText ?? string.Empty).Trim(), (origAlbumArtists ?? string.Empty).Trim(), StringComparison.Ordinal);
+        IsTrackChanged = !string.Equals((TrackNumberText ?? string.Empty).Trim(), _originalMetadata.TrackNumber?.ToString() ?? string.Empty, StringComparison.Ordinal)
+                      || !string.Equals((TrackTotalText ?? string.Empty).Trim(), _originalMetadata.TrackTotal?.ToString() ?? string.Empty, StringComparison.Ordinal);
+        IsLyricistChanged = !string.Equals((LyricistText ?? string.Empty).Trim(), (_originalMetadata.Lyricist ?? string.Empty).Trim(), StringComparison.Ordinal);
+        IsComposerChanged = !string.Equals((ComposerText ?? string.Empty).Trim(), (_originalMetadata.Composer ?? string.Empty).Trim(), StringComparison.Ordinal);
+        IsCommentsChanged = !string.Equals((CommentsText ?? string.Empty).Trim(), (_originalMetadata.Comments ?? string.Empty).Trim(), StringComparison.Ordinal);
 
         CreditsChangedCount = (IsAlbumArtistChanged ? 1 : 0)
                             + (IsTrackChanged ? 1 : 0)
@@ -1635,7 +1872,10 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
             ? $"CREDITS & MORE ({CreditsChangedCount} changed)"
             : "CREDITS & MORE";
 
-        var lyricsChanged = !string.Equals(LyricsText ?? string.Empty, _originalMetadata.Lyrics ?? string.Empty, StringComparison.Ordinal);
+        var lyricsChanged = !string.Equals(
+            NormalizeLineEndings(LyricsText),
+            NormalizeLineEndings(_originalMetadata.Lyrics),
+            StringComparison.Ordinal);
         var artChanged = RemoveAlbumArt || (!KeepExistingArt && SelectedArtCandidate != null && !SelectedArtCandidate.Candidate.IsExistingEmbedded);
 
         HasUnsavedChanges = IsTitleChanged || IsArtistsChanged || IsAlbumChanged || IsYearChanged || IsGenreChanged
@@ -1651,6 +1891,9 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
         {
             YearValidationError = string.Empty;
         }
+
+        var trackCheck = TrackFieldValidator.Validate(TrackNumberText, TrackTotalText);
+        TrackValidationError = trackCheck.IsValid ? string.Empty : trackCheck.ErrorMessage;
 
         // Live resulting filename
         if (_fileNameService.HasRequiredRenameFields(TitleText, parsedArtists))
@@ -1830,6 +2073,11 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
 
         return bestMatch;
     }
+
+    private static string NormalizeLineEndings(string? text)
+        => string.IsNullOrEmpty(text)
+            ? string.Empty
+            : text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
 
     private static string NormalizePath(string path)
     {

@@ -28,81 +28,129 @@
                    Placeholder="Search filename, title, artist, album…"
                    Text="{Binding SearchQuery}" />
 
-        <!-- Filter & Sort row -->
-        <VerticalStackLayout Grid.Row="1" Spacing="6">
-            <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="6">
-                <Picker Grid.Column="0"
-                        Title="Source Folder"
-                        ItemsSource="{Binding SourceFolderOptions}"
-                        SelectedItem="{Binding SelectedSourceFolder}" />
-                <Button Grid.Column="1" Text="All" Padding="10,6" FontSize="12" Style="{StaticResource SecondaryButton}"
+        <!-- Compact Single-Row Horizontally Scrollable Filter Strip (Android: Source + Sort + Format + Health) -->
+        <ScrollView Grid.Row="1"
+                    Orientation="Horizontal"
+                    HorizontalScrollBarVisibility="Never">
+            <HorizontalStackLayout Spacing="6" Padding="0,2">
+                <!-- Source Folder Pill -->
+                <Button Text="{Binding SelectedSourceFolderShortLabel}"
+                        Padding="10,5" FontSize="12" MinimumHeightRequest="30" CornerRadius="99"
+                        Style="{StaticResource SecondaryButton}"
+                        Command="{Binding ChooseSourceFolderFilterCommand}">
+                    <Button.Triggers>
+                        <DataTrigger TargetType="Button" Binding="{Binding IsSourceFilterActive}" Value="True">
+                            <Setter Property="BorderColor" Value="{AppThemeBinding Light={StaticResource AccentBorderLight}, Dark={StaticResource AccentBorderDark}}" />
+                            <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource PrimaryContainerLight}, Dark={StaticResource PrimaryContainerDark}}" />
+                            <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+                            <Setter Property="FontAttributes" Value="Bold" />
+                        </DataTrigger>
+                    </Button.Triggers>
+                </Button>
+
+                <!-- Sort Order Pill -->
+                <Button Text="{Binding SelectedSortShortLabel}"
+                        Padding="10,5" FontSize="12" MinimumHeightRequest="30" CornerRadius="99"
+                        Style="{StaticResource SecondaryButton}"
+                        Command="{Binding ChooseSortOrderCommand}" />
+
+                <!-- Subtle Divider -->
+                <BoxView WidthRequest="1" HeightRequest="20" VerticalOptions="Center"
+                         Color="{AppThemeBinding Light={StaticResource BorderLight}, Dark={StaticResource BorderDark}}" />
+
+                <!-- Format Pills -->
+                <Button Text="All" Padding="10,5" FontSize="12" MinimumHeightRequest="30" CornerRadius="99"
+                        Style="{StaticResource SecondaryButton}"
                         Command="{Binding SelectFormatFilterCommand}" CommandParameter="All">
                     <Button.Triggers>
                         <DataTrigger TargetType="Button" Binding="{Binding SelectedFormatFilter}" Value="All">
-                            <Setter Property="BorderColor" Value="{StaticResource Primary}" />
+                            <Setter Property="BorderColor" Value="{AppThemeBinding Light={StaticResource AccentBorderLight}, Dark={StaticResource AccentBorderDark}}" />
+                            <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource PrimaryContainerLight}, Dark={StaticResource PrimaryContainerDark}}" />
+                            <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
                             <Setter Property="FontAttributes" Value="Bold" />
                         </DataTrigger>
                     </Button.Triggers>
                 </Button>
-                <Button Grid.Column="2" Text="MP3" Padding="10,6" FontSize="12" Style="{StaticResource SecondaryButton}"
+                <Button Text="MP3" Padding="10,5" FontSize="12" MinimumHeightRequest="30" CornerRadius="99"
+                        Style="{StaticResource SecondaryButton}"
                         Command="{Binding SelectFormatFilterCommand}" CommandParameter="MP3">
                     <Button.Triggers>
                         <DataTrigger TargetType="Button" Binding="{Binding SelectedFormatFilter}" Value="MP3">
-                            <Setter Property="BorderColor" Value="{StaticResource Primary}" />
+                            <Setter Property="BorderColor" Value="{AppThemeBinding Light={StaticResource AccentBorderLight}, Dark={StaticResource AccentBorderDark}}" />
+                            <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource PrimaryContainerLight}, Dark={StaticResource PrimaryContainerDark}}" />
+                            <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
                             <Setter Property="FontAttributes" Value="Bold" />
                         </DataTrigger>
                     </Button.Triggers>
                 </Button>
-                <Button Grid.Column="3" Text="FLAC" Padding="10,6" FontSize="12" Style="{StaticResource SecondaryButton}"
+                <Button Text="FLAC" Padding="10,5" FontSize="12" MinimumHeightRequest="30" CornerRadius="99"
+                        Style="{StaticResource SecondaryButton}"
                         Command="{Binding SelectFormatFilterCommand}" CommandParameter="FLAC">
                     <Button.Triggers>
                         <DataTrigger TargetType="Button" Binding="{Binding SelectedFormatFilter}" Value="FLAC">
-                            <Setter Property="BorderColor" Value="{StaticResource Primary}" />
+                            <Setter Property="BorderColor" Value="{AppThemeBinding Light={StaticResource AccentBorderLight}, Dark={StaticResource AccentBorderDark}}" />
+                            <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource PrimaryContainerLight}, Dark={StaticResource PrimaryContainerDark}}" />
+                            <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
                             <Setter Property="FontAttributes" Value="Bold" />
                         </DataTrigger>
                     </Button.Triggers>
                 </Button>
-            </Grid>
 
-            <!-- Lyrics Filter Pills: All | With Lyrics | No Lyrics -->
-            <HorizontalStackLayout Spacing="6">
-                <Label Text="Lyrics:" VerticalTextAlignment="Center" FontAttributes="Bold" FontSize="13" />
-                <Button Text="All" Padding="10,5" FontSize="12" MinimumHeightRequest="30" Style="{StaticResource SecondaryButton}"
-                        Command="{Binding SelectLyricsFilterCommand}" CommandParameter="All">
+                <!-- Subtle Divider -->
+                <BoxView WidthRequest="1" HeightRequest="20" VerticalOptions="Center"
+                         Color="{AppThemeBinding Light={StaticResource BorderLight}, Dark={StaticResource BorderDark}}" />
+
+                <!-- Actionable Library Health Filter Pills (tap active pill to clear back to All) -->
+                <Button Text="Needs Tags" Padding="10,5" FontSize="12" MinimumHeightRequest="30" CornerRadius="99"
+                        Style="{StaticResource SecondaryButton}"
+                        Command="{Binding ToggleHealthFilterCommand}" CommandParameter="NeedsTags">
                     <Button.Triggers>
-                        <DataTrigger TargetType="Button" Binding="{Binding SelectedLyricsFilter}" Value="All">
-                            <Setter Property="BorderColor" Value="{StaticResource Primary}" />
+                        <DataTrigger TargetType="Button" Binding="{Binding SelectedHealthFilter}" Value="NeedsTags">
+                            <Setter Property="BorderColor" Value="{AppThemeBinding Light={StaticResource AccentBorderLight}, Dark={StaticResource AccentBorderDark}}" />
+                            <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource PrimaryContainerLight}, Dark={StaticResource PrimaryContainerDark}}" />
+                            <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
                             <Setter Property="FontAttributes" Value="Bold" />
                         </DataTrigger>
                     </Button.Triggers>
                 </Button>
-                <Button Text="With Lyrics" Padding="10,5" FontSize="12" MinimumHeightRequest="30" Style="{StaticResource SecondaryButton}"
-                        Command="{Binding SelectLyricsFilterCommand}" CommandParameter="WithLyrics">
+                <Button Text="No Art" Padding="10,5" FontSize="12" MinimumHeightRequest="30" CornerRadius="99"
+                        Style="{StaticResource SecondaryButton}"
+                        Command="{Binding ToggleHealthFilterCommand}" CommandParameter="NoArt">
                     <Button.Triggers>
-                        <DataTrigger TargetType="Button" Binding="{Binding SelectedLyricsFilter}" Value="WithLyrics">
-                            <Setter Property="BorderColor" Value="{StaticResource Primary}" />
+                        <DataTrigger TargetType="Button" Binding="{Binding SelectedHealthFilter}" Value="NoArt">
+                            <Setter Property="BorderColor" Value="{AppThemeBinding Light={StaticResource AccentBorderLight}, Dark={StaticResource AccentBorderDark}}" />
+                            <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource PrimaryContainerLight}, Dark={StaticResource PrimaryContainerDark}}" />
+                            <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
                             <Setter Property="FontAttributes" Value="Bold" />
                         </DataTrigger>
                     </Button.Triggers>
                 </Button>
-                <Button Text="No Lyrics" Padding="10,5" FontSize="12" MinimumHeightRequest="30" Style="{StaticResource SecondaryButton}"
-                        Command="{Binding SelectLyricsFilterCommand}" CommandParameter="WithoutLyrics">
+                <Button Text="No Lyrics" Padding="10,5" FontSize="12" MinimumHeightRequest="30" CornerRadius="99"
+                        Style="{StaticResource SecondaryButton}"
+                        Command="{Binding ToggleHealthFilterCommand}" CommandParameter="NoLyrics">
                     <Button.Triggers>
-                        <DataTrigger TargetType="Button" Binding="{Binding SelectedLyricsFilter}" Value="WithoutLyrics">
-                            <Setter Property="BorderColor" Value="{StaticResource Primary}" />
+                        <DataTrigger TargetType="Button" Binding="{Binding SelectedHealthFilter}" Value="NoLyrics">
+                            <Setter Property="BorderColor" Value="{AppThemeBinding Light={StaticResource AccentBorderLight}, Dark={StaticResource AccentBorderDark}}" />
+                            <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource PrimaryContainerLight}, Dark={StaticResource PrimaryContainerDark}}" />
+                            <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+                            <Setter Property="FontAttributes" Value="Bold" />
+                        </DataTrigger>
+                    </Button.Triggers>
+                </Button>
+                <Button Text="Unsynced Lyrics" Padding="10,5" FontSize="12" MinimumHeightRequest="30" CornerRadius="99"
+                        Style="{StaticResource SecondaryButton}"
+                        Command="{Binding ToggleHealthFilterCommand}" CommandParameter="UnsyncedLyrics">
+                    <Button.Triggers>
+                        <DataTrigger TargetType="Button" Binding="{Binding SelectedHealthFilter}" Value="UnsyncedLyrics">
+                            <Setter Property="BorderColor" Value="{AppThemeBinding Light={StaticResource AccentBorderLight}, Dark={StaticResource AccentBorderDark}}" />
+                            <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource PrimaryContainerLight}, Dark={StaticResource PrimaryContainerDark}}" />
+                            <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
                             <Setter Property="FontAttributes" Value="Bold" />
                         </DataTrigger>
                     </Button.Triggers>
                 </Button>
             </HorizontalStackLayout>
-
-            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
-                <Label Grid.Column="0" Text="Sort:" VerticalTextAlignment="Center" FontAttributes="Bold" FontSize="13" />
-                <Picker Grid.Column="1"
-                        ItemsSource="{Binding SortDisplayOptions}"
-                        SelectedIndex="{Binding SelectedSortIndex}" />
-            </Grid>
-        </VerticalStackLayout>
+        </ScrollView>
 
         <!-- Access-Lost Banners -->
         <VerticalStackLayout Grid.Row="2"
@@ -135,12 +183,21 @@
         </VerticalStackLayout>
 
         <!-- File count & scan status -->
-        <Grid Grid.Row="3" ColumnDefinitions="*,Auto">
+        <Grid Grid.Row="3" ColumnDefinitions="*,Auto" ColumnSpacing="8">
             <Label Grid.Column="0" Text="{Binding FileCountText}" FontSize="12"
                    TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
             <Label Grid.Column="1" Text="{Binding StatusBannerText}" FontSize="12"
                    IsVisible="{Binding StatusBannerText, Converter={StaticResource StrNotEmpty}}"
                    TextColor="{StaticResource Primary}" />
+            <Label Grid.Column="1" Text="{Binding AppVersionBadge}" FontSize="11" FontFamily="Monospace"
+                   IsVisible="True"
+                   TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}">
+                <Label.Triggers>
+                    <DataTrigger TargetType="Label" Binding="{Binding StatusBannerText, Converter={StaticResource StrNotEmpty}}" Value="True">
+                        <Setter Property="IsVisible" Value="False" />
+                    </DataTrigger>
+                </Label.Triggers>
+            </Label>
         </Grid>
 
         <!-- Track List with Pull-to-Refresh -->
@@ -178,7 +235,7 @@
                                 </VisualStateGroup>
                             </VisualStateManager.VisualStateGroups>
                             <Border.GestureRecognizers>
-                                <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:HomeViewModel}}, Path=OpenTrackDetailsCommand}"
+                                <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:HomeViewModel}}, Path=OpenManualEditCommand}"
                                                       CommandParameter="{Binding .}" />
                             </Border.GestureRecognizers>
 
@@ -191,12 +248,12 @@
                                         StrokeThickness="0">
                                     <Border.Background>
                                         <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                                            <GradientStop Color="#4F46E5" Offset="0.0" />
-                                            <GradientStop Color="#7C3AED" Offset="1.0" />
+                                            <GradientStop Color="#0D9488" Offset="0.0" />
+                                            <GradientStop Color="#0284C7" Offset="1.0" />
                                         </LinearGradientBrush>
                                     </Border.Background>
                                     <Grid>
-                                        <Label Text="♪" FontSize="20" TextColor="#E0E7FF" HorizontalTextAlignment="Center" VerticalTextAlignment="Center"
+                                        <Label Text="♪" FontSize="20" TextColor="#CCFBF1" HorizontalTextAlignment="Center" VerticalTextAlignment="Center"
                                                IsVisible="{Binding HasThumbnail, Converter={StaticResource InvBool}}" />
                                         <Image Source="{Binding ThumbnailPath}" Aspect="AspectFill" IsVisible="{Binding HasThumbnail}" />
                                     </Grid>
@@ -229,8 +286,8 @@
                                         </Border>
                                         <Border IsVisible="{Binding HasSyncedLyrics}"
                                                 StrokeShape="RoundRectangle 5" StrokeThickness="0"
-                                                BackgroundColor="#246366F1" Padding="5,1">
-                                            <Label Text="Synced ♪" FontSize="10" FontAttributes="Bold" TextColor="{StaticResource Primary}" />
+                                                BackgroundColor="#2414B8A6" Padding="5,1">
+                                            <Label Text="Synced ♪" FontSize="10" FontAttributes="Bold" TextColor="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
                                         </Border>
                                         <Border IsVisible="{Binding HasRegularLyricsOnly}"
                                                 StrokeShape="RoundRectangle 5" StrokeThickness="0"
@@ -245,12 +302,15 @@
                                     </HorizontalStackLayout>
                                 </VerticalStackLayout>
 
-                                <!-- Quick Search button -->
+                                <!-- Quick Search button (compact magnifying glass icon to save horizontal space) -->
                                 <Button Grid.Column="2"
-                                        Text="Search"
-                                        FontSize="12"
-                                        Padding="10,6"
-                                        HeightRequest="34"
+                                        Text="🔍"
+                                        ToolTipProperties.Text="Search tags online"
+                                        SemanticProperties.Description="Search tags online"
+                                        FontSize="16"
+                                        Padding="0"
+                                        WidthRequest="38"
+                                        HeightRequest="38"
                                         VerticalOptions="Center"
                                         IsEnabled="{Binding IsFolderAccessible}"
                                         Command="{Binding Source={RelativeSource AncestorType={x:Type vm:HomeViewModel}}, Path=OpenTrackIdentificationCommand}"

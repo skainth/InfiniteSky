@@ -14,10 +14,11 @@ public class ScanProgress
 
 public interface ILibraryScanner
 {
-    Task<ScanProgress> ScanAllFoldersAsync(IProgress<ScanProgress>? progress = null, CancellationToken ct = default);
-    Task<ScanProgress> ScanFolderAsync(SourceFolderConfig folder, IProgress<ScanProgress>? progress = null, CancellationToken ct = default);
-    Task<List<TrackItem>> QueryTracksAsync(string? searchQuery = null, string? sourceFolderFilter = null, AudioFormat? formatFilter = null, TrackSortOrder sortOrder = TrackSortOrder.DateAddedNewest, LyricsFilter lyricsFilter = LyricsFilter.All, CancellationToken ct = default);
+    Task<ScanProgress> ScanAllFoldersAsync(IProgress<ScanProgress>? progress = null, CancellationToken ct = default, bool forceRescan = false);
+    Task<ScanProgress> ScanFolderAsync(SourceFolderConfig folder, IProgress<ScanProgress>? progress = null, CancellationToken ct = default, bool forceRescan = false);
+    Task<List<TrackItem>> QueryTracksAsync(string? searchQuery = null, string? sourceFolderFilter = null, AudioFormat? formatFilter = null, TrackSortOrder sortOrder = TrackSortOrder.DateAddedNewest, LyricsFilter lyricsFilter = LyricsFilter.All, CancellationToken ct = default, LibraryHealthFilter healthFilter = LibraryHealthFilter.All);
     Task<TrackItem?> GetTrackByPathAsync(string filePath, CancellationToken ct = default);
+    Task<TrackItem?> RefreshTrackFromDiskAsync(string filePath, CancellationToken ct = default);
     Task RemoveTrackByPathAsync(string filePath, CancellationToken ct = default);
     Task<int> RemoveTracksForFolderAsync(string sourceFolderPath, CancellationToken ct = default);
     Task UpdateTrackAfterAppWriteAsync(string oldFilePath, string newFilePath, TrackMetadata writtenMetadata, CancellationToken ct = default);

@@ -25,6 +25,24 @@ public class ArtworkVisualService
         Directory.CreateDirectory(_thumbCacheDir);
     }
 
+    public void InvalidateThumbnail(TrackItem track)
+    {
+        if (string.IsNullOrWhiteSpace(track.FilePath))
+            return;
+
+        try
+        {
+            var cacheKey = ComputeCacheKey(track.FilePath, track.LastModifiedUtc.Ticks, track.FileSizeBytes);
+            var thumbPath = Path.Combine(_thumbCacheDir, $"{cacheKey}.jpg");
+            if (File.Exists(thumbPath))
+                File.Delete(thumbPath);
+        }
+        catch
+        {
+            // Non-fatal cache invalidation error.
+        }
+    }
+
     public async Task<string?> GetOrCreateThumbnailAsync(TrackItem track, CancellationToken ct = default)
     {
         if (!track.HasEmbeddedArt || string.IsNullOrWhiteSpace(track.FilePath))

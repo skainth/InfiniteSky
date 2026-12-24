@@ -119,10 +119,10 @@ public static class TestAudioFileGenerator
     }
 
     /// <summary>
-    /// Creates a valid image guaranteed to exceed 2 MB (e.g. 2400x1800 noisy PNG)
-    /// for testing SkiaSharp proportional resize & 2 MB guardrail.
+    /// Creates a valid image guaranteed to exceed 3 MB (e.g. 2400x1800 noisy PNG)
+    /// for testing SkiaSharp proportional resize & 3 MB guardrail.
     /// </summary>
-    public static byte[] CreateLargeImageOver2Mb(int width = 2400, int height = 1800)
+    public static byte[] CreateLargeImageOver3Mb(int width = 2400, int height = 1800)
     {
         using var bitmap = new SKBitmap(width, height, SKColorType.Rgba8888, SKAlphaType.Opaque);
         var rng = new Random(42);
@@ -147,7 +147,7 @@ public static class TestAudioFileGenerator
     }
 
     /// <summary>
-    /// Creates a small valid JPEG image well under 2 MB for standard album art round-trip tests.
+    /// Creates a small valid JPEG image well under 3 MB for standard album art round-trip tests.
     /// </summary>
     public static byte[] CreateSmallJpegImage(int width = 600, int height = 600)
     {

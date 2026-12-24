@@ -20,8 +20,10 @@ public partial class LyricsPreviewViewModel : ObservableObject
     private LyricCandidate _candidate = new();
     private Action<LyricCandidate>? _onSelected;
     private Action<LyricCandidate>? _onAdjustSyncRequested;
+    private Action<LyricCandidate, int>? _onAdjustSyncWithOffsetRequested;
     private bool _isSubscribed;
     private bool _isSeekingFromUser;
+    private bool _autoPlayOnLoad;
 
     public event EventHandler<int>? ScrollToActiveLineRequested;
     public event EventHandler? CloseRequested;
@@ -48,6 +50,52 @@ public partial class LyricsPreviewViewModel : ObservableObject
 
     [ObservableProperty]
     private string _foldedOffsetNotice = string.Empty;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSuggestedOffset))]
+    [NotifyPropertyChangedFor(nameof(IsSuggestedOffsetApplied))]
+    [NotifyPropertyChangedFor(nameof(SuggestedOffsetBarText))]
+    [NotifyPropertyChangedFor(nameof(SuggestedOffsetToggleText))]
+    [NotifyPropertyChangedFor(nameof(SelectButtonText))]
+    private int? _suggestedOffsetMs;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsSuggestedOffsetApplied))]
+    [NotifyPropertyChangedFor(nameof(SuggestedOffsetBarText))]
+    [NotifyPropertyChangedFor(nameof(SuggestedOffsetToggleText))]
+    [NotifyPropertyChangedFor(nameof(SelectButtonText))]
+    private int _activePreviewOffsetMs;
+
+    public bool HasSuggestedOffset => IsTimeSynced && SuggestedOffsetMs.HasValue && Math.Abs(SuggestedOffsetMs.Value) >= 500;
+    public bool IsSuggestedOffsetApplied => HasSuggestedOffset && ActivePreviewOffsetMs != 0;
+
+    public string SuggestedOffsetBarText
+    {
+        get
+        {
+            if (!HasSuggestedOffset) return string.Empty;
+            var formatted = LyricCandidateItem.FormatCompactOffset(SuggestedOffsetMs!.Value);
+            return IsSuggestedOffsetApplied
+                ? $"⚡ Previewing suggested offset ({formatted}) — not saved yet"
+                : $"Duration diff detected — suggested offset: {formatted}";
+        }
+    }
+
+    public string SuggestedOffsetToggleText
+    {
+        get
+        {
+            if (!HasSuggestedOffset) return string.Empty;
+            var formatted = LyricCandidateItem.FormatCompactOffset(SuggestedOffsetMs!.Value);
+            return IsSuggestedOffsetApplied
+                ? "↺ Reset (0s)"
+                : $"⚡ Apply {formatted} Preview";
+        }
+    }
+
+    public string SelectButtonText => IsSuggestedOffsetApplied
+        ? $"Use ({LyricCandidateItem.FormatCompactOffset(ActivePreviewOffsetMs)})"
+        : "Select This";
 
     [ObservableProperty]
     private string _copyStatusText = string.Empty;
@@ -90,8 +138,14 @@ public partial class LyricsPreviewViewModel : ObservableObject
         _candidate = request.Candidate;
         _onSelected = request.OnSelected;
         _onAdjustSyncRequested = request.OnAdjustSyncRequested;
+        _onAdjustSyncWithOffsetRequested = request.OnAdjustSyncWithOffsetRequested;
+        _autoPlayOnLoad = request.AutoPlay;
 
         IsTimeSynced = _candidate.IsTimeSynced && _lrcParser.IsTimeSynced(_candidate.Content);
+        SuggestedOffsetMs = IsTimeSynced ? _candidate.SuggestedOffsetMs : null;
+        ActivePreviewOffsetMs = IsTimeSynced && request.InitialOffsetMs.HasValue && request.InitialOffsetMs.Value != 0
+            ? request.InitialOffsetMs.Value
+            : 0;
         var typeLabel = IsTimeSynced ? "Time-Synced" : "Regular";
         var provider = string.IsNullOrWhiteSpace(_candidate.ProviderName) ? "Lyrics" : _candidate.ProviderName;
         HeaderTitle = $"{provider} • {typeLabel}";
@@ -124,7 +178,7 @@ public partial class LyricsPreviewViewModel : ObservableObject
                     BaseTimestamp = line.Timestamp,
                     Text = line.Text
                 };
-                item.UpdateForOffset(0);
+                item.UpdateForOffset(ActivePreviewOffsetMs);
                 Lines.Add(item);
             }
             lineCount = Lines.Count;
@@ -155,6 +209,10 @@ public partial class LyricsPreviewViewModel : ObservableObject
         {
             _ = EnsureTrackLoadedAsync(request.TrackFilePath);
         }
+        else if (_autoPlayOnLoad && !_audioPlayback.IsPlaying && !string.IsNullOrWhiteSpace(_audioPlayback.CurrentFilePath))
+        {
+            _ = _audioPlayback.PlayAsync();
+        }
 
         SyncPlaybackStateFromService();
         UpdateActiveLine(_audioPlayback.Position, allowAutoScroll: false);
@@ -165,6 +223,10 @@ public partial class LyricsPreviewViewModel : ObservableObject
         try
         {
             await _audioPlayback.LoadAsync(filePath);
+            if (_autoPlayOnLoad && !_audioPlayback.IsPlaying)
+            {
+                await _audioPlayback.PlayAsync();
+            }
             MainThread.BeginInvokeOnMainThread(SyncPlaybackStateFromService);
         }
         catch { }
@@ -267,9 +329,60 @@ public partial class LyricsPreviewViewModel : ObservableObject
     }
 
     [RelayCommand]
+    private async Task ToggleSuggestedOffsetPreviewAsync()
+    {
+        if (!HasSuggestedOffset || !SuggestedOffsetMs.HasValue) return;
+
+        ActivePreviewOffsetMs = ActivePreviewOffsetMs == 0 ? SuggestedOffsetMs.Value : 0;
+        foreach (var line in Lines)
+        {
+            line.UpdateForOffset(ActivePreviewOffsetMs);
+        }
+
+        UpdateActiveLine(_audioPlayback.Position, allowAutoScroll: !IsAutoScrollPaused);
+        if (ActivePreviewOffsetMs != 0 && !_audioPlayback.IsPlaying && !string.IsNullOrWhiteSpace(_audioPlayback.CurrentFilePath))
+        {
+            await _audioPlayback.PlayAsync();
+        }
+    }
+
+    [RelayCommand]
     private void SelectThis()
     {
-        _onSelected?.Invoke(_candidate);
+        var candidateToSelect = _candidate;
+        if (IsTimeSynced && ActivePreviewOffsetMs != 0 && _document.Lines.Count > 0)
+        {
+            var shiftedDoc = _lrcParser.ApplyOffset(_document, ActivePreviewOffsetMs);
+            var shiftedLrc = _lrcParser.Serialize(shiftedDoc);
+            candidateToSelect = new LyricCandidate
+            {
+                Id = _candidate.Id,
+                ProviderName = _candidate.ProviderName,
+                AlsoFoundOn = new List<string>(_candidate.AlsoFoundOn),
+                TrackTitle = _candidate.TrackTitle,
+                ArtistName = _candidate.ArtistName,
+                AlbumName = _candidate.AlbumName,
+                DurationSeconds = _candidate.DurationSeconds,
+                DurationDeltaSeconds = _candidate.DurationDeltaSeconds,
+                SignedDurationDeltaSeconds = _candidate.SignedDurationDeltaSeconds,
+                SuggestedOffsetMs = null,
+                DurationBand = _candidate.DurationBand,
+                IsTimeSynced = true,
+                IsPartial = _candidate.IsPartial,
+                Content = shiftedLrc,
+                PlainContent = _candidate.PlainContent,
+                LanguageCode = _candidate.LanguageCode,
+                LyricistCredit = _candidate.LyricistCredit,
+                ComposerCredit = _candidate.ComposerCredit,
+                MatchScore = _candidate.MatchScore,
+                ProviderPriority = _candidate.ProviderPriority,
+                IsBestMatch = _candidate.IsBestMatch,
+                IsExistingEmbedded = _candidate.IsExistingEmbedded,
+                CachedAtUtc = _candidate.CachedAtUtc
+            };
+        }
+
+        _onSelected?.Invoke(candidateToSelect);
         CloseRequested?.Invoke(this, EventArgs.Empty);
     }
 
@@ -277,7 +390,14 @@ public partial class LyricsPreviewViewModel : ObservableObject
     private void AdjustSync()
     {
         if (!IsTimeSynced) return;
-        _onAdjustSyncRequested?.Invoke(_candidate);
+        if (_onAdjustSyncWithOffsetRequested != null)
+        {
+            _onAdjustSyncWithOffsetRequested.Invoke(_candidate, ActivePreviewOffsetMs);
+        }
+        else
+        {
+            _onAdjustSyncRequested?.Invoke(_candidate);
+        }
         CloseRequested?.Invoke(this, EventArgs.Empty);
     }
 
@@ -312,7 +432,7 @@ public partial class LyricsPreviewViewModel : ObservableObject
         if (!IsTimeSynced || Lines.Count == 0)
             return;
 
-        int newActive = _lrcParser.GetActiveLineIndex(_document, pos, previewOffsetMs: 0);
+        int newActive = _lrcParser.GetActiveLineIndex(_document, pos, previewOffsetMs: ActivePreviewOffsetMs);
         bool changed = newActive != ActiveLineIndex;
         ActiveLineIndex = newActive;
 

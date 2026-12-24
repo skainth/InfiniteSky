@@ -99,6 +99,7 @@ public static class MauiProgram
         services.AddTransient<FileDetailsViewModel>();
         services.AddTransient<TrackIdentificationViewModel>();
         services.AddTransient<EditMetadataViewModel>();
+        services.AddTransient<SourcesInspectorViewModel>();
         services.AddTransient<LyricsSearchViewModel>();
         services.AddTransient<LyricsPreviewViewModel>();
         services.AddTransient<LyricsSyncViewModel>();

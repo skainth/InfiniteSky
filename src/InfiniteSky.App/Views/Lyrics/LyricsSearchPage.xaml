@@ -121,34 +121,61 @@
                         </Label>
 
                         <!-- 2-Line Snippet Preview + Inline Actions -->
-                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10" Margin="0,2,0,0">
-                            <Label Grid.Column="0"
-                                   Text="{Binding PreviewSnippet}"
+                        <VerticalStackLayout Spacing="6" Margin="0,2,0,0">
+                            <Label Text="{Binding PreviewSnippet}"
                                    FontSize="12"
                                    FontFamily="Monospace"
                                    MaxLines="2"
                                    LineBreakMode="TailTruncation"
-                                   VerticalOptions="Center"
                                    TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
 
-                            <HorizontalStackLayout Grid.Column="1" VerticalOptions="End" Spacing="6">
+                            <FlexLayout Wrap="Wrap" JustifyContent="Start" AlignItems="Center" Margin="0,4,0,0">
+                                <Button Text="Select"
+                                        FontSize="13"
+                                        Padding="14,8"
+                                        MinimumHeightRequest="40"
+                                        Margin="0,0,8,4"
+                                        Style="{StaticResource SecondaryButton}"
+                                        Command="{Binding Source={RelativeSource AncestorType={x:Type vm:LyricsSearchViewModel}}, Path=SelectCandidateCommand}"
+                                        CommandParameter="{Binding .}">
+                                    <Button.Triggers>
+                                        <DataTrigger TargetType="Button" Binding="{Binding IsSelected}" Value="True">
+                                            <Setter Property="Text" Value="✓ Selected" />
+                                            <Setter Property="BackgroundColor"
+                                                    Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+                                            <Setter Property="TextColor" Value="{StaticResource White}" />
+                                            <Setter Property="BorderWidth" Value="0" />
+                                            <Setter Property="FontAttributes" Value="Bold" />
+                                        </DataTrigger>
+                                    </Button.Triggers>
+                                </Button>
                                 <Button Text="👁 Preview"
-                                        FontSize="11"
-                                        Padding="10,4"
-                                        MinimumHeightRequest="30"
+                                        FontSize="13"
+                                        Padding="14,8"
+                                        MinimumHeightRequest="40"
+                                        Margin="0,0,8,4"
                                         Style="{StaticResource SecondaryButton}"
                                         Command="{Binding Source={RelativeSource AncestorType={x:Type vm:LyricsSearchViewModel}}, Path=PreviewCandidateCommand}"
                                         CommandParameter="{Binding .}" />
+                                <Button Text="{Binding SuggestedOffsetButtonText}"
+                                        FontSize="13"
+                                        Padding="14,8"
+                                        MinimumHeightRequest="40"
+                                        Margin="0,0,8,4"
+                                        IsVisible="{Binding HasSuggestedOffset}"
+                                        Command="{Binding Source={RelativeSource AncestorType={x:Type vm:LyricsSearchViewModel}}, Path=PreviewWithSuggestedOffsetCommand}"
+                                        CommandParameter="{Binding .}" />
                                 <Button Text="⏱ Sync"
-                                        FontSize="11"
-                                        Padding="10,4"
-                                        MinimumHeightRequest="30"
+                                        FontSize="13"
+                                        Padding="14,8"
+                                        MinimumHeightRequest="40"
+                                        Margin="0,0,0,4"
                                         Style="{StaticResource SecondaryButton}"
                                         IsVisible="{Binding IsTimeSynced}"
                                         Command="{Binding Source={RelativeSource AncestorType={x:Type vm:LyricsSearchViewModel}}, Path=AdjustSyncForCandidateCommand}"
                                         CommandParameter="{Binding .}" />
-                            </HorizontalStackLayout>
-                        </Grid>
+                            </FlexLayout>
+                        </VerticalStackLayout>
                     </VerticalStackLayout>
                 </Border>
             </DataTemplate>
@@ -172,24 +199,24 @@
                         Text="-5s"
                         Command="{Binding SkipBack5sCommand}"
                         Style="{StaticResource SubtleButton}"
-                        FontSize="11"
-                        Padding="8,4"
-                        MinimumHeightRequest="30" />
+                        FontSize="12"
+                        Padding="10,6"
+                        MinimumHeightRequest="38" />
                 <Button Grid.Column="1"
                         Text="{Binding PlayPauseGlyph}"
                         Command="{Binding TogglePlayPauseCommand}"
-                        WidthRequest="36"
-                        HeightRequest="34"
-                        MinimumHeightRequest="34"
+                        WidthRequest="42"
+                        HeightRequest="40"
+                        MinimumHeightRequest="40"
                         Padding="0"
-                        CornerRadius="17" />
+                        CornerRadius="20" />
                 <Button Grid.Column="2"
                         Text="+5s"
                         Command="{Binding SkipForward5sCommand}"
                         Style="{StaticResource SubtleButton}"
-                        FontSize="11"
-                        Padding="8,4"
-                        MinimumHeightRequest="30" />
+                        FontSize="12"
+                        Padding="10,6"
+                        MinimumHeightRequest="38" />
                 <Label Grid.Column="3"
                        Text="{Binding FormattedPosition}"
                        FontSize="12"
@@ -225,7 +252,8 @@
                     Command="{Binding SelectSearchTabCommand}"
                     Style="{StaticResource SecondaryButton}"
                     FontSize="13"
-                    Padding="10,7">
+                    Padding="12,10"
+                    MinimumHeightRequest="42">
                 <Button.Triggers>
                     <DataTrigger TargetType="Button" Binding="{Binding IsSearchTabSelected}" Value="True">
                         <Setter Property="BackgroundColor"
@@ -242,7 +270,8 @@
                     Command="{Binding SelectEditTabCommand}"
                     Style="{StaticResource SecondaryButton}"
                     FontSize="13"
-                    Padding="10,7">
+                    Padding="12,10"
+                    MinimumHeightRequest="42">
                 <Button.Triggers>
                     <DataTrigger TargetType="Button" Binding="{Binding IsEditTabSelected}" Value="True">
                         <Setter Property="BackgroundColor"
@@ -261,27 +290,28 @@
 
                 <!-- Custom Search Query Bar -->
                 <Border Style="{StaticResource CardBorder}" Padding="12,10">
-                    <VerticalStackLayout Spacing="6">
-                        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
-                            <Entry x:Name="LyricsSearchEntry"
-                                   Grid.Column="0"
-                                   Text="{Binding SearchQueryText, Mode=TwoWay}"
-                                   Placeholder="Title - Artist"
-                                   ReturnType="Search"
-                                   ReturnCommand="{Binding SearchCommand}" />
-                            <Button Grid.Column="1"
-                                    Text="🔍 Search"
+                    <VerticalStackLayout Spacing="8">
+                        <Entry x:Name="LyricsSearchEntry"
+                               Text="{Binding SearchQueryText, Mode=TwoWay}"
+                               Placeholder="Title - Artist"
+                               ReturnType="Search"
+                               ReturnCommand="{Binding SearchCommand}" />
+                        <FlexLayout Wrap="Wrap" AlignItems="Center">
+                            <Button Text="🔍 Search"
                                     Command="{Binding SearchCommand}"
-                                    FontSize="12"
-                                    Padding="12,6" />
-                            <Button Grid.Column="2"
-                                    Text="↻ Refresh"
+                                    FontSize="13"
+                                    Padding="16,8"
+                                    MinimumHeightRequest="40"
+                                    Margin="0,0,8,4" />
+                            <Button Text="↻ Refresh"
                                     ToolTipProperties.Text="Bypass 7-day cache and query providers live"
                                     Command="{Binding RefreshCommand}"
                                     Style="{StaticResource SecondaryButton}"
-                                    FontSize="12"
-                                    Padding="10,6" />
-                        </Grid>
+                                    FontSize="13"
+                                    Padding="14,8"
+                                    MinimumHeightRequest="40"
+                                    Margin="0,0,0,4" />
+                        </FlexLayout>
 
                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                             <Label Grid.Column="0"
@@ -309,11 +339,11 @@
                 </Border>
 
                 <!-- Quick Type Filter Chips (shown when both Synced and Regular results exist) -->
-                <HorizontalStackLayout IsVisible="{Binding HasMultipleGroups}" Spacing="6">
+                <FlexLayout IsVisible="{Binding HasMultipleGroups}" Wrap="Wrap" AlignItems="Center">
                     <Button Text="{Binding AllFilterLabel}"
                             Command="{Binding SelectTypeFilterCommand}" CommandParameter="All"
                             Style="{StaticResource SecondaryButton}"
-                            FontSize="11" Padding="10,4" MinimumHeightRequest="28">
+                            FontSize="12" Padding="12,7" MinimumHeightRequest="38" Margin="0,0,6,4">
                         <Button.Triggers>
                             <DataTrigger TargetType="Button" Binding="{Binding SelectedTypeFilter}" Value="All">
                                 <Setter Property="BorderColor" Value="{StaticResource Primary}" />
@@ -324,7 +354,7 @@
                     <Button Text="{Binding SyncedFilterLabel}"
                             Command="{Binding SelectTypeFilterCommand}" CommandParameter="Synced"
                             Style="{StaticResource SecondaryButton}"
-                            FontSize="11" Padding="10,4" MinimumHeightRequest="28">
+                            FontSize="12" Padding="12,7" MinimumHeightRequest="38" Margin="0,0,6,4">
                         <Button.Triggers>
                             <DataTrigger TargetType="Button" Binding="{Binding SelectedTypeFilter}" Value="Synced">
                                 <Setter Property="BorderColor" Value="{StaticResource Primary}" />
@@ -335,7 +365,7 @@
                     <Button Text="{Binding RegularFilterLabel}"
                             Command="{Binding SelectTypeFilterCommand}" CommandParameter="Regular"
                             Style="{StaticResource SecondaryButton}"
-                            FontSize="11" Padding="10,4" MinimumHeightRequest="28">
+                            FontSize="12" Padding="12,7" MinimumHeightRequest="38" Margin="0,0,0,4">
                         <Button.Triggers>
                             <DataTrigger TargetType="Button" Binding="{Binding SelectedTypeFilter}" Value="Regular">
                                 <Setter Property="BorderColor" Value="{StaticResource Primary}" />
@@ -343,7 +373,7 @@
                             </DataTrigger>
                         </Button.Triggers>
                     </Button>
-                </HorizontalStackLayout>
+                </FlexLayout>
 
                 <!-- Loading Spinner -->
                 <HorizontalStackLayout IsVisible="{Binding IsSearching}"
@@ -451,21 +481,23 @@
                                    TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
                         </HorizontalStackLayout>
 
-                        <HorizontalStackLayout Grid.Column="1" Spacing="6">
+                        <FlexLayout Grid.Column="1" Wrap="Wrap" AlignItems="Center">
                             <Button Text="👁 Live Preview"
                                     IsVisible="{Binding HasEditableLyrics}"
                                     Command="{Binding PreviewEditedLyricsCommand}"
                                     Style="{StaticResource SecondaryButton}"
-                                    FontSize="11"
-                                    Padding="10,4"
-                                    MinimumHeightRequest="30" />
+                                    FontSize="12"
+                                    Padding="12,7"
+                                    MinimumHeightRequest="38"
+                                    Margin="0,0,6,4" />
                             <Button Text="⏱ Adjust Sync"
                                     IsVisible="{Binding IsEditedLyricsTimeSynced}"
                                     Command="{Binding AdjustSyncCommand}"
-                                    FontSize="11"
-                                    Padding="10,4"
-                                    MinimumHeightRequest="30" />
-                        </HorizontalStackLayout>
+                                    FontSize="12"
+                                    Padding="12,7"
+                                    MinimumHeightRequest="38"
+                                    Margin="0,0,0,4" />
+                        </FlexLayout>
                     </Grid>
 
                     <!-- ISO 639-2 Language Picker + Clear All -->
@@ -490,9 +522,9 @@
                                 Text="Clear All"
                                 Command="{Binding ClearAllCommand}"
                                 Style="{StaticResource SubtleButton}"
-                                FontSize="11"
-                                Padding="10,4"
-                                MinimumHeightRequest="28"
+                                FontSize="12"
+                                Padding="11,6"
+                                MinimumHeightRequest="36"
                                 TextColor="{StaticResource DangerRed}" />
                     </Grid>
                 </VerticalStackLayout>
@@ -505,33 +537,33 @@
                             ToolTipProperties.Text="Insert current audio playback timestamp [mm:ss.xx] at cursor line"
                             Clicked="OnInsertTimestampClicked"
                             Style="{StaticResource SecondaryButton}"
-                            FontSize="11" Padding="9,4" MinimumHeightRequest="28" Margin="0,0,6,4" />
+                            FontSize="12" Padding="11,6" MinimumHeightRequest="36" Margin="0,0,6,4" />
                     <Button Text="✨ Normalize LRC"
                             ToolTipProperties.Text="Fold [offset:] headers and standardize LRC timestamps"
                             IsVisible="{Binding HasEditableLyrics}"
                             Command="{Binding NormalizeLrcCommand}"
                             Style="{StaticResource SecondaryButton}"
-                            FontSize="11" Padding="9,4" MinimumHeightRequest="28" Margin="0,0,6,4" />
+                            FontSize="12" Padding="11,6" MinimumHeightRequest="36" Margin="0,0,6,4" />
                     <Button Text="Strip Timestamps"
                             ToolTipProperties.Text="Remove [mm:ss.xx] timestamps to keep plain regular lyrics"
                             IsVisible="{Binding IsEditedLyricsTimeSynced}"
                             Command="{Binding StripTimestampsCommand}"
                             Style="{StaticResource SubtleButton}"
-                            FontSize="11" Padding="9,4" MinimumHeightRequest="28" Margin="0,0,6,4" />
+                            FontSize="12" Padding="11,6" MinimumHeightRequest="36" Margin="0,0,6,4" />
                     <Button Text="📋 Copy"
                             IsVisible="{Binding HasEditableLyrics}"
                             Command="{Binding CopyLyricsCommand}"
                             Style="{StaticResource SubtleButton}"
-                            FontSize="11" Padding="9,4" MinimumHeightRequest="28" Margin="0,0,6,4" />
+                            FontSize="12" Padding="11,6" MinimumHeightRequest="36" Margin="0,0,6,4" />
                     <Button Text="📥 Paste"
                             Command="{Binding PasteLyricsCommand}"
                             Style="{StaticResource SubtleButton}"
-                            FontSize="11" Padding="9,4" MinimumHeightRequest="28" Margin="0,0,6,4" />
+                            FontSize="12" Padding="11,6" MinimumHeightRequest="36" Margin="0,0,6,4" />
                     <Button Text="↺ Revert"
                             IsVisible="{Binding CanRevertToExisting}"
                             Command="{Binding RevertToExistingCommand}"
                             Style="{StaticResource SubtleButton}"
-                            FontSize="11" Padding="9,4" MinimumHeightRequest="28" Margin="0,0,6,4" />
+                            FontSize="12" Padding="11,6" MinimumHeightRequest="36" Margin="0,0,6,4" />
                     <Label Text="{Binding EditorFeedbackText}"
                            IsVisible="{Binding HasEditorFeedback}"
                            FontSize="11"
@@ -604,12 +636,16 @@
                 <Button Grid.Column="1"
                         Text="Cancel"
                         Style="{StaticResource SecondaryButton}"
-                        MinimumWidthRequest="90"
+                        MinimumWidthRequest="84"
+                        MinimumHeightRequest="42"
+                        Padding="12,9"
                         Command="{Binding CancelCommand}" />
                 <Button Grid.Column="2"
                         Text="{Binding UseLyricsButtonText}"
                         FontAttributes="Bold"
-                        MinimumWidthRequest="155"
+                        MinimumWidthRequest="145"
+                        MinimumHeightRequest="42"
+                        Padding="14,9"
                         Command="{Binding UseLyricsCommand}" />
             </Grid>
         </Border>
