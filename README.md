@@ -5,6 +5,7 @@
 ![.NET 10 MAUI](https://img.shields.io/badge/.NET%2010-MAUI-512BD4?style=flat-square)
 ![Platforms](https://img.shields.io/badge/Platforms-Windows%2010%2F11%20%7C%20Android%2011%2B-0D9488?style=flat-square)
 ![Formats](https://img.shields.io/badge/Audio-MP3%20%7C%20FLAC-1E293B?style=flat-square)
+[![Built with Google Antigravity](https://img.shields.io/badge/Built%20with-Google%20Antigravity-4285F4?style=flat-square)](https://antigravity.google)
 
 InfiniteSky cleans up, enriches, and organizes local **MP3** and **FLAC** libraries directly on your PC or phone—no cloud uploads, no audio re-encoding, and no silent overwrites. Identify tracks via audio fingerprinting (with tag and manual search fallbacks), preview and fine-tune time-synced LRC lyrics against live playback, pick high-resolution album art, and write tags + rename/move files atomically.
 
@@ -152,3 +153,10 @@ dotnet build src/InfiniteSky.App/InfiniteSky.App.csproj -f net10.0-android
 - [Design Specification](docs/design_spec.md) & [Design Tokens](docs/design_tokens.json)
 - [Wireframes & Screen Flows](docs/wireframes_and_flows.md)
 - [Engineering Guardrails](docs/engineering_guardrails.md)
+
+---
+
+<p>
+  <a href="https://antigravity.google"><img src="https://antigravity.google/assets/brand/logos/antigravity-symbol-full-color.svg" alt="Google Antigravity" height="20" align="absmiddle" /></a>
+  Built with <a href="https://antigravity.google"><strong>Google Antigravity</strong></a>
+</p>

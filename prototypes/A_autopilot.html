@@ -1,0 +1,2615 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Prototype A — Autopilot (Review &amp; Accept) · InfiniteSky</title>
+<script src="shared/mock.js"></script>
+<style>
+:root {
+  --bg-stage: #e8eaef;
+  --bg-app: #f7f8fa;
+  --bg-surface: #ffffff;
+  --bg-subtle: #f1f3f7;
+  --bg-hover: #eaedf5;
+  --bg-active: #e4e6fb;
+  --border: #dfe3ec;
+  --border-strong: #c7cddc;
+  --text: #181b26;
+  --text-sec: #52596e;
+  --text-muted: #7c849b;
+  --accent: #5b5bd6;
+  --accent-hover: #4b4bc2;
+  --accent-soft: rgba(91, 91, 214, 0.11);
+  --accent-border: rgba(91, 91, 214, 0.35);
+  --ok: #15803d;
+  --ok-bg: rgba(21, 128, 61, 0.11);
+  --warn: #b45309;
+  --warn-bg: rgba(180, 83, 9, 0.12);
+  --err: #b91c1c;
+  --err-bg: rgba(185, 28, 28, 0.11);
+  --info: #1d4ed8;
+  --info-bg: rgba(29, 78, 216, 0.10);
+  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06);
+  --shadow-md: 0 8px 24px rgba(15, 23, 42, 0.12);
+  --shadow-lg: 0 20px 50px rgba(15, 23, 42, 0.22);
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --font: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, 'Helvetica Neue', sans-serif;
+  --mono: 'Cascadia Code', 'Consolas', 'SFMono-Regular', ui-monospace, monospace;
+}
+
+[data-theme="dark"] {
+  --bg-stage: #0d0f14;
+  --bg-app: #141720;
+  --bg-surface: #1b1f2b;
+  --bg-subtle: #222736;
+  --bg-hover: #292f42;
+  --bg-active: rgba(129, 140, 248, 0.16);
+  --border: #2c3347;
+  --border-strong: #3e4761;
+  --text: #eef0f7;
+  --text-sec: #a6aec5;
+  --text-muted: #78829e;
+  --accent: #818cf8;
+  --accent-hover: #9ba4fa;
+  --accent-soft: rgba(129, 140, 248, 0.15);
+  --accent-border: rgba(129, 140, 248, 0.42);
+  --ok: #4ade80;
+  --ok-bg: rgba(74, 222, 128, 0.14);
+  --warn: #fbbf24;
+  --warn-bg: rgba(251, 191, 36, 0.15);
+  --err: #f87171;
+  --err-bg: rgba(248, 113, 113, 0.15);
+  --info: #60a5fa;
+  --info-bg: rgba(96, 165, 250, 0.15);
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.3);
+  --shadow-md: 0 10px 28px rgba(0, 0, 0, 0.45);
+  --shadow-lg: 0 24px 60px rgba(0, 0, 0, 0.65);
+}
+
+* { box-sizing: border-box; }
+html, body {
+  margin: 0; padding: 0; height: 100%; overflow: hidden;
+  font-family: var(--font); font-size: 13.5px; color: var(--text);
+  background: var(--bg-stage); -webkit-font-smoothing: antialiased;
+}
+button, input, select, textarea { font-family: inherit; font-size: inherit; color: inherit; }
+button { cursor: pointer; }
+::-webkit-scrollbar { width: 7px; height: 7px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 99px; }
+
+/* ---------------- Prototype Top Chrome Bar ---------------- */
+.proto-bar {
+  height: 46px; padding: 0 16px; display: flex; align-items: center; justify-content: space-between;
+  background: var(--bg-surface); border-bottom: 1px solid var(--border); gap: 12px; z-index: 50; position: relative;
+}
+.proto-title { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 13.5px; white-space: nowrap; }
+.proto-badge {
+  background: var(--accent-soft); color: var(--accent); border: 1px solid var(--accent-border);
+  padding: 2px 8px; border-radius: 99px; font-size: 11px; font-weight: 700; letter-spacing: 0.3px;
+}
+.proto-controls { display: flex; align-items: center; gap: 10px; }
+.seg {
+  display: inline-flex; background: var(--bg-subtle); border: 1px solid var(--border);
+  border-radius: 8px; padding: 2px; gap: 2px;
+}
+.seg button {
+  border: none; background: transparent; padding: 5px 11px; border-radius: 6px;
+  font-size: 12.5px; font-weight: 500; color: var(--text-sec); transition: 0.15s;
+}
+.seg button.active {
+  background: var(--bg-surface); color: var(--text); font-weight: 600;
+  box-shadow: var(--shadow-sm);
+}
+.icon-btn {
+  border: 1px solid var(--border); background: var(--bg-surface); color: var(--text-sec);
+  border-radius: 8px; padding: 5px 10px; font-size: 12.5px; font-weight: 500;
+  display: inline-flex; align-items: center; gap: 5px; transition: 0.15s;
+}
+.icon-btn:hover { background: var(--bg-hover); color: var(--text); border-color: var(--border-strong); }
+.icon-btn.circle { width: 30px; height: 30px; padding: 0; justify-content: center; border-radius: 99px; font-weight: 700; }
+
+/* ---------------- Stage & Device Frames ---------------- */
+.stage {
+  height: calc(100vh - 46px); width: 100%; display: flex; align-items: center; justify-content: center;
+  padding: 14px; overflow: hidden; position: relative;
+}
+.device-scale-wrap {
+  transform-origin: center center; transition: transform 0.15s ease;
+  display: flex; align-items: center; justify-content: center;
+}
+
+/* Windows 11 Desktop Window */
+.win-frame {
+  width: 1280px; height: 800px; background: var(--bg-app); border-radius: 12px;
+  border: 1px solid var(--border-strong); box-shadow: var(--shadow-lg);
+  display: flex; flex-direction: column; overflow: hidden; position: relative;
+}
+.win-titlebar {
+  height: 38px; background: var(--bg-surface); border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: space-between; padding: 0 12px; flex-shrink: 0;
+  user-select: none;
+}
+.win-brand { display: flex; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 600; }
+.win-logo {
+  width: 20px; height: 20px; border-radius: 5px; background: var(--accent); color: #fff;
+  display: grid; place-items: center; font-size: 12px; font-weight: 700;
+}
+.win-actions { display: flex; align-items: center; gap: 6px; }
+.win-ctl-dots { display: flex; align-items: center; gap: 2px; margin-left: 8px; }
+.win-ctl-dots span {
+  width: 30px; height: 24px; display: grid; place-items: center; font-size: 11px;
+  color: var(--text-sec); border-radius: 4px;
+}
+.win-ctl-dots span:hover { background: var(--bg-hover); }
+.win-body { flex: 1; display: flex; min-height: 0; position: relative; }
+
+/* Android Phone Frame */
+.phone-frame {
+  width: 390px; height: 844px; background: var(--bg-app); border-radius: 40px;
+  border: 10px solid #1c1f26; box-shadow: var(--shadow-lg), 0 0 0 1px rgba(255,255,255,0.12) inset;
+  display: flex; flex-direction: column; overflow: hidden; position: relative;
+}
+[data-theme="dark"] .phone-frame { border-color: #090a0e; }
+.phone-status {
+  height: 30px; padding: 0 20px; background: var(--bg-surface); display: flex;
+  align-items: center; justify-content: space-between; font-size: 11.5px; font-weight: 600;
+  color: var(--text-sec); flex-shrink: 0; user-select: none;
+}
+.phone-screen { flex: 1; display: flex; flex-direction: column; min-height: 0; position: relative; overflow: hidden; }
+.phone-nav {
+  height: 34px; background: var(--bg-surface); border-top: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: space-around; flex-shrink: 0;
+}
+.phone-nav button {
+  border: none; background: transparent; color: var(--text-sec); font-size: 16px;
+  padding: 4px 20px; border-radius: 8px;
+}
+.phone-nav button:hover { background: var(--bg-hover); color: var(--text); }
+.phone-nav-pill { width: 96px; height: 4px; border-radius: 99px; background: var(--border-strong); }
+
+/* ---------------- Common Buttons & Pills ---------------- */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  border-radius: 8px; border: 1px solid var(--border); background: var(--bg-surface);
+  color: var(--text); font-weight: 500; padding: 6px 12px; font-size: 12.5px;
+  transition: background 0.15s, border-color 0.15s, opacity 0.15s; white-space: nowrap;
+}
+.btn:hover:not(:disabled) { background: var(--bg-hover); border-color: var(--border-strong); }
+.btn:disabled { opacity: 0.42; cursor: not-allowed; }
+.btn-primary {
+  background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600;
+}
+.btn-primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
+.btn-soft {
+  background: var(--accent-soft); border-color: var(--accent-border); color: var(--accent); font-weight: 600;
+}
+.btn-soft:hover:not(:disabled) { background: var(--accent); color: #fff; }
+.btn-danger {
+  background: var(--err-bg); border-color: rgba(185,28,28,0.28); color: var(--err); font-weight: 600;
+}
+.btn-sm { padding: 4px 8px; font-size: 11.5px; border-radius: 6px; }
+.btn-xs { padding: 2px 6px; font-size: 11px; border-radius: 5px; }
+
+.pill {
+  display: inline-flex; align-items: center; gap: 3px; font-size: 10.5px; font-weight: 600;
+  padding: 2px 7px; border-radius: 99px; line-height: 1.3; white-space: nowrap;
+}
+.pill-ok { background: var(--ok-bg); color: var(--ok); }
+.pill-warn { background: var(--warn-bg); color: var(--warn); }
+.pill-err { background: var(--err-bg); color: var(--err); }
+.pill-info { background: var(--info-bg); color: var(--info); }
+.pill-accent { background: var(--accent-soft); color: var(--accent); }
+.pill-neutral { background: var(--bg-subtle); color: var(--text-sec); border: 1px solid var(--border); }
+
+/* ---------------- Library Pane ---------------- */
+.lib-pane {
+  width: 360px; flex-shrink: 0; background: var(--bg-surface); border-right: 1px solid var(--border);
+  display: flex; flex-direction: column; min-height: 0;
+}
+.phone-screen .lib-pane { width: 100%; border-right: none; flex: 1; }
+.lib-head { padding: 10px 12px 8px; border-bottom: 1px solid var(--border); display: flex; flex-direction: column; gap: 8px; }
+.lib-top-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.lib-heading { font-weight: 700; font-size: 14px; display: flex; align-items: center; gap: 6px; }
+.search-wrap { position: relative; display: flex; align-items: center; }
+.search-wrap input {
+  width: 100%; padding: 7px 28px 7px 30px; border-radius: 8px; border: 1px solid var(--border);
+  background: var(--bg-subtle); outline: none; font-size: 12.5px; transition: border-color 0.15s;
+}
+.search-wrap input:focus { border-color: var(--accent); background: var(--bg-surface); }
+.search-icon { position: absolute; left: 9px; color: var(--text-muted); font-size: 12px; pointer-events: none; }
+.search-clear {
+  position: absolute; right: 6px; border: none; background: transparent; color: var(--text-muted);
+  font-size: 13px; padding: 2px 5px; border-radius: 4px;
+}
+.search-clear:hover { background: var(--bg-hover); color: var(--text); }
+.filter-row { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.chip {
+  border: 1px solid var(--border); background: var(--bg-surface); color: var(--text-sec);
+  padding: 3px 8px; border-radius: 99px; font-size: 11.5px; font-weight: 500; transition: 0.15s;
+}
+.chip:hover { background: var(--bg-hover); }
+.chip.active { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); font-weight: 600; }
+.chip.warn-chip.active { border-color: var(--warn); color: var(--warn); background: var(--warn-bg); }
+.sort-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 11.5px; color: var(--text-muted); }
+.sort-row select {
+  border: 1px solid var(--border); background: var(--bg-surface); border-radius: 6px;
+  padding: 3px 6px; font-size: 11.5px; color: var(--text-sec); outline: none;
+}
+
+.track-list { flex: 1; overflow-y: auto; padding: 6px; display: flex; flex-direction: column; gap: 3px; }
+.track-row {
+  display: flex; align-items: center; gap: 10px; padding: 8px; border-radius: 9px;
+  border: 1px solid transparent; cursor: pointer; transition: background 0.12s, border-color 0.12s;
+  position: relative;
+}
+.track-row:hover { background: var(--bg-subtle); }
+.track-row.selected { background: var(--bg-active); border-color: var(--accent-border); }
+.track-thumb {
+  width: 44px; height: 44px; border-radius: 7px; object-fit: cover; flex-shrink: 0;
+  border: 1px solid var(--border); background: var(--bg-subtle);
+}
+.track-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.track-title {
+  font-weight: 600; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  display: flex; align-items: center; gap: 5px;
+}
+.dirty-dot { width: 7px; height: 7px; border-radius: 99px; background: var(--accent); flex-shrink: 0; }
+.track-sub {
+  font-size: 11.5px; color: var(--text-sec); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.track-meta-row { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; margin-top: 2px; }
+.fmt-tag {
+  font-size: 10px; font-weight: 700; text-transform: uppercase; padding: 1px 5px;
+  border-radius: 4px; background: var(--bg-subtle); color: var(--text-muted); border: 1px solid var(--border);
+}
+
+/* ---------------- Right Review & Edit Pane ---------------- */
+.editor-pane {
+  flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--bg-app);
+  position: relative; overflow: hidden;
+}
+.editor-topbar {
+  background: var(--bg-surface); border-bottom: 1px solid var(--border); padding: 10px 18px;
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-shrink: 0;
+}
+.phone-screen .editor-topbar { padding: 8px 12px; }
+.editor-topbar-left { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; }
+.editor-track-head { min-width: 0; }
+.editor-track-name { font-weight: 700; font-size: 14.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.editor-track-sub { font-size: 11.5px; color: var(--text-sec); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Sticky Audio Scrubber */
+.player-bar {
+  background: var(--bg-surface); border-bottom: 1px solid var(--border); padding: 7px 18px;
+  display: flex; align-items: center; gap: 8px; flex-shrink: 0;
+}
+.phone-screen .player-bar { padding: 6px 12px; }
+.player-play {
+  width: 30px; height: 30px; border-radius: 99px; border: none; background: var(--accent);
+  color: #fff; display: grid; place-items: center; font-size: 12px; flex-shrink: 0;
+}
+.player-play:hover { background: var(--accent-hover); }
+.player-time { font-family: var(--mono); font-size: 11px; color: var(--text-sec); min-width: 36px; text-align: center; }
+.player-range { flex: 1; accent-color: var(--accent); cursor: pointer; height: 4px; }
+
+/* Scrollable Editor Content */
+.editor-scroll { flex: 1; overflow-y: auto; padding: 16px 20px 24px; }
+.phone-screen .editor-scroll { padding: 12px 12px 20px; }
+.editor-inner { max-width: 840px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+
+/* Cards */
+.card {
+  background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--radius-lg);
+  padding: 14px 16px; box-shadow: var(--shadow-sm);
+}
+.phone-screen .card { padding: 12px; border-radius: 12px; }
+.card-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px;
+}
+.card-title { font-weight: 700; font-size: 13px; display: flex; align-items: center; gap: 7px; }
+
+/* Autopilot Hero / Progress / Match Banner */
+.autopilot-card {
+  background: linear-gradient(135deg, var(--accent-soft), var(--bg-surface) 65%);
+  border: 1px solid var(--accent-border);
+}
+.autopilot-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.autopilot-copy h3 { margin: 0 0 3px; font-size: 14px; }
+.autopilot-copy p { margin: 0; font-size: 12px; color: var(--text-sec); }
+.progress-track {
+  height: 6px; background: var(--bg-subtle); border-radius: 99px; overflow: hidden; margin-top: 10px;
+}
+.progress-fill { height: 100%; background: var(--accent); width: 0%; transition: width 0.25s ease; }
+.stage-text { font-size: 12px; color: var(--accent); font-weight: 600; margin-top: 6px; display: flex; align-items: center; gap: 6px; }
+
+.match-banner {
+  background: var(--bg-surface); border: 1px solid var(--accent-border); border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+.match-banner-top {
+  padding: 11px 14px; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+  background: var(--accent-soft);
+}
+.match-summary { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12.5px; }
+.match-score {
+  background: var(--accent); color: #fff; font-weight: 700; font-size: 11.5px;
+  padding: 2px 8px; border-radius: 99px;
+}
+.match-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.alt-matches { border-top: 1px solid var(--border); padding: 10px 14px; display: flex; flex-direction: column; gap: 8px; }
+.alt-match-item {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg-subtle);
+  cursor: pointer; transition: 0.12s;
+}
+.alt-match-item:hover { border-color: var(--accent); background: var(--bg-hover); }
+.alt-match-item.active { border-color: var(--accent); background: var(--accent-soft); }
+
+/* Diff Checklist */
+.diff-section-label {
+  display: flex; align-items: center; justify-content: space-between; font-size: 11.5px;
+  font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; color: var(--text-muted);
+  padding: 6px 0 4px; cursor: pointer; user-select: none;
+}
+.diff-list { display: flex; flex-direction: column; gap: 6px; }
+.diff-row {
+  display: grid; grid-template-columns: 20px 104px 1fr auto; align-items: start; gap: 8px;
+  padding: 7px 9px; border-radius: 8px; border: 1px solid transparent; transition: background 0.12s;
+}
+.phone-screen .diff-row { grid-template-columns: 20px 1fr auto; gap: 6px; }
+.diff-row.changed { background: var(--accent-soft); border-color: var(--accent-border); }
+.diff-row input[type="checkbox"] { margin-top: 7px; accent-color: var(--accent); width: 15px; height: 15px; cursor: pointer; }
+.diff-label { font-size: 12px; font-weight: 600; color: var(--text-sec); padding-top: 6px; }
+.phone-screen .diff-label { grid-column: 2 / 4; padding-top: 0; font-size: 11.5px; }
+.diff-field-col { display: flex; flex-direction: column; gap: 4px; position: relative; min-width: 0; }
+.diff-old {
+  font-size: 11.5px; color: var(--text-muted); text-decoration: line-through;
+  display: flex; align-items: center; gap: 5px; flex-wrap: wrap;
+}
+.diff-arrow { text-decoration: none; color: var(--accent); font-weight: 700; }
+.field-input {
+  width: 100%; padding: 6px 9px; border-radius: 7px; border: 1px solid var(--border);
+  background: var(--bg-surface); outline: none; font-size: 13px; transition: border-color 0.15s;
+}
+.field-input:focus { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+.parsed-preview { font-size: 11.5px; color: var(--text-sec); padding-left: 2px; }
+.parsed-preview strong { color: var(--accent); font-weight: 600; }
+.revert-btn {
+  border: 1px solid var(--border); background: var(--bg-surface); color: var(--text-sec);
+  width: 28px; height: 28px; border-radius: 7px; display: grid; place-items: center;
+  font-size: 13px; margin-top: 1px;
+}
+.revert-btn:hover { background: var(--bg-hover); color: var(--text); }
+.revert-btn.hidden { visibility: hidden; pointer-events: none; }
+
+/* Autocomplete Dropdown */
+.ac-menu {
+  position: absolute; left: 0; right: 0; top: 100%; margin-top: 3px; z-index: 40;
+  background: var(--bg-surface); border: 1px solid var(--border-strong); border-radius: 8px;
+  box-shadow: var(--shadow-md); overflow: hidden; display: none;
+}
+.ac-menu.open { display: block; }
+.ac-item { padding: 7px 10px; font-size: 12.5px; cursor: pointer; display: flex; justify-content: space-between; }
+.ac-item:hover, .ac-item.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+
+/* Album Art Section */
+.art-compare { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 10px; }
+.art-box { display: flex; align-items: center; gap: 10px; }
+.art-preview {
+  width: 78px; height: 78px; border-radius: 9px; object-fit: cover; border: 1px solid var(--border);
+  cursor: pointer; background: var(--bg-subtle); flex-shrink: 0;
+}
+.art-meta { display: flex; flex-direction: column; gap: 3px; font-size: 11.5px; color: var(--text-sec); }
+.art-meta strong { color: var(--text); font-size: 12.5px; }
+.art-strip {
+  display: flex; gap: 8px; overflow-x: auto; padding: 4px 2px 6px; margin-bottom: 8px;
+}
+.art-tile {
+  width: 112px; flex-shrink: 0; border-radius: 9px; border: 2px solid var(--border);
+  background: var(--bg-subtle); overflow: hidden; cursor: pointer; position: relative; transition: 0.14s;
+}
+.art-tile:hover { border-color: var(--accent-border); }
+.art-tile.selected { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+.art-tile img { width: 100%; height: 96px; object-fit: cover; display: block; }
+.art-tile-expand {
+  position: absolute; top: 5px; right: 5px; width: 24px; height: 24px; border-radius: 6px;
+  border: none; background: rgba(15, 23, 42, 0.68); color: #fff; font-size: 12px; display: grid; place-items: center;
+}
+.art-tile-info { padding: 5px 6px; font-size: 10.5px; line-height: 1.3; }
+.art-tile-dims { font-weight: 700; color: var(--text); }
+.art-tile-sub { color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.art-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.resize-notice {
+  margin-top: 8px; padding: 7px 10px; border-radius: 8px; background: var(--warn-bg);
+  color: var(--warn); font-size: 12px; font-weight: 500;
+}
+
+/* Mini Karaoke */
+.karaoke-box {
+  background: var(--bg-subtle); border: 1px solid var(--border); border-radius: 10px;
+  padding: 10px 12px; display: flex; flex-direction: column; gap: 5px; margin-bottom: 10px;
+  min-height: 78px; justify-content: center;
+}
+.k-line { font-size: 12.5px; color: var(--text-sec); transition: 0.15s; padding: 2px 6px; border-radius: 6px; }
+.k-line.past { opacity: 0.45; }
+.k-line.active {
+  color: var(--accent); font-weight: 700; font-size: 13.5px; background: var(--accent-soft);
+  border-left: 3px solid var(--accent);
+}
+.k-note { font-size: 11px; color: var(--text-muted); font-style: italic; margin-top: 2px; }
+
+/* File Details Grid */
+.details-grid {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 16px;
+  font-size: 12px; padding-top: 6px;
+}
+.phone-screen .details-grid { grid-template-columns: 1fr; }
+.detail-kv { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.detail-k { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.4px; color: var(--text-muted); font-weight: 600; }
+.detail-v { color: var(--text); word-break: break-all; font-family: var(--mono); font-size: 11.5px; }
+
+/* Sticky Bottom Save Bar */
+.save-bar {
+  background: var(--bg-surface); border-top: 1px solid var(--border); padding: 10px 18px;
+  flex-shrink: 0; box-shadow: 0 -4px 16px rgba(15, 23, 42, 0.06); z-index: 20;
+}
+.phone-screen .save-bar { padding: 9px 12px; }
+.save-bar-inner { max-width: 840px; margin: 0 auto; display: flex; flex-direction: column; gap: 7px; }
+.save-paths { display: flex; flex-direction: column; gap: 2px; font-family: var(--mono); font-size: 11px; color: var(--text-muted); }
+.save-path-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.save-path-line.changed { color: var(--accent); font-weight: 600; }
+.save-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.dest-pill {
+  display: inline-flex; align-items: center; gap: 6px; padding: 6px 11px; border-radius: 8px;
+  border: 1px solid var(--border); background: var(--bg-subtle); font-size: 12px; font-weight: 600;
+  color: var(--text); max-width: 100%;
+}
+.dest-pill:hover { border-color: var(--accent); }
+.dest-pill.has-suggest { border-color: var(--accent-border); background: var(--accent-soft); color: var(--accent); }
+.warn-inline { font-size: 11.5px; color: var(--warn); font-weight: 600; }
+
+/* ---------------- Overlays, Modals & Android Bottom Sheets ---------------- */
+.overlay-backdrop {
+  position: absolute; inset: 0; background: rgba(15, 23, 42, 0.52); backdrop-filter: blur(2px);
+  display: flex; align-items: center; justify-content: center; z-index: 100; padding: 18px;
+}
+.phone-frame .overlay-backdrop { align-items: flex-end; padding: 0; }
+.modal {
+  background: var(--bg-surface); border: 1px solid var(--border-strong); border-radius: 14px;
+  box-shadow: var(--shadow-lg); width: 100%; max-width: 720px; max-height: 88%;
+  display: flex; flex-direction: column; overflow: hidden;
+}
+.phone-frame .modal {
+  max-width: 100%; max-height: 88%; border-radius: 20px 20px 0 0; border-bottom: none;
+}
+.modal.sm { max-width: 460px; }
+.phone-frame .modal.sm { max-width: 100%; }
+.modal-head {
+  padding: 13px 16px; border-bottom: 1px solid var(--border); display: flex;
+  align-items: center; justify-content: space-between; gap: 10px; flex-shrink: 0;
+}
+.modal-head h3 { margin: 0; font-size: 14.5px; }
+.modal-body { flex: 1; overflow-y: auto; padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+.modal-foot {
+  padding: 11px 16px; border-top: 1px solid var(--border); display: flex;
+  align-items: center; justify-content: space-between; gap: 8px; flex-shrink: 0; background: var(--bg-subtle);
+}
+
+/* Global Help Modal (outside device frame) */
+.global-backdrop {
+  position: fixed; inset: 0; background: rgba(15, 23, 42, 0.58); backdrop-filter: blur(3px);
+  display: none; align-items: center; justify-content: center; z-index: 999; padding: 20px;
+}
+.global-backdrop.open { display: flex; }
+
+/* Lightbox */
+.lightbox-body { display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; }
+.lightbox-stage { position: relative; display: flex; align-items: center; justify-content: center; width: 100%; gap: 10px; }
+.lightbox-img {
+  width: 300px; height: 300px; max-width: 74%; aspect-ratio: 1; object-fit: cover;
+  border-radius: 12px; border: 1px solid var(--border); box-shadow: var(--shadow-md);
+}
+
+/* Lyrics Candidates, Editor, Sync */
+.lyric-cand {
+  border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; cursor: pointer;
+  display: flex; flex-direction: column; gap: 5px; background: var(--bg-subtle); transition: 0.12s;
+}
+.lyric-cand:hover { border-color: var(--accent-border); }
+.lyric-cand.selected { border-color: var(--accent); background: var(--accent-soft); }
+.lyric-cand-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
+.lyric-snippet { font-size: 11.5px; color: var(--text-sec); white-space: pre-line; max-height: 48px; overflow: hidden; }
+
+.lyric-textarea {
+  width: 100%; min-height: 220px; padding: 10px; border-radius: 9px; border: 1px solid var(--border);
+  background: var(--bg-subtle); font-family: var(--mono); font-size: 12px; line-height: 1.55;
+  resize: vertical; outline: none;
+}
+.lyric-textarea:focus { border-color: var(--accent); background: var(--bg-surface); }
+
+.sync-scroll-wrap {
+  position: relative; flex: 1; min-height: 180px; max-height: 310px; overflow-y: auto;
+  background: var(--bg-subtle); border: 1px solid var(--border); border-radius: 10px; padding: 14px 12px;
+}
+.sync-line {
+  padding: 6px 10px; border-radius: 7px; cursor: pointer; display: flex; gap: 10px;
+  align-items: baseline; font-size: 13px; transition: 0.12s;
+}
+.sync-line:hover { background: var(--bg-hover); }
+.sync-line.past { opacity: 0.45; }
+.sync-line.active {
+  background: var(--accent-soft); color: var(--accent); font-weight: 700; font-size: 14px;
+  border-left: 3px solid var(--accent);
+}
+.sync-line.target { outline: 1px dashed var(--accent); }
+.sync-ts { font-family: var(--mono); font-size: 11px; color: var(--text-muted); flex-shrink: 0; }
+.back-to-line-btn {
+  position: sticky; bottom: 8px; left: 50%; transform: translateX(-50%);
+  background: var(--accent); color: #fff; border: none; border-radius: 99px;
+  padding: 5px 12px; font-size: 11.5px; font-weight: 600; box-shadow: var(--shadow-md);
+  display: none; margin: 6px auto 0;
+}
+.back-to-line-btn.visible { display: inline-flex; }
+
+.sync-dock {
+  background: var(--bg-surface); border: 1px solid var(--border); border-radius: 12px;
+  padding: 11px 12px; display: flex; flex-direction: column; gap: 9px;
+}
+.offset-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
+.offset-slider-row { display: flex; align-items: center; gap: 8px; font-size: 11px; color: var(--text-muted); }
+.offset-slider-row input[type="range"] { flex: 1; accent-color: var(--accent); }
+
+/* Toast */
+.toast {
+  position: absolute; bottom: 76px; right: 20px; z-index: 150;
+  background: #181b26; color: #f8fafc; padding: 10px 14px; border-radius: 10px;
+  box-shadow: var(--shadow-lg); font-size: 12.5px; display: flex; align-items: center; gap: 10px;
+  max-width: calc(100% - 32px); animation: fadeUp 0.18s ease;
+}
+.phone-frame .toast { left: 12px; right: 12px; bottom: 86px; justify-content: space-between; }
+@keyframes fadeUp { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+
+.kbd {
+  display: inline-block; padding: 1px 5px; font-family: var(--mono); font-size: 11px;
+  border: 1px solid var(--border-strong); border-radius: 4px; background: var(--bg-subtle); color: var(--text);
+}
+.empty-state {
+  flex: 1; display: grid; place-items: center; text-align: center; color: var(--text-muted); padding: 32px;
+}
+.provider-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-subtle);
+}
+</style>
+</head>
+<body>
+
+<!-- Top Prototype Chrome Bar -->
+<div class="proto-bar">
+  <div class="proto-title">
+    <span class="proto-badge">CONCEPT A</span>
+    <span>Prototype A — Autopilot (Review &amp; Accept)</span>
+  </div>
+  <div class="proto-controls">
+    <div class="seg" role="tablist" aria-label="Platform view">
+      <button id="btnDesktop" class="active" data-platform="desktop">🖥 Desktop (Windows)</button>
+      <button id="btnAndroid" data-platform="android">📱 Android</button>
+    </div>
+    <button id="btnTheme" class="icon-btn" title="Toggle Light / Dark theme">🌙 Dark</button>
+    <button id="btnHelp" class="icon-btn circle" title="Help, Shortcuts &amp; Happy Path">?</button>
+  </div>
+</div>
+
+<!-- Device Stage -->
+<div class="stage" id="stage">
+  <div class="device-scale-wrap" id="scaleWrap"></div>
+</div>
+
+<!-- Help / Tour Modal -->
+<div class="global-backdrop" id="helpModal">
+  <div class="modal" style="max-width:600px;">
+    <div class="modal-head">
+      <h3>✨ Prototype A — Autopilot (Review &amp; Accept)</h3>
+      <button class="icon-btn" id="closeHelp">✕</button>
+    </div>
+    <div class="modal-body" style="font-size:13px;line-height:1.5;">
+      <p style="margin:0;"><strong>Philosophy:</strong> The app does the work; you only confirm. One <strong>✨ Search</strong> runs fingerprinting (120s decode → Chromaprint → AcoustID → tag fallback), proposes all tags as a visual diff checklist, and fetches album art &amp; time-synced lyrics in parallel.</p>
+      <div class="card" style="background:var(--accent-soft);border-color:var(--accent-border);">
+        <strong>Happy-Path Interaction Count (Untagged → Tagged + Art + Synced Lyrics → Saved)</strong>
+        <ul style="margin:6px 0 0 18px;padding:0;">
+          <li><strong>Desktop (Windows): 3 clicks</strong> — (1) Select track → (2) Click <code>✨ Search</code> → (3) Click <code>Accept &amp; Save</code> (or <span class="kbd">Ctrl+S</span>).</li>
+          <li><strong>Android: 3 taps</strong> — (1) Tap track → (2) Tap <code>✨ Search</code> → (3) Tap <code>Accept &amp; Save</code>.</li>
+        </ul>
+      </div>
+      <div>
+        <strong>Desktop Keyboard Shortcuts</strong>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px;font-size:12px;">
+          <div><span class="kbd">Ctrl+F</span> Focus library search</div>
+          <div><span class="kbd">Ctrl+S</span> Accept &amp; Save</div>
+          <div><span class="kbd">Space</span> Play / Pause audio</div>
+          <div><span class="kbd">F5</span> Refresh library</div>
+          <div><span class="kbd">J</span> / <span class="kbd">K</span> Next / Prev track</div>
+          <div><span class="kbd">N</span> Next untagged track</div>
+          <div><span class="kbd">Esc</span> Close overlays / modals</div>
+        </div>
+      </div>
+      <div>
+        <strong>Try These Test Tracks</strong>
+        <ul style="margin:6px 0 0 18px;padding:0;font-size:12px;color:var(--text-sec);">
+          <li><code>track_07.mp3</code> (t1) — Completely untagged; full Autopilot happy path.</li>
+          <li><code>Golden Hour (Remastered 2019)</code> (t2) — Low-res art + normalized lyrics query retry.</li>
+          <li><code>Paper Satellites</code> (t3) — 2 matching Smart Folder Rules + plain lyrics upgrade.</li>
+          <li><code>Saanjh</code> (t4) — Punjabi synced lyrics with folded <code>[offset:+300]</code> header.</li>
+          <li><code>copper_skyline...mp3</code> (t7) — Fingerprint miss → automatic tag fallback.</li>
+        </ul>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <span style="font-size:12px;color:var(--text-muted);">State persists seamlessly when switching Desktop ↔ Android.</span>
+      <button class="btn btn-primary" id="closeHelpBtn">Got it</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  const M = window.Mock;
+  const player = M.createPlayer();
+
+  // ---------------- Central Persistent State ----------------
+  const state = {
+    platform: 'desktop', // 'desktop' | 'android'
+    androidScreen: 'library', // 'library' | 'editor'
+    theme: 'light',
+    // Library filters
+    q: '',
+    format: 'All', // 'All' | 'MP3' | 'FLAC'
+    needsAttention: false,
+    sort: 'Date Added (newest)',
+    // Selected track & per-track drafts
+    selectedId: 't1',
+    drafts: {}, // id -> draft object
+    creditsExpanded: true,
+    detailsExpanded: false,
+    altMatchesExpanded: false,
+    // Overlays
+    overlay: null, // null | { type: 'manualSearch'|'lightbox'|'lyricsSearch'|'lyricsEdit'|'lyricsSync'|'destPicker'|'confirmMove'|'confirmDiscard'|'settings'|'fileDetails', ... }
+    toast: null,
+    toastTimer: null,
+    acField: null, // active autocomplete field key
+    acIndex: 0,
+  };
+
+  function getDraft(id) {
+    const t = M.byId(id);
+    if (!t) return null;
+    if (!state.drafts[id]) {
+      state.drafts[id] = {
+        tags: M.clone(t.tags),
+        proposedTags: null, // from search
+        accepted: {}, // fieldKey -> bool
+        artChoice: 'keep', // 'keep' | 'remove' | artCandidateObj
+        artCandidates: [],
+        artLoading: false,
+        lyricsText: t.lyricsText || '',
+        lyricsLang: t.lang || 'eng',
+        lyricsSource: t.lyrics ? 'Embedded' : '',
+        lyricsCandidates: [],
+        lyricsLoading: false,
+        lyricsStage: '',
+        lyricsDirty: false,
+        destId: 'inplace',
+        // Autopilot search state
+        searching: false,
+        searchStage: '',
+        searchPct: 0,
+        matches: [],
+        selectedMatchId: null,
+        searchMethod: null,
+      };
+    }
+    return state.drafts[id];
+  }
+
+  function currentTrack() { return M.byId(state.selectedId); }
+  function currentDraft() { return getDraft(state.selectedId); }
+
+  function isDirty(t, d) {
+    if (!t || !d) return false;
+    const tagDiff = M.changedFields(t.origTags, d.tags).length > 0;
+    const artDiff = d.artChoice !== 'keep';
+    const lyrDiff = d.lyricsDirty || (d.lyricsText !== (t.lyricsText || '')) || (d.lyricsLang !== (t.lang || 'eng'));
+    const destDiff = d.destId !== 'inplace';
+    return tagDiff || artDiff || lyrDiff || destDiff;
+  }
+
+  function canSave(t, d) {
+    if (!t || !d) return false;
+    return isDirty(t, d);
+  }
+
+  function needsAttentionTrack(t) {
+    return M.needsTags(t) || !t.art || t.lyrics !== 'synced';
+  }
+
+  function filteredTracks() {
+    let list = M.queryLibrary({ q: state.q, format: state.format, sort: state.sort });
+    if (state.needsAttention) list = list.filter(needsAttentionTrack);
+    return list;
+  }
+
+  function selectTrack(id, openEditorOnAndroid) {
+    const t = M.byId(id);
+    if (!t) return;
+    state.selectedId = id;
+    state.altMatchesExpanded = false;
+    state.acField = null;
+    player.load(t.duration);
+    if (state.platform === 'android' && openEditorOnAndroid) {
+      state.androidScreen = 'editor';
+    }
+    render();
+  }
+
+  function showToast(msg, ctaLabel, ctaAction, durationMs) {
+    clearTimeout(state.toastTimer);
+    state.toast = { msg, ctaLabel, ctaAction };
+    renderToast();
+    if (durationMs !== 0) {
+      state.toastTimer = setTimeout(() => { state.toast = null; renderToast(); }, durationMs || 4200);
+    }
+  }
+
+  function escapeHtml(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  // ---------------- Autopilot Search Pipeline ----------------
+  async function runAutopilotSearch() {
+    const t = currentTrack();
+    const d = currentDraft();
+    if (!t || !d || d.searching) return;
+    const acoust = M.providers.find((p) => p.name === 'AcoustID');
+    d.searching = true;
+    d.searchPct = 5;
+    d.searchStage = 'Starting identification…';
+    render();
+
+    const res = await M.identify(t, {
+      acoustIdKey: acoust ? acoust.enabled : true,
+      onStage: (text, pct) => {
+        d.searchStage = text;
+        d.searchPct = pct;
+        updateSearchProgressUI();
+      },
+    });
+
+    d.searching = false;
+    d.matches = res.matches || [];
+    d.searchMethod = res.method;
+    if (d.matches.length) {
+      applyMatchProposal(t, d, d.matches[0], true);
+    } else {
+      showToast('No automatic match found — try Manual search.');
+      render();
+    }
+  }
+
+  function applyMatchProposal(t, d, match, fetchMedia) {
+    d.selectedMatchId = match.id;
+    d.proposedTags = M.clone(match.tags);
+    d.accepted = {};
+    M.FIELDS.forEach((f) => {
+      const orig = t.origTags[f.key] || '';
+      const prop = match.tags[f.key] || '';
+      if (prop && prop !== orig) {
+        d.accepted[f.key] = true;
+        d.tags[f.key] = prop;
+      } else {
+        d.accepted[f.key] = false;
+        d.tags[f.key] = orig;
+      }
+    });
+    render();
+    if (fetchMedia) {
+      triggerArtFetch(t, d, true);
+      triggerLyricsFetch(t, d, false, true);
+    }
+  }
+
+  async function triggerArtFetch(t, d, autoPropose) {
+    d.artLoading = true;
+    d.artCandidates = [];
+    render();
+    const res = await M.findArt(t, d.tags, {
+      onResult: (art, all) => {
+        d.artCandidates = all;
+        if (autoPropose && d.artChoice === 'keep' && (!t.art || t.art.w < 600)) {
+          d.artChoice = art;
+        }
+        if (state.selectedId === t.id) render();
+      },
+    });
+    d.artLoading = false;
+    d.artCandidates = res;
+    if (state.selectedId === t.id) render();
+  }
+
+  async function triggerLyricsFetch(t, d, refresh, autoPropose) {
+    d.lyricsLoading = true;
+    d.lyricsStage = 'Searching lyrics providers…';
+    if (refresh) d.lyricsCandidates = [];
+    render();
+    const res = await M.searchLyrics(t, d.tags, {
+      refresh: !!refresh,
+      onStage: (msg) => {
+        d.lyricsStage = msg;
+        const el = document.getElementById('lyricsStageText');
+        if (el) el.textContent = msg;
+      },
+      onResult: (cand, ranked) => {
+        d.lyricsCandidates = ranked;
+        if (autoPropose && !d.lyricsDirty && t.lyrics !== 'synced') {
+          const top = ranked.find((c) => !c.partial);
+          if (top) selectLyricsCandidate(t, d, top, true);
+        }
+        if (state.selectedId === t.id) render();
+      },
+    });
+    d.lyricsLoading = false;
+    d.lyricsCandidates = res;
+    if (state.selectedId === t.id) render();
+  }
+
+  function selectLyricsCandidate(t, d, cand, silent) {
+    d.lyricsText = cand.text;
+    d.lyricsLang = cand.lang || t.lang || 'eng';
+    d.lyricsSource = cand.source + (cand.type === 'synced' ? ' (Synced)' : ' (Regular)');
+    d.lyricsDirty = true;
+    // FR-3.1 Credits Auto-Fill (only when empty, never overwrite)
+    if (cand.credits) {
+      let filled = [];
+      if (cand.credits.lyricist && !d.tags.lyricist) {
+        d.tags.lyricist = cand.credits.lyricist;
+        if (!d.proposedTags) d.proposedTags = M.clone(d.tags);
+        d.proposedTags.lyricist = cand.credits.lyricist;
+        d.accepted.lyricist = true;
+        filled.push('Lyricist');
+      }
+      if (cand.credits.composer && !d.tags.composer) {
+        d.tags.composer = cand.credits.composer;
+        if (!d.proposedTags) d.proposedTags = M.clone(d.tags);
+        d.proposedTags.composer = cand.credits.composer;
+        d.accepted.composer = true;
+        filled.push('Composer');
+      }
+      if (filled.length && !silent) {
+        showToast('Auto-filled ' + filled.join(' & ') + ' from ' + cand.source + ' credits.');
+      }
+    }
+  }
+
+  // ---------------- Save Flow ----------------
+  function initiateSave() {
+    const t = currentTrack();
+    const d = currentDraft();
+    if (!canSave(t, d)) return;
+    if (d.destId !== 'inplace') {
+      state.overlay = { type: 'confirmMove' };
+      render();
+      return;
+    }
+    executeSave();
+  }
+
+  async function executeSave() {
+    const t = currentTrack();
+    const d = currentDraft();
+    if (!t || !d) return;
+    state.overlay = null;
+    player.pause();
+    showToast('Safe write: copying to temp & verifying tags…', null, null, 0);
+    const res = await M.saveTrack(t, {
+      tags: d.tags,
+      art: d.artChoice,
+      lyricsText: d.lyricsDirty ? d.lyricsText : undefined,
+      destId: d.destId,
+    }, state.platform);
+    t.lang = d.lyricsLang;
+    // Reset draft for saved track
+    delete state.drafts[t.id];
+    getDraft(t.id);
+    if (state.platform === 'android') state.androidScreen = 'library';
+    const nextUntagged = M.library.find((x) => x.id !== t.id && M.needsTags(x));
+    showToast(
+      (res.moved ? 'Moved & saved: ' : 'Saved: ') + t.fileName,
+      nextUntagged ? 'Next untagged ▸' : null,
+      nextUntagged ? () => selectTrack(nextUntagged.id, true) : null,
+      6000
+    );
+    render();
+  }
+
+  function handleBackNavigation() {
+    if (state.overlay) {
+      state.overlay = null;
+      render();
+      return;
+    }
+    if (state.platform === 'android' && state.androidScreen === 'editor') {
+      const t = currentTrack();
+      const d = currentDraft();
+      if (isDirty(t, d)) {
+        state.overlay = { type: 'confirmDiscard' };
+        render();
+      } else {
+        state.androidScreen = 'library';
+        render();
+      }
+    }
+  }
+
+  // ---------------- Surgical Updates (Never Break Input Focus!) ----------------
+  function updateSearchProgressUI() {
+    const d = currentDraft();
+    if (!d) return;
+    const fill = document.getElementById('searchProgressFill');
+    const txt = document.getElementById('searchStageText');
+    if (fill) fill.style.width = d.searchPct + '%';
+    if (txt) txt.textContent = d.searchStage;
+  }
+
+  function updateDerivedUI() {
+    const t = currentTrack();
+    const d = currentDraft();
+    if (!t || !d) return;
+    // Parsed preview under Artists
+    const pp = document.getElementById('artistsParsedPreview');
+    if (pp) pp.innerHTML = 'Will save as: <strong>' + escapeHtml(M.parsedPreview(d.tags.artists)) + '</strong>';
+
+    // Update each diff row highlight & revert button visibility
+    M.FIELDS.forEach((f) => {
+      const row = document.getElementById('diff-row-' + f.key);
+      const rev = document.getElementById('rev-' + f.key);
+      const chk = document.getElementById('chk-' + f.key);
+      const changed = (t.origTags[f.key] || '') !== (d.tags[f.key] || '');
+      if (row) row.classList.toggle('changed', changed);
+      if (rev) rev.classList.toggle('hidden', !changed);
+      if (chk && document.activeElement !== chk) chk.checked = changed;
+    });
+
+    // Save bar paths, destination pill, warning, Save button
+    const curPath = M.fullPath(t, state.platform);
+    const tgtPath = M.targetPath(t, d.tags, d.destId, state.platform);
+    const builtName = M.buildFilename(d.tags, t.ext);
+    const curEl = document.getElementById('saveCurrentPath');
+    const tgtEl = document.getElementById('saveTargetPath');
+    const warnEl = document.getElementById('saveMissingWarn');
+    const saveBtn = document.getElementById('btnAcceptSave');
+    const destBtn = document.getElementById('btnDestPill');
+
+    if (curEl) curEl.textContent = 'Current: ' + curPath;
+    if (tgtEl) {
+      tgtEl.textContent = 'Save to: ' + tgtPath;
+      tgtEl.classList.toggle('changed', tgtPath !== curPath);
+    }
+    if (warnEl) {
+      warnEl.style.display = builtName ? 'none' : 'inline';
+    }
+    if (saveBtn) {
+      const enabled = canSave(t, d);
+      saveBtn.disabled = !enabled;
+      saveBtn.className = 'btn ' + (enabled ? 'btn-primary' : '');
+    }
+    if (destBtn) {
+      const matched = M.matchRules(d.tags);
+      const destObj = M.destinations.find((x) => x.id === d.destId);
+      let label = '📁 ' + (destObj ? destObj.label : 'In-place');
+      let hasSug = false;
+      if (d.destId === 'inplace' && matched.length === 1) {
+        label += ' · ✨ Suggest: ' + matched[0].label;
+        hasSug = true;
+      } else if (d.destId === 'inplace' && matched.length > 1) {
+        label += ' · ✨ ' + matched.length + ' matching folders';
+        hasSug = true;
+      }
+      destBtn.textContent = label + ' ▾';
+      destBtn.classList.toggle('has-suggest', hasSug || d.destId !== 'inplace');
+    }
+    // Library row dirty dot
+    const dot = document.getElementById('dirty-dot-' + t.id);
+    if (dot) dot.style.display = isDirty(t, d) ? 'inline-block' : 'none';
+  }
+
+  function updatePlayerUI() {
+    const playBtns = document.querySelectorAll('[data-player-play]');
+    playBtns.forEach((b) => { b.textContent = player.playing ? '⏸' : '▶'; });
+    const ranges = document.querySelectorAll('[data-player-range]');
+    ranges.forEach((r) => {
+      if (document.activeElement !== r) {
+        r.max = player.duration;
+        r.value = player.t;
+      }
+    });
+    const curTimes = document.querySelectorAll('[data-player-cur]');
+    curTimes.forEach((el) => { el.textContent = M.fmtTime(player.t); });
+    const totTimes = document.querySelectorAll('[data-player-tot]');
+    totTimes.forEach((el) => { el.textContent = M.fmtTime(player.duration); });
+
+    // Update mini karaoke
+    const d = currentDraft();
+    const kBox = document.getElementById('miniKaraoke');
+    if (kBox && d && d.lyricsText) {
+      const parsed = M.parseLRC(d.lyricsText);
+      if (parsed.synced && parsed.lines.length) {
+        const idx = M.activeIndex(parsed.lines, player.t);
+        const start = Math.max(0, idx <= 0 ? 0 : idx - 1);
+        const slice = parsed.lines.slice(start, start + 3);
+        kBox.innerHTML = slice.map((l, i) => {
+          const realIdx = start + i;
+          const cls = realIdx === idx ? 'active' : realIdx < idx ? 'past' : '';
+          return '<div class="k-line ' + cls + '">' + escapeHtml(l.text || '♪') + '</div>';
+        }).join('');
+      }
+    }
+
+    // Update Sync or Live Preview active line
+    if (state.overlay && (state.overlay.type === 'lyricsSync' || state.overlay.type === 'lyricsEdit' || state.overlay.type === 'lyricsPreview')) {
+      updateSyncHighlight();
+    }
+  }
+
+  let syncManualScroll = false;
+  function updateSyncHighlight() {
+    const container = document.getElementById('syncLinesBox');
+    if (!container) return;
+    const rows = container.querySelectorAll('.sync-line[data-t]');
+    let activeRow = null;
+    rows.forEach((row) => {
+      const lt = parseFloat(row.dataset.t);
+      row.classList.remove('active', 'past');
+      if (!isNaN(lt) && lt <= player.t) activeRow = row;
+    });
+    if (activeRow) {
+      let seenActive = false;
+      rows.forEach((row) => {
+        if (row === activeRow) { row.classList.add('active'); seenActive = true; }
+        else if (!seenActive) row.classList.add('past');
+      });
+      if (!syncManualScroll) {
+        const top = activeRow.offsetTop - container.clientHeight / 2 + activeRow.clientHeight / 2;
+        container.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+      }
+    }
+  }
+
+  player.on(updatePlayerUI);
+
+  // ---------------- HTML Builders ----------------
+  function buildLibraryPaneHTML() {
+    const tracks = filteredTracks();
+    const attnCount = M.library.filter(needsAttentionTrack).length;
+    const isAndroid = state.platform === 'android';
+    return `
+      <aside class="lib-pane">
+        <div class="lib-head">
+          <div class="lib-top-row">
+            <div class="lib-heading">
+              <span>Library</span>
+              <span class="pill pill-neutral">${tracks.length}/${M.library.length}</span>
+            </div>
+            <div style="display:flex;gap:5px;">
+              <button class="btn btn-sm" data-act="refresh" title="Refresh library (F5)">↻${isAndroid ? '' : ' Refresh'}</button>
+              <button class="btn btn-sm" data-act="openSettings" title="Settings &amp; Sources">⚙</button>
+            </div>
+          </div>
+          <div class="search-wrap">
+            <span class="search-icon">🔍</span>
+            <input id="libSearchInput" type="text" placeholder="Search title, artist, album, file…" value="${escapeHtml(state.q)}">
+            ${state.q ? '<button class="search-clear" data-act="clearSearch">✕</button>' : ''}
+          </div>
+          <div class="filter-row">
+            ${['All', 'MP3', 'FLAC'].map((fmt) =>
+              `<button class="chip ${state.format === fmt ? 'active' : ''}" data-fmt="${fmt}">${fmt}</button>`
+            ).join('')}
+            <button class="chip warn-chip ${state.needsAttention ? 'active' : ''}" data-act="toggleNeedsAttn">
+              ✨ Needs attention (${attnCount})
+            </button>
+          </div>
+          <div class="sort-row">
+            <span>Sort by</span>
+            <select id="libSortSelect">
+              ${Object.keys(M.SORTS).map((k) =>
+                `<option value="${escapeHtml(k)}" ${state.sort === k ? 'selected' : ''}>${escapeHtml(k)}</option>`
+              ).join('')}
+            </select>
+          </div>
+        </div>
+        <div class="track-list">
+          ${tracks.length ? tracks.map((t) => {
+            const d = state.drafts[t.id];
+            const dirty = d ? isDirty(t, d) : false;
+            const pills = M.pills(t);
+            const sel = t.id === state.selectedId && !isAndroid;
+            return `
+              <div class="track-row ${sel ? 'selected' : ''}" data-track-id="${t.id}">
+                <img class="track-thumb" src="${M.thumbURI(t, 88)}" alt="">
+                <div class="track-info">
+                  <div class="track-title">
+                    <span class="dirty-dot" id="dirty-dot-${t.id}" style="display:${dirty ? 'inline-block' : 'none'}"></span>
+                    <span style="overflow:hidden;text-overflow:ellipsis;">${escapeHtml(M.displayTitle(t))}</span>
+                  </div>
+                  <div class="track-sub">${escapeHtml(M.displayArtists(t))} · ${M.fmtTime(t.duration)}</div>
+                  <div class="track-meta-row">
+                    <span class="fmt-tag">${t.ext}</span>
+                    ${pills.map((p) => `<span class="pill pill-${p.kind}">${escapeHtml(p.label)}</span>`).join('')}
+                  </div>
+                </div>
+              </div>
+            `;
+          }).join('') : '<div class="empty-state">No tracks match the current filter.</div>'}
+        </div>
+      </aside>
+    `;
+  }
+
+  function buildEditorPaneHTML() {
+    const t = currentTrack();
+    if (!t) return '<div class="editor-pane"><div class="empty-state">Select a track to review &amp; tag.</div></div>';
+    const d = currentDraft();
+    const isAndroid = state.platform === 'android';
+    const curPath = M.fullPath(t, state.platform);
+    const tgtPath = M.targetPath(t, d.tags, d.destId, state.platform);
+    const builtName = M.buildFilename(d.tags, t.ext);
+    const matchedRules = M.matchRules(d.tags);
+    const destObj = M.destinations.find((x) => x.id === d.destId);
+    const enabledSave = canSave(t, d);
+
+    // Destination pill text
+    let destLabel = '📁 ' + (destObj ? destObj.label : 'In-place');
+    let destSug = false;
+    if (d.destId === 'inplace' && matchedRules.length === 1) {
+      destLabel += ' · ✨ Suggest: ' + matchedRules[0].label;
+      destSug = true;
+    } else if (d.destId === 'inplace' && matchedRules.length > 1) {
+      destLabel += ' · ✨ ' + matchedRules.length + ' matching folders';
+      destSug = true;
+    }
+
+    // Match banner
+    const activeMatch = d.matches.find((m) => m.id === d.selectedMatchId);
+    const otherMatches = d.matches.filter((m) => m.id !== d.selectedMatchId);
+
+    // Art summary
+    const curArtUri = M.thumbURI(t, 160);
+    let selArtObj = null;
+    if (d.artChoice && d.artChoice !== 'keep' && d.artChoice !== 'remove') selArtObj = d.artChoice;
+
+    // Lyrics summary
+    const parsedLyrics = M.parseLRC(d.lyricsText);
+    const hasLyrics = !!d.lyricsText.trim();
+    const isSynced = parsedLyrics.synced;
+    let karaokeHTML = '';
+    if (!hasLyrics) {
+      karaokeHTML = '<div class="k-note">No lyrics yet. Run ✨ Search or click Find Lyrics to fetch time-synced lyrics.</div>';
+    } else if (isSynced) {
+      const idx = M.activeIndex(parsedLyrics.lines, player.t);
+      const start = Math.max(0, idx <= 0 ? 0 : idx - 1);
+      karaokeHTML = parsedLyrics.lines.slice(start, start + 3).map((l, i) => {
+        const ri = start + i;
+        const cls = ri === idx ? 'active' : ri < idx ? 'past' : '';
+        return `<div class="k-line ${cls}">${escapeHtml(l.text || '♪')}</div>`;
+      }).join('');
+    } else {
+      karaokeHTML = parsedLyrics.lines.slice(0, 3).map((l) =>
+        `<div class="k-line">${escapeHtml(l.text)}</div>`
+      ).join('') + '<div class="k-note">Line highlighting is available for time-synced lyrics only.</div>';
+    }
+
+    const essentialFields = M.FIELDS.filter((f) => f.group === 'essential');
+    const creditFields = M.FIELDS.filter((f) => f.group === 'credits');
+
+    const renderFieldRow = (f) => {
+      const orig = t.origTags[f.key] || '';
+      const cur = d.tags[f.key] || '';
+      const changed = orig !== cur;
+      const hasAC = f.key === 'artists' || f.key === 'albumArtist' || f.key === 'genre';
+      return `
+        <div class="diff-row ${changed ? 'changed' : ''}" id="diff-row-${f.key}">
+          <input type="checkbox" id="chk-${f.key}" data-chk-field="${f.key}" ${changed ? 'checked' : ''} title="Accept change for ${f.label}">
+          <label class="diff-label" for="inp-${f.key}">${f.label}</label>
+          <div class="diff-field-col">
+            ${changed ? `<div class="diff-old"><span>${escapeHtml(orig || '(empty)')}</span><span class="diff-arrow">→</span></div>` : ''}
+            <input class="field-input" id="inp-${f.key}" data-field="${f.key}" type="text"
+              value="${escapeHtml(cur)}" placeholder="${f.label}…" autocomplete="off" ${hasAC ? 'data-ac="1"' : ''}>
+            ${hasAC ? `<div class="ac-menu" id="ac-${f.key}"></div>` : ''}
+            ${f.key === 'artists' ? `<div class="parsed-preview" id="artistsParsedPreview">Will save as: <strong>${escapeHtml(M.parsedPreview(cur))}</strong></div>` : ''}
+          </div>
+          <button class="revert-btn ${changed ? '' : 'hidden'}" id="rev-${f.key}" data-revert="${f.key}" title="Revert to original (${escapeHtml(orig || 'empty')})">↺</button>
+        </div>
+      `;
+    };
+
+    return `
+      <main class="editor-pane">
+        <!-- Top Header -->
+        <div class="editor-topbar">
+          <div class="editor-topbar-left">
+            ${isAndroid ? '<button class="btn btn-sm" data-act="back" title="Back to Library">←</button>' : ''}
+            <div class="editor-track-head">
+              <div class="editor-track-name">${escapeHtml(M.displayTitle(t))}</div>
+              <div class="editor-track-sub">${escapeHtml(t.fileName)} · ${t.ext.toUpperCase()} · ${t.sizeMB} MB</div>
+            </div>
+          </div>
+          <div style="display:flex;gap:6px;flex-shrink:0;">
+            ${isAndroid
+              ? '<button class="btn btn-sm" data-act="openFileDetails" title="File Details">ⓘ</button>'
+              : `<button class="btn btn-sm" data-act="toggleDetails">${state.detailsExpanded ? 'Hide Details' : 'ⓘ File Details'}</button>`
+            }
+            <button class="btn btn-primary ${isAndroid ? 'btn-sm' : ''}" data-act="autopilotSearch" ${d.searching ? 'disabled' : ''}>
+              ${d.searching ? '⏳ Searching…' : '✨ Search'}
+            </button>
+          </div>
+        </div>
+
+        <!-- Sticky Audio Scrubber -->
+        <div class="player-bar">
+          <button class="player-play" data-player-play title="Play / Pause (Space)">${player.playing ? '⏸' : '▶'}</button>
+          <button class="btn btn-xs" data-skip="-5" title="Back 5s">-5s</button>
+          <span class="player-time" data-player-cur>${M.fmtTime(player.t)}</span>
+          <input class="player-range" type="range" min="0" max="${player.duration}" step="0.1" value="${player.t}" data-player-range>
+          <span class="player-time" data-player-tot>${M.fmtTime(player.duration)}</span>
+          <button class="btn btn-xs" data-skip="5" title="Forward 5s">+5s</button>
+        </div>
+
+        <!-- Scrollable Review & Edit Body -->
+        <div class="editor-scroll">
+          <div class="editor-inner">
+
+            <!-- Autopilot Prompt or Progress or Match Banner -->
+            ${d.searching ? `
+              <div class="card autopilot-card">
+                <div class="card-title">✨ Autopilot identifying track…</div>
+                <div class="progress-track"><div class="progress-fill" id="searchProgressFill" style="width:${d.searchPct}%"></div></div>
+                <div class="stage-text" id="searchStageText">${escapeHtml(d.searchStage)}</div>
+              </div>
+            ` : activeMatch ? `
+              <div class="match-banner">
+                <div class="match-banner-top">
+                  <div class="match-summary">
+                    <span class="match-score">${activeMatch.confidence}% match</span>
+                    <strong>${escapeHtml(activeMatch.source)}</strong>
+                    <span class="pill pill-neutral">${escapeHtml(activeMatch.releaseType)} · ${escapeHtml(activeMatch.tags.year)}</span>
+                    ${Math.abs(activeMatch.duration - t.duration) > 10
+                      ? `<span class="pill pill-warn">⚠ Duration diff ${M.fmtTime(activeMatch.duration)} vs ${M.fmtTime(t.duration)}</span>`
+                      : `<span class="pill pill-ok">Duration ✓ (${M.fmtTime(activeMatch.duration)})</span>`}
+                  </div>
+                  <div class="match-actions">
+                    ${otherMatches.length ? `
+                      <button class="btn btn-xs" data-act="toggleAltMatches">
+                        Not this? ${otherMatches.length} other ${otherMatches.length === 1 ? 'match' : 'matches'} ${state.altMatchesExpanded ? '▴' : '▾'}
+                      </button>` : ''}
+                    <button class="btn btn-xs" data-act="openManualSearch">Manual search</button>
+                  </div>
+                </div>
+                ${state.altMatchesExpanded ? `
+                  <div class="alt-matches">
+                    <div style="display:flex;align-items:center;justify-content:space-between;font-size:11.5px;color:var(--text-sec);">
+                      <span>Compare candidates (local: <strong>${M.fmtTime(t.duration)}</strong>)</span>
+                      <button class="btn btn-xs" data-player-play>${player.playing ? '⏸ Pause' : '▶ Audition'}</button>
+                    </div>
+                    ${d.matches.map((m) => {
+                      const diff = m.duration - t.duration;
+                      const warn = Math.abs(diff) > 10;
+                      const isSel = m.id === d.selectedMatchId;
+                      return `
+                        <div class="alt-match-item ${isSel ? 'active' : ''}" data-pick-match="${m.id}">
+                          <div style="min-width:0;">
+                            <div style="font-weight:600;font-size:12.5px;">${escapeHtml(m.tags.title)} — ${escapeHtml(m.tags.artists)}</div>
+                            <div style="font-size:11.5px;color:var(--text-sec);">${escapeHtml(m.tags.album)} (${escapeHtml(m.tags.year)}) · ${escapeHtml(m.releaseType)}</div>
+                          </div>
+                          <div style="display:flex;align-items:center;gap:5px;flex-shrink:0;">
+                            <span class="pill ${warn ? 'pill-warn' : 'pill-ok'}">${warn ? '⚠ ' : ''}${M.fmtTime(m.duration)}</span>
+                            <span class="pill pill-accent">${m.confidence}%</span>
+                          </div>
+                        </div>
+                      `;
+                    }).join('')}
+                  </div>
+                ` : ''}
+              </div>
+            ` : `
+              <div class="card autopilot-card">
+                <div class="autopilot-row">
+                  <div class="autopilot-copy">
+                    <h3>Ready for Autopilot</h3>
+                    <p>Identify via audio fingerprint, propose all tags, and fetch cover art + synced lyrics in one click.</p>
+                  </div>
+                  <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                    <button class="btn btn-primary" data-act="autopilotSearch">✨ Search &amp; Auto-Fill</button>
+                    <button class="btn" data-act="openManualSearch">Manual search</button>
+                  </div>
+                </div>
+              </div>
+            `}
+
+            <!-- Collapsible File Details Card (Desktop) -->
+            ${!isAndroid && state.detailsExpanded ? buildFileDetailsCardHTML(t) : ''}
+
+            <!-- Metadata Diff Checklist -->
+            <div class="card">
+              <div class="card-head">
+                <div class="card-title">
+                  <span>Metadata Review</span>
+                  ${M.changedFields(t.origTags, d.tags).length
+                    ? `<span class="pill pill-accent">${M.changedFields(t.origTags, d.tags).length} changed</span>`
+                    : '<span class="pill pill-neutral">Unchanged</span>'}
+                </div>
+                ${M.changedFields(t.origTags, d.tags).length
+                  ? '<button class="btn btn-xs" data-act="revertAllTags">↺ Revert all</button>' : ''}
+              </div>
+              <div class="diff-section-label"><span>Essential Fields</span></div>
+              <div class="diff-list">
+                ${essentialFields.map(renderFieldRow).join('')}
+              </div>
+              <div class="diff-section-label" data-act="toggleCredits" style="margin-top:8px;">
+                <span>Credits &amp; More</span>
+                <span>${state.creditsExpanded ? '▾' : '▸'}</span>
+              </div>
+              ${state.creditsExpanded ? `<div class="diff-list">${creditFields.map(renderFieldRow).join('')}</div>` : ''}
+            </div>
+
+            <!-- Album Art Section -->
+            <div class="card">
+              <div class="card-head">
+                <div class="card-title">
+                  <span>Album Art</span>
+                  ${d.artLoading ? '<span class="pill pill-accent">Fetching…</span>' : ''}
+                  ${d.artChoice === 'remove' ? '<span class="pill pill-err">Will remove</span>' : selArtObj ? '<span class="pill pill-accent">Proposed</span>' : ''}
+                </div>
+                <button class="btn btn-xs" data-act="findArt">🔍 Find Art</button>
+              </div>
+              <div class="art-compare">
+                <div class="art-box">
+                  <img class="art-preview" src="${curArtUri}" data-act="openCurrentArt" alt="Current art">
+                  <div class="art-meta">
+                    <strong>Current</strong>
+                    <span>${t.art ? `${t.art.w}×${t.art.h}` : 'No embedded art'}</span>
+                    <span>${t.art ? `${M.fmtKB(t.art.kb)} • ${t.art.fmt}` : 'Fallback ♪'}</span>
+                  </div>
+                </div>
+                ${selArtObj ? `
+                  <span style="font-size:18px;color:var(--accent);font-weight:700;">→</span>
+                  <div class="art-box">
+                    <img class="art-preview" src="${selArtObj.uri}" data-open-lightbox="${selArtObj.id}" alt="Proposed art">
+                    <div class="art-meta">
+                      <strong>Selected (${escapeHtml(selArtObj.source)})</strong>
+                      <span>${selArtObj.w}×${selArtObj.h}</span>
+                      <span>${M.fmtKB(selArtObj.kb)} • ${selArtObj.fmt}</span>
+                    </div>
+                  </div>
+                ` : ''}
+              </div>
+              ${selArtObj && selArtObj.resize ? `
+                <div class="resize-notice">
+                  ⚠ Auto-resized to ${selArtObj.resize.w}×${selArtObj.resize.h} (~${M.fmtKB(selArtObj.resize.kb)}) to stay under 2 MB
+                </div>
+              ` : ''}
+              ${d.artCandidates.length ? `
+                <div class="art-strip">
+                  ${d.artCandidates.map((a) => {
+                    const isSel = selArtObj && selArtObj.id === a.id;
+                    return `
+                      <div class="art-tile ${isSel ? 'selected' : ''}" data-open-lightbox="${a.id}">
+                        <img src="${a.uri}" alt="${escapeHtml(a.source)}">
+                        <button class="art-tile-expand" data-open-lightbox="${a.id}" title="Inspect full size">⤢</button>
+                        <div class="art-tile-info">
+                          <div class="art-tile-dims">${a.w}×${a.h}</div>
+                          <div class="art-tile-sub">${M.fmtKB(a.kb)} • ${a.fmt}</div>
+                          <div class="art-tile-sub">${escapeHtml(a.source)}</div>
+                        </div>
+                      </div>
+                    `;
+                  }).join('')}
+                </div>
+              ` : ''}
+              <div class="art-actions">
+                <button class="btn btn-xs" data-paste-art="url">🔗 Paste URL</button>
+                <button class="btn btn-xs" data-paste-art="image">📋 Paste Image</button>
+                <button class="btn btn-xs" data-paste-art="local">📁 Local File</button>
+                <button class="btn btn-xs ${d.artChoice === 'keep' ? 'btn-soft' : ''}" data-act="artKeep">Keep Existing</button>
+                <button class="btn btn-xs ${d.artChoice === 'remove' ? 'btn-danger' : ''}" data-act="artRemove">Remove</button>
+              </div>
+            </div>
+
+            <!-- Lyrics Section -->
+            <div class="card">
+              <div class="card-head">
+                <div class="card-title">
+                  <span>Lyrics</span>
+                  ${d.lyricsLoading ? '<span class="pill pill-accent">Fetching…</span>' : ''}
+                  ${hasLyrics
+                    ? `<span class="pill ${isSynced ? 'pill-ok' : 'pill-info'}">${isSynced ? 'Synced ♪' : 'Regular'}</span>`
+                    : '<span class="pill pill-neutral">None</span>'}
+                  ${hasLyrics ? `<span class="pill pill-neutral">${escapeHtml(d.lyricsLang)}</span>` : ''}
+                  ${d.lyricsSource ? `<span style="font-size:11.5px;color:var(--text-muted);">${escapeHtml(d.lyricsSource)}</span>` : ''}
+                </div>
+                <div style="display:flex;gap:5px;flex-wrap:wrap;">
+                  <button class="btn btn-xs" data-act="openLyricsSearch">${hasLyrics ? 'Change' : '🔍 Find Lyrics'}</button>
+                  <button class="btn btn-xs" data-act="openLyricsEdit">Edit Text</button>
+                  <button class="btn btn-xs ${isSynced ? 'btn-soft' : ''}" data-act="openLyricsSync" ${isSynced ? '' : 'disabled'}>Sync</button>
+                </div>
+              </div>
+              <div class="karaoke-box" id="miniKaraoke">${karaokeHTML}</div>
+              ${d.lyricsDirty && t.lyrics ? '<div style="font-size:11px;color:var(--text-muted);">1 existing embedded lyrics tag will be replaced cleanly on save.</div>' : ''}
+            </div>
+
+          </div>
+        </div>
+
+        <!-- Sticky Bottom Save & Destination Bar -->
+        <div class="save-bar">
+          <div class="save-bar-inner">
+            <div class="save-paths">
+              <div class="save-path-line" id="saveCurrentPath" title="${escapeHtml(curPath)}">Current: ${escapeHtml(curPath)}</div>
+              <div class="save-path-line ${tgtPath !== curPath ? 'changed' : ''}" id="saveTargetPath" title="${escapeHtml(tgtPath)}">Save to: ${escapeHtml(tgtPath)}</div>
+            </div>
+            <div class="save-row">
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0;">
+                <button class="dest-pill ${destSug || d.destId !== 'inplace' ? 'has-suggest' : ''}" id="btnDestPill" data-act="openDestPicker">
+                  ${escapeHtml(destLabel)} ▾
+                </button>
+                <span class="warn-inline" id="saveMissingWarn" style="display:${builtName ? 'none' : 'inline'};">
+                  ⚠ Missing Title or Artists (will not rename)
+                </span>
+              </div>
+              <button class="btn ${enabledSave ? 'btn-primary' : ''}" id="btnAcceptSave" data-act="save" ${enabledSave ? '' : 'disabled'}>
+                ✓ Accept &amp; Save
+              </button>
+            </div>
+          </div>
+        </div>
+      </main>
+    `;
+  }
+
+  function buildFileDetailsCardHTML(t) {
+    return `
+      <div class="card">
+        <div class="card-head">
+          <div class="card-title">ⓘ File Info &amp; Audio Technical Details</div>
+        </div>
+        <div class="details-grid">
+          <div class="detail-kv"><span class="detail-k">File Name</span><span class="detail-v">${escapeHtml(t.fileName)}</span></div>
+          <div class="detail-kv"><span class="detail-k">Full Path</span><span class="detail-v">${escapeHtml(M.fullPath(t, state.platform))}</span></div>
+          <div class="detail-kv"><span class="detail-k">Format / Size</span><span class="detail-v">${t.ext.toUpperCase()} · ${t.sizeMB} MB</span></div>
+          <div class="detail-kv"><span class="detail-k">Bit Rate / Sample Rate</span><span class="detail-v">${escapeHtml(t.bitrate)} · ${escapeHtml(t.sampleRate)}</span></div>
+          <div class="detail-kv"><span class="detail-k">Bit Depth / Channels</span><span class="detail-v">${escapeHtml(t.bitDepth)} · ${escapeHtml(t.channels)}</span></div>
+          <div class="detail-kv"><span class="detail-k">Duration / Codec</span><span class="detail-v">${M.fmtTime(t.duration)} · ${escapeHtml(t.codec)}</span></div>
+          <div class="detail-kv"><span class="detail-k">Tag Standard</span><span class="detail-v">${escapeHtml(t.tagStd)}</span></div>
+          <div class="detail-kv"><span class="detail-k">Last Modified</span><span class="detail-v">${escapeHtml(t.modified)}</span></div>
+        </div>
+      </div>
+    `;
+  }
+
+  // ---------------- Overlays / Sheets ----------------
+  function buildOverlayHTML() {
+    const ov = state.overlay;
+    if (!ov) return '';
+    const t = currentTrack();
+    const d = currentDraft();
+
+    if (ov.type === 'fileDetails') {
+      return `
+        <div class="overlay-backdrop" data-close-overlay="1">
+          <div class="modal">
+            <div class="modal-head"><h3>File Details</h3><button class="btn btn-sm" data-act="closeOverlay">✕</button></div>
+            <div class="modal-body">${buildFileDetailsCardHTML(t)}</div>
+          </div>
+        </div>
+      `;
+    }
+
+    if (ov.type === 'confirmDiscard') {
+      return `
+        <div class="overlay-backdrop" data-close-overlay="1">
+          <div class="modal sm">
+            <div class="modal-head"><h3>Discard unsaved changes?</h3></div>
+            <div class="modal-body">
+              <p style="margin:0;color:var(--text-sec);">You have unsaved metadata, album art, lyrics, or destination changes for <strong>${escapeHtml(t.fileName)}</strong>.</p>
+            </div>
+            <div class="modal-foot">
+              <button class="btn" data-act="closeOverlay">Keep Editing</button>
+              <button class="btn btn-danger" data-act="discardAndBack">Discard</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    if (ov.type === 'confirmMove') {
+      const curPath = M.fullPath(t, state.platform);
+      const tgtPath = M.targetPath(t, d.tags, d.destId, state.platform);
+      return `
+        <div class="overlay-backdrop" data-close-overlay="1">
+          <div class="modal sm">
+            <div class="modal-head"><h3>Confirm File Move</h3><button class="btn btn-sm" data-act="closeOverlay">✕</button></div>
+            <div class="modal-body">
+              <p style="margin:0;color:var(--text-sec);">This will safely write tags and move the file to a different folder:</p>
+              <div class="card" style="font-family:var(--mono);font-size:11.5px;display:flex;flex-direction:column;gap:6px;">
+                <div><strong>Current:</strong><br>${escapeHtml(curPath)}</div>
+                <div style="color:var(--accent);"><strong>Move to:</strong><br>${escapeHtml(tgtPath)}</div>
+              </div>
+            </div>
+            <div class="modal-foot">
+              <button class="btn" data-act="closeOverlay">Cancel</button>
+              <button class="btn btn-primary" data-act="confirmMoveSave">Move &amp; Save</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    if (ov.type === 'destPicker') {
+      const matched = M.matchRules(d.tags);
+      const matchedIds = new Set(matched.map((x) => x.id));
+      return `
+        <div class="overlay-backdrop" data-close-overlay="1">
+          <div class="modal sm">
+            <div class="modal-head"><h3>Save Destination</h3><button class="btn btn-sm" data-act="closeOverlay">✕</button></div>
+            <div class="modal-body">
+              ${M.destinations.map((dest) => {
+                const isSel = d.destId === dest.id;
+                const isSug = matchedIds.has(dest.id);
+                const p = dest.path ? dest.path[state.platform] : M.folderPath(t, state.platform);
+                return `
+                  <div class="alt-match-item ${isSel ? 'active' : ''}" data-pick-dest="${dest.id}">
+                    <div style="min-width:0;">
+                      <div style="font-weight:600;display:flex;align-items:center;gap:6px;">
+                        <span>📁 ${escapeHtml(dest.label)}</span>
+                        ${isSug ? '<span class="pill pill-accent">✨ Smart Rule match</span>' : ''}
+                      </div>
+                      <div style="font-family:var(--mono);font-size:11px;color:var(--text-muted);overflow:hidden;text-overflow:ellipsis;">${escapeHtml(p)}</div>
+                    </div>
+                    ${isSel ? '<span class="pill pill-ok">Selected</span>' : ''}
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    if (ov.type === 'manualSearch') {
+      const results = ov.results || [];
+      return `
+        <div class="overlay-backdrop" data-close-overlay="1">
+          <div class="modal">
+            <div class="modal-head">
+              <h3>Manual Metadata Search</h3>
+              <button class="btn btn-sm" data-act="closeOverlay">✕</button>
+            </div>
+            <div class="modal-body">
+              <div style="display:flex;align-items:center;justify-content:space-between;background:var(--bg-subtle);padding:7px 10px;border-radius:8px;font-size:12px;">
+                <span>Audition local track (${M.fmtTime(t.duration)})</span>
+                <button class="btn btn-xs" data-player-play>${player.playing ? '⏸ Pause' : '▶ Play'}</button>
+              </div>
+              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;">
+                <input class="field-input" id="msTitle" placeholder="Title" value="${escapeHtml(ov.title || '')}">
+                <input class="field-input" id="msArtist" placeholder="Artist" value="${escapeHtml(ov.artist || '')}">
+                <input class="field-input" id="msAlbum" placeholder="Album" value="${escapeHtml(ov.album || '')}">
+              </div>
+              <div style="display:flex;justify-content:flex-end;">
+                <button class="btn btn-primary btn-sm" data-act="runManualSearch">${ov.loading ? 'Searching…' : '🔍 Search MusicBrainz'}</button>
+              </div>
+              ${results.length ? results.map((m, idx) => {
+                const warn = Math.abs(m.duration - t.duration) > 10;
+                return `
+                  <div class="alt-match-item" data-pick-manual-idx="${idx}">
+                    <div>
+                      <div style="font-weight:600;">${escapeHtml(m.tags.title)} — ${escapeHtml(m.tags.artists)}</div>
+                      <div style="font-size:11.5px;color:var(--text-sec);">${escapeHtml(m.tags.album)} (${escapeHtml(m.tags.year)}) · ${escapeHtml(m.releaseType)}</div>
+                    </div>
+                    <div style="display:flex;gap:5px;">
+                      <span class="pill ${warn ? 'pill-warn' : 'pill-ok'}">${warn ? '⚠ ' : ''}${M.fmtTime(m.duration)}</span>
+                      <span class="pill pill-accent">${m.confidence}%</span>
+                    </div>
+                  </div>
+                `;
+              }).join('') : ov.searched ? '<div class="empty-state" style="padding:18px;">No matches found. Try broader terms (e.g. "Midnight", "Golden", "Saanjh").</div>' : ''}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    if (ov.type === 'lightbox') {
+      const list = ov.list || d.artCandidates;
+      const idx = Math.max(0, Math.min(list.length - 1, ov.index || 0));
+      const art = list[idx];
+      if (!art) return '';
+      return `
+        <div class="overlay-backdrop" data-close-overlay="1">
+          <div class="modal sm">
+            <div class="modal-head">
+              <h3>Album Art (${idx + 1} / ${list.length})</h3>
+              <button class="btn btn-sm" data-act="closeOverlay">✕</button>
+            </div>
+            <div class="modal-body lightbox-body" id="lightboxSwipeArea">
+              <div class="lightbox-stage">
+                <button class="btn btn-sm" data-lb-nav="-1" ${list.length <= 1 ? 'disabled' : ''}>‹</button>
+                <img class="lightbox-img" src="${art.uri}" alt="">
+                <button class="btn btn-sm" data-lb-nav="1" ${list.length <= 1 ? 'disabled' : ''}>›</button>
+              </div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:center;">
+                <span class="pill pill-accent">${escapeHtml(art.source)}</span>
+                <span class="pill pill-neutral">${art.w}×${art.h}</span>
+                <span class="pill pill-neutral">${M.fmtKB(art.kb)} • ${art.fmt}</span>
+              </div>
+              ${art.resize ? `<div class="resize-notice">Auto-resized to ${art.resize.w}×${art.resize.h} (~${M.fmtKB(art.resize.kb)}) to stay under 2 MB</div>` : ''}
+            </div>
+            <div class="modal-foot">
+              <button class="btn" data-act="closeOverlay">Close</button>
+              ${!ov.readOnly ? `<button class="btn btn-primary" data-lb-select="${idx}">Select This Cover</button>` : ''}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    if (ov.type === 'lyricsSearch') {
+      const filter = ov.filter || 'All';
+      const cands = d.lyricsCandidates.filter((c) => {
+        if (filter === 'Synced') return c.type === 'synced';
+        if (filter === 'Regular') return c.type !== 'synced';
+        return true;
+      });
+      const selId = ov.selectedId || (cands.find((c) => !c.partial) || {}).id;
+      return `
+        <div class="overlay-backdrop" data-close-overlay="1">
+          <div class="modal">
+            <div class="modal-head">
+              <h3>Lyrics Search &amp; Select</h3>
+              <div style="display:flex;gap:6px;">
+                <button class="btn btn-xs" data-act="refreshLyrics">↻ Refresh</button>
+                <button class="btn btn-xs" data-act="closeOverlay">✕</button>
+              </div>
+            </div>
+            <div class="player-bar" style="padding:6px 14px;">
+              <button class="player-play" data-player-play>${player.playing ? '⏸' : '▶'}</button>
+              <button class="btn btn-xs" data-skip="-5">-5s</button>
+              <span class="player-time" data-player-cur>${M.fmtTime(player.t)}</span>
+              <input class="player-range" type="range" min="0" max="${player.duration}" step="0.1" value="${player.t}" data-player-range>
+              <span class="player-time" data-player-tot>${M.fmtTime(player.duration)}</span>
+              <button class="btn btn-xs" data-skip="5">+5s</button>
+            </div>
+            <div class="modal-body">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+                <div style="display:flex;gap:5px;">
+                  ${['All', 'Synced', 'Regular'].map((f) =>
+                    `<button class="chip ${filter === f ? 'active' : ''}" data-lf="${f}">${f}</button>`
+                  ).join('')}
+                </div>
+                <div style="display:flex;align-items:center;gap:6px;font-size:12px;">
+                  <label for="lyrLangInp">Lang (ISO 639-2):</label>
+                  <input id="lyrLangInp" class="field-input" style="width:66px;padding:3px 6px;font-family:var(--mono);" value="${escapeHtml(d.lyricsLang)}">
+                </div>
+              </div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+                <input class="field-input" id="lyrQueryTitle" style="flex:1;min-width:120px;padding:4px 8px;font-size:12px;" placeholder="Title…" value="${escapeHtml(ov.qTitle != null ? ov.qTitle : (d.tags.title || ''))}">
+                <input class="field-input" id="lyrQueryArtist" style="flex:1;min-width:120px;padding:4px 8px;font-size:12px;" placeholder="Artist…" value="${escapeHtml(ov.qArtist != null ? ov.qArtist : (d.tags.artists || ''))}">
+                <button class="btn btn-xs" data-act="customLyricsSearch">Re-search</button>
+              </div>
+              <div id="lyricsStageText" style="font-size:11.5px;color:var(--text-sec);">${escapeHtml(d.lyricsStage || (d.lyricsLoading ? 'Searching…' : ''))}</div>
+              ${cands.length ? cands.map((c) => {
+                const diff = c.duration - t.duration;
+                const band = M.durationBand(diff);
+                const bandCls = band === 'green' ? 'pill-ok' : band === 'amber' ? 'pill-warn' : 'pill-err';
+                const bandTxt = (diff >= 0 ? '+' : '') + diff.toFixed(1) + 's' + (band === 'red' ? ' · timing likely wrong' : '');
+                return `
+                  <div class="lyric-cand ${selId === c.id ? 'selected' : ''}" data-pick-lyric="${c.id}">
+                    <div class="lyric-cand-head">
+                      <div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap;">
+                        <span class="pill ${c.type === 'synced' ? 'pill-ok' : 'pill-info'}">${c.type === 'synced' ? 'Time-Synced' : 'Regular'}</span>
+                        <strong>${escapeHtml(c.source)}</strong>
+                        ${c.alsoFound ? `<span style="font-size:11px;color:var(--text-muted);">Also found on: ${escapeHtml(c.alsoFound.join(', '))}</span>` : ''}
+                        ${c.partial ? '<span class="pill pill-warn">Partial lyrics</span>' : ''}
+                      </div>
+                      <div style="display:flex;gap:5px;align-items:center;">
+                        <span class="pill ${bandCls}">${M.fmtTime(c.duration)} (${bandTxt})</span>
+                        <button class="btn btn-xs" data-preview-lyric="${c.id}">👁 Preview</button>
+                      </div>
+                    </div>
+                    ${c.credits ? `<div style="font-size:11px;color:var(--accent);">✨ Includes writer credits (${escapeHtml(c.credits.lyricist)} / ${escapeHtml(c.credits.composer)})</div>` : ''}
+                    <div class="lyric-snippet">${escapeHtml(c.text.split('\n').slice(0, 3).join('\n'))}</div>
+                  </div>
+                `;
+              }).join('') : '<div class="empty-state" style="padding:20px;">No lyrics loaded yet. Click Refresh to search.</div>'}
+            </div>
+            <div class="modal-foot">
+              <button class="btn btn-sm" data-act="keepExistingLyrics">Keep Existing</button>
+              <div style="display:flex;gap:6px;">
+                <button class="btn btn-sm" data-act="closeOverlay">Cancel</button>
+                <button class="btn btn-primary btn-sm" data-act="confirmLyricPick" ${selId ? '' : 'disabled'}>Use Selected Lyrics</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    if (ov.type === 'lyricsPreview') {
+      const cand = ov.cand;
+      const parsed = M.parseLRC(cand.text);
+      return `
+        <div class="overlay-backdrop" data-close-overlay="1">
+          <div class="modal">
+            <div class="modal-head">
+              <h3>Preview · ${escapeHtml(cand.source)} (${cand.type === 'synced' ? 'Time-Synced' : 'Regular'})</h3>
+              <button class="btn btn-sm" data-act="backToLyricsSearch">← Back</button>
+            </div>
+            <div class="player-bar" style="padding:6px 14px;">
+              <button class="player-play" data-player-play>${player.playing ? '⏸' : '▶'}</button>
+              <button class="btn btn-xs" data-skip="-5">-5s</button>
+              <span class="player-time" data-player-cur>${M.fmtTime(player.t)}</span>
+              <input class="player-range" type="range" min="0" max="${player.duration}" step="0.1" value="${player.t}" data-player-range>
+              <span class="player-time" data-player-tot>${M.fmtTime(player.duration)}</span>
+              <button class="btn btn-xs" data-skip="5">+5s</button>
+            </div>
+            <div class="modal-body">
+              <div class="sync-scroll-wrap" id="syncLinesBox">
+                ${parsed.lines.map((l) =>
+                  `<div class="sync-line" ${l.t != null ? `data-t="${l.t}" data-seek="${l.t}"` : ''}>
+                    ${l.t != null ? `<span class="sync-ts">[${M.fmtLrcTime(l.t)}]</span>` : ''}
+                    <span>${escapeHtml(l.text)}</span>
+                  </div>`
+                ).join('')}
+                <button class="back-to-line-btn" id="backToLineBtn" data-act="resumeAutoScroll">↓ Back to current line</button>
+              </div>
+            </div>
+            <div class="modal-foot">
+              <button class="btn btn-sm" data-act="copyPreviewLyrics">📋 Copy</button>
+              <button class="btn btn-primary btn-sm" data-act="usePreviewedLyric">Use These Lyrics</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    if (ov.type === 'lyricsEdit') {
+      const text = ov.text != null ? ov.text : d.lyricsText;
+      const parsed = M.parseLRC(text);
+      return `
+        <div class="overlay-backdrop" data-close-overlay="1">
+          <div class="modal">
+            <div class="modal-head">
+              <h3>Edit Lyrics Text</h3>
+              <button class="btn btn-sm" data-act="closeOverlay">✕</button>
+            </div>
+            <div class="player-bar" style="padding:6px 14px;">
+              <button class="player-play" data-player-play>${player.playing ? '⏸' : '▶'}</button>
+              <button class="btn btn-xs" data-skip="-5">-5s</button>
+              <span class="player-time" data-player-cur>${M.fmtTime(player.t)}</span>
+              <input class="player-range" type="range" min="0" max="${player.duration}" step="0.1" value="${player.t}" data-player-range>
+              <span class="player-time" data-player-tot>${M.fmtTime(player.duration)}</span>
+              <button class="btn btn-xs" data-skip="5">+5s</button>
+            </div>
+            <div class="modal-body">
+              <div style="display:flex;gap:5px;flex-wrap:wrap;">
+                <button class="btn btn-xs btn-soft" data-edit-tool="stamp">⏱ Stamp Current Time</button>
+                <button class="btn btn-xs" data-edit-tool="normalize">✨ Normalize LRC</button>
+                <button class="btn btn-xs" data-edit-tool="strip">Strip Timestamps</button>
+                <button class="btn btn-xs" data-edit-tool="copy">📋 Copy</button>
+                <button class="btn btn-xs" data-edit-tool="paste">📥 Paste</button>
+                <button class="btn btn-xs" data-edit-tool="revert">↺ Revert</button>
+                <button class="btn btn-xs ${ov.showPreview ? 'btn-soft' : ''}" data-edit-tool="togglePreview">👁 Live Preview</button>
+              </div>
+              ${ov.showPreview ? `
+                <div class="sync-scroll-wrap" id="syncLinesBox">
+                  ${parsed.lines.map((l) =>
+                    `<div class="sync-line" ${l.t != null ? `data-t="${l.t}" data-seek="${l.t}"` : ''}>
+                      ${l.t != null ? `<span class="sync-ts">[${M.fmtLrcTime(l.t)}]</span>` : ''}
+                      <span>${escapeHtml(l.text)}</span>
+                    </div>`
+                  ).join('')}
+                  <button class="back-to-line-btn" id="backToLineBtn" data-act="resumeAutoScroll">↓ Back to current line</button>
+                </div>
+              ` : `
+                <textarea class="lyric-textarea" id="lyricEditorArea" placeholder="Paste or type lyrics (LRC [mm:ss.xx] or plain text)…">${escapeHtml(text)}</textarea>
+              `}
+            </div>
+            <div class="modal-foot">
+              <button class="btn btn-sm" data-act="closeOverlay">Cancel</button>
+              <button class="btn btn-primary btn-sm" data-act="applyEditedLyrics">Apply Lyrics</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    if (ov.type === 'lyricsSync') {
+      const baseParsed = ov.baseParsed;
+      const offsetMs = ov.offsetMs || 0;
+      const shifted = M.applyOffset(baseParsed.lines, offsetMs);
+      const targetIdx = ov.targetIdx || 0;
+      const sliderVal = Math.max(-3000, Math.min(3000, Math.round(offsetMs / 500) * 500));
+      return `
+        <div class="overlay-backdrop" data-close-overlay="1">
+          <div class="modal">
+            <div class="modal-head">
+              <h3>Lyrics Sync Adjustment</h3>
+              <button class="btn btn-sm" data-act="closeOverlay">✕</button>
+            </div>
+            <div class="modal-body" style="gap:10px;">
+              ${baseParsed.foldedOffsetMs ? `
+                <div class="pill pill-info" style="align-self:flex-start;">
+                  Applied existing file offset: ${baseParsed.foldedOffsetMs > 0 ? '+' : ''}${baseParsed.foldedOffsetMs} ms (folded into timestamps)
+                </div>
+              ` : ''}
+              <div class="sync-scroll-wrap" id="syncLinesBox">
+                ${shifted.map((l, i) => `
+                  <div class="sync-line ${i === targetIdx ? 'target' : ''}" data-t="${l.t}" data-sync-line="${i}">
+                    <span class="sync-ts">[${M.fmtLrcTime(l.t)}]</span>
+                    <span>${escapeHtml(l.text)}</span>
+                  </div>
+                `).join('')}
+                <button class="back-to-line-btn" id="backToLineBtn" data-act="resumeAutoScroll">↓ Back to current line</button>
+              </div>
+
+              <!-- Bottom Thumb Dock (grouped for one-handed mobile use) -->
+              <div class="sync-dock">
+                <div style="display:flex;align-items:center;gap:6px;">
+                  <button class="player-play" data-player-play>${player.playing ? '⏸' : '▶'}</button>
+                  <button class="btn btn-xs" data-skip="-5">-5s</button>
+                  <span class="player-time" data-player-cur>${M.fmtTime(player.t)}</span>
+                  <input class="player-range" type="range" min="0" max="${player.duration}" step="0.1" value="${player.t}" data-player-range>
+                  <span class="player-time" data-player-tot>${M.fmtTime(player.duration)}</span>
+                  <button class="btn btn-xs" data-skip="5">+5s</button>
+                </div>
+                <div class="offset-row">
+                  <button class="btn btn-primary btn-sm" data-act="syncNow" title="Align target line to current playback &amp; rewind 2s">🎯 Now! (Line ${targetIdx + 1})</button>
+                  <div style="display:flex;align-items:center;gap:4px;">
+                    <button class="btn btn-xs" data-nudge="-100">-100ms</button>
+                    <input id="syncMsInput" class="field-input" type="number" step="10" style="width:78px;padding:3px 6px;font-family:var(--mono);text-align:center;" value="${offsetMs}">
+                    <button class="btn btn-xs" data-nudge="100">+100ms</button>
+                    <button class="btn btn-xs" data-act="syncReset">Reset</button>
+                  </div>
+                </div>
+                <div class="offset-slider-row">
+                  <span>Earlier (-)</span>
+                  <input id="syncRangeSlider" type="range" min="-3000" max="3000" step="500" value="${sliderVal}">
+                  <span>Later (+)</span>
+                </div>
+              </div>
+            </div>
+            <div class="modal-foot">
+              <button class="btn btn-sm" data-act="syncApplyPreview">Apply Preview</button>
+              <button class="btn btn-primary btn-sm" data-act="syncSaveToFile">Save to File</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    if (ov.type === 'settings') {
+      const tab = ov.tab || 'sources';
+      return `
+        <div class="overlay-backdrop" data-close-overlay="1">
+          <div class="modal">
+            <div class="modal-head">
+              <h3>Settings &amp; Sources</h3>
+              <button class="btn btn-sm" data-act="closeOverlay">✕</button>
+            </div>
+            <div class="modal-body">
+              <div class="seg" style="align-self:flex-start;">
+                <button class="${tab === 'sources' ? 'active' : ''}" data-set-tab="sources">Sources &amp; API Keys</button>
+                <button class="${tab === 'folders' ? 'active' : ''}" data-set-tab="folders">Folders &amp; Smart Rules</button>
+              </div>
+              ${tab === 'sources' ? `
+                <div style="display:flex;flex-direction:column;gap:6px;">
+                  ${M.providers.map((p, i) => `
+                    <div class="provider-row">
+                      <div style="min-width:0;">
+                        <div style="font-weight:600;display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                          <span>${escapeHtml(p.name)}</span>
+                          <span class="pill pill-neutral">${escapeHtml(p.cat)}</span>
+                          <span class="pill ${p.status.includes('✓') || p.status.includes('No key') ? 'pill-ok' : p.status.includes('not set') ? 'pill-warn' : 'pill-info'}">${escapeHtml(p.status)}</span>
+                        </div>
+                        <div style="font-size:11px;color:var(--text-muted);">${escapeHtml(p.tier)}</div>
+                      </div>
+                      <label style="display:flex;align-items:center;gap:5px;font-size:12px;cursor:pointer;">
+                        <input type="checkbox" data-toggle-provider="${i}" ${p.enabled ? 'checked' : ''} style="accent-color:var(--accent);">
+                        ${p.enabled ? 'On' : 'Off'}
+                      </label>
+                    </div>
+                  `).join('')}
+                </div>
+              ` : `
+                <div style="display:flex;flex-direction:column;gap:8px;">
+                  <strong>Preconfigured Destination Folders (${state.platform === 'desktop' ? 'Windows' : 'Android'})</strong>
+                  ${M.destinations.filter((x) => x.id !== 'inplace').map((dest) => `
+                    <div class="provider-row">
+                      <div>
+                        <div style="font-weight:600;">📁 ${escapeHtml(dest.label)}</div>
+                        <div style="font-family:var(--mono);font-size:11px;color:var(--text-muted);">${escapeHtml(dest.path[state.platform])}</div>
+                      </div>
+                      <span class="pill pill-ok">Can read ✓ / Can write ✓</span>
+                    </div>
+                  `).join('')}
+                  <strong style="margin-top:6px;">Smart Folder Rules (case-insensitive contains)</strong>
+                  ${M.rules.map((r) => {
+                    const dest = M.destinations.find((x) => x.id === r.dest);
+                    return `
+                      <div class="provider-row">
+                        <span style="font-size:12.5px;">If <strong>${escapeHtml(r.field)}</strong> contains <code>${escapeHtml(r.contains)}</code> → suggest <strong>${escapeHtml(dest ? dest.label : r.dest)}</strong></span>
+                      </div>
+                    `;
+                  }).join('')}
+                </div>
+              `}
+            </div>
+            <div class="modal-foot">
+              <span style="font-size:11.5px;color:var(--text-muted);">Tip: Toggle AcoustID off to test tag-based fallback.</span>
+              <button class="btn btn-primary btn-sm" data-act="closeOverlay">Done</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    return '';
+  }
+
+  function renderToast() {
+    const existing = document.getElementById('activeToast');
+    if (existing) existing.remove();
+    if (!state.toast) return;
+    const host = document.querySelector('.win-frame, .phone-frame');
+    if (!host) return;
+    const el = document.createElement('div');
+    el.className = 'toast';
+    el.id = 'activeToast';
+    el.innerHTML = `<span>${escapeHtml(state.toast.msg)}</span>` +
+      (state.toast.ctaLabel ? `<button class="btn btn-primary btn-xs" id="toastCtaBtn">${escapeHtml(state.toast.ctaLabel)}</button>` : '');
+    host.appendChild(el);
+    if (state.toast.ctaAction) {
+      document.getElementById('toastCtaBtn').addEventListener('click', () => {
+        const fn = state.toast.ctaAction;
+        state.toast = null;
+        renderToast();
+        fn();
+      });
+    }
+  }
+
+  // ---------------- Main Render & Scaling ----------------
+  function render() {
+    const wrap = document.getElementById('scaleWrap');
+    if (state.platform === 'desktop') {
+      wrap.innerHTML = `
+        <div class="win-frame">
+          <div class="win-titlebar">
+            <div class="win-brand">
+              <div class="win-logo">♪</div>
+              <span>InfiniteSky — Autopilot Review &amp; Accept</span>
+            </div>
+            <div class="win-actions">
+              <span style="font-size:11px;color:var(--text-muted);">D:\\Music Library</span>
+              <div class="win-ctl-dots"><span>—</span><span>▢</span><span>✕</span></div>
+            </div>
+          </div>
+          <div class="win-body">
+            ${buildLibraryPaneHTML()}
+            ${buildEditorPaneHTML()}
+          </div>
+          ${buildOverlayHTML()}
+        </div>
+      `;
+    } else {
+      wrap.innerHTML = `
+        <div class="phone-frame">
+          <div class="phone-status">
+            <span>9:41</span>
+            <span>5G · 94% 🔋</span>
+          </div>
+          <div class="phone-screen">
+            ${state.androidScreen === 'library' ? buildLibraryPaneHTML() : buildEditorPaneHTML()}
+          </div>
+          <div class="phone-nav">
+            <button data-act="back" title="Android Back">‹</button>
+            <div class="phone-nav-pill"></div>
+            <button data-act="openSettings" title="Settings">☰</button>
+          </div>
+          ${buildOverlayHTML()}
+        </div>
+      `;
+    }
+    bindDynamicEvents();
+    renderToast();
+    scaleDevice();
+    if (state.overlay && (state.overlay.type === 'lyricsSync' || state.overlay.type === 'lyricsPreview')) {
+      updateSyncHighlight();
+    }
+  }
+
+  function scaleDevice() {
+    const stage = document.getElementById('stage');
+    const wrap = document.getElementById('scaleWrap');
+    const targetW = state.platform === 'desktop' ? 1280 : 390;
+    const targetH = state.platform === 'desktop' ? 800 : 844;
+    const availW = stage.clientWidth - 28;
+    const availH = stage.clientHeight - 28;
+    const scale = Math.min(1, availW / targetW, availH / targetH);
+    wrap.style.transform = `scale(${scale.toFixed(4)})`;
+  }
+  window.addEventListener('resize', scaleDevice);
+
+  // ---------------- Event Binding ----------------
+  function bindDynamicEvents() {
+    const root = document.getElementById('scaleWrap');
+
+    // Library search input (surgical filter without losing focus on re-render)
+    const libSearch = document.getElementById('libSearchInput');
+    if (libSearch) {
+      libSearch.addEventListener('input', (e) => {
+        state.q = e.target.value;
+        const pos = e.target.selectionStart;
+        render();
+        const next = document.getElementById('libSearchInput');
+        if (next) { next.focus(); next.setSelectionRange(pos, pos); }
+      });
+    }
+    const sortSel = document.getElementById('libSortSelect');
+    if (sortSel) {
+      sortSel.addEventListener('change', (e) => { state.sort = e.target.value; render(); });
+    }
+
+    // Track field inputs — SURGICAL updates only (never re-render DOM!)
+    root.querySelectorAll('input[data-field]').forEach((inp) => {
+      const key = inp.dataset.field;
+      inp.addEventListener('input', (e) => {
+        const d = currentDraft();
+        if (!d) return;
+        d.tags[key] = e.target.value;
+        updateDerivedUI();
+        if (inp.dataset.ac) updateAutocomplete(key, inp.value);
+      });
+      inp.addEventListener('focus', () => {
+        if (inp.dataset.ac) updateAutocomplete(key, inp.value);
+      });
+      inp.addEventListener('blur', () => {
+        setTimeout(() => closeAutocomplete(key), 120);
+      });
+      inp.addEventListener('keydown', (e) => {
+        if (!inp.dataset.ac) return;
+        const menu = document.getElementById('ac-' + key);
+        if (!menu || !menu.classList.contains('open')) return;
+        const items = menu.querySelectorAll('.ac-item');
+        if (!items.length) return;
+        if (e.key === 'ArrowDown') { e.preventDefault(); state.acIndex = (state.acIndex + 1) % items.length; highlightAC(items); }
+        else if (e.key === 'ArrowUp') { e.preventDefault(); state.acIndex = (state.acIndex - 1 + items.length) % items.length; highlightAC(items); }
+        else if (e.key === 'Enter') { e.preventDefault(); items[state.acIndex].dispatchEvent(new MouseEvent('mousedown')); }
+        else if (e.key === 'Escape') { closeAutocomplete(key); }
+      });
+    });
+
+    // Diff accept checkboxes
+    root.querySelectorAll('input[data-chk-field]').forEach((chk) => {
+      chk.addEventListener('change', () => {
+        const key = chk.dataset.chkField;
+        const t = currentTrack();
+        const d = currentDraft();
+        if (!t || !d) return;
+        if (chk.checked && d.proposedTags && d.proposedTags[key] != null) {
+          d.tags[key] = d.proposedTags[key];
+        } else if (!chk.checked) {
+          d.tags[key] = t.origTags[key] || '';
+        }
+        const inp = document.getElementById('inp-' + key);
+        if (inp) inp.value = d.tags[key];
+        updateDerivedUI();
+      });
+    });
+
+    // Player range scrubbers
+    root.querySelectorAll('[data-player-range]').forEach((r) => {
+      r.addEventListener('input', (e) => player.seek(parseFloat(e.target.value)));
+    });
+
+    // Sync controls
+    const syncSlider = document.getElementById('syncRangeSlider');
+    const syncMs = document.getElementById('syncMsInput');
+    if (syncSlider) {
+      syncSlider.addEventListener('input', (e) => {
+        state.overlay.offsetMs = parseInt(e.target.value, 10) || 0;
+        render();
+      });
+    }
+    if (syncMs) {
+      syncMs.addEventListener('change', (e) => {
+        state.overlay.offsetMs = parseInt(e.target.value, 10) || 0;
+        render();
+      });
+    }
+    const lyrLang = document.getElementById('lyrLangInp');
+    if (lyrLang) {
+      lyrLang.addEventListener('input', (e) => { currentDraft().lyricsLang = e.target.value.trim(); });
+    }
+    const lyrArea = document.getElementById('lyricEditorArea');
+    if (lyrArea) {
+      lyrArea.addEventListener('input', (e) => { state.overlay.text = e.target.value; });
+    }
+
+    // Manual scroll detection on Sync / Preview
+    const syncBox = document.getElementById('syncLinesBox');
+    if (syncBox) {
+      let wheelTimer = null;
+      syncBox.addEventListener('wheel', () => {
+        syncManualScroll = true;
+        const btn = document.getElementById('backToLineBtn');
+        if (btn) btn.classList.add('visible');
+        clearTimeout(wheelTimer);
+      }, { passive: true });
+      syncBox.addEventListener('touchmove', () => {
+        syncManualScroll = true;
+        const btn = document.getElementById('backToLineBtn');
+        if (btn) btn.classList.add('visible');
+      }, { passive: true });
+    }
+
+    // Lightbox touch swipe
+    const lbArea = document.getElementById('lightboxSwipeArea');
+    if (lbArea && state.overlay && state.overlay.type === 'lightbox') {
+      let startX = 0;
+      lbArea.addEventListener('touchstart', (e) => { startX = e.touches[0].clientX; }, { passive: true });
+      lbArea.addEventListener('touchend', (e) => {
+        const dx = e.changedTouches[0].clientX - startX;
+        if (Math.abs(dx) > 40) navLightbox(dx < 0 ? 1 : -1);
+      }, { passive: true });
+    }
+
+    // Provider toggles
+    root.querySelectorAll('[data-toggle-provider]').forEach((chk) => {
+      chk.addEventListener('change', () => {
+        const idx = parseInt(chk.dataset.toggleProvider, 10);
+        M.providers[idx].enabled = chk.checked;
+        render();
+      });
+    });
+
+    // Delegated click handler inside device frame
+    root.onclick = handleFrameClick;
+  }
+
+  function updateAutocomplete(fieldKey, val) {
+    const kind = fieldKey === 'genre' ? 'genre' : 'artist';
+    const res = M.suggest(val, kind);
+    const menu = document.getElementById('ac-' + fieldKey);
+    if (!menu) return;
+    if (!res.items.length) { menu.classList.remove('open'); menu.innerHTML = ''; return; }
+    state.acField = fieldKey;
+    state.acIndex = 0;
+    menu.innerHTML = res.items.map((item, i) =>
+      `<div class="ac-item ${i === 0 ? 'active' : ''}" data-ac-val="${escapeHtml(item)}">${escapeHtml(item)}</div>`
+    ).join('');
+    menu.classList.add('open');
+    menu.querySelectorAll('.ac-item').forEach((el) => {
+      el.addEventListener('mousedown', (e) => {
+        e.preventDefault();
+        const completed = res.complete(el.dataset.acVal);
+        const inp = document.getElementById('inp-' + fieldKey);
+        const d = currentDraft();
+        if (d) d.tags[fieldKey] = completed;
+        if (inp) { inp.value = completed; inp.focus(); }
+        closeAutocomplete(fieldKey);
+        updateDerivedUI();
+      });
+    });
+  }
+  function highlightAC(items) {
+    items.forEach((el, i) => el.classList.toggle('active', i === state.acIndex));
+  }
+  function closeAutocomplete(fieldKey) {
+    const menu = document.getElementById('ac-' + fieldKey);
+    if (menu) menu.classList.remove('open');
+  }
+
+  function navLightbox(delta) {
+    if (!state.overlay || state.overlay.type !== 'lightbox') return;
+    const len = state.overlay.list.length;
+    state.overlay.index = (state.overlay.index + delta + len) % len;
+    render();
+  }
+
+  async function handleFrameClick(e) {
+    const target = e.target;
+
+    // Close overlay on backdrop click
+    if (target.dataset && target.dataset.closeOverlay) {
+      state.overlay = null; render(); return;
+    }
+
+    const btn = target.closest('[data-act],[data-fmt],[data-track-id],[data-revert],[data-skip],[data-player-play],[data-pick-match],[data-pick-dest],[data-open-lightbox],[data-paste-art],[data-lb-nav],[data-lb-select],[data-lf],[data-pick-lyric],[data-preview-lyric],[data-edit-tool],[data-sync-line],[data-seek],[data-nudge],[data-set-tab],[data-pick-manual-idx]');
+    if (!btn) return;
+
+    const t = currentTrack();
+    const d = currentDraft();
+
+    if (btn.dataset.playerPlay !== undefined) { player.toggle(); return; }
+    if (btn.dataset.skip) { player.skip(parseFloat(btn.dataset.skip)); return; }
+    if (btn.dataset.seek) { player.seek(parseFloat(btn.dataset.seek)); return; }
+    if (btn.dataset.fmt) { state.format = btn.dataset.fmt; render(); return; }
+
+    if (btn.dataset.trackId) {
+      selectTrack(btn.dataset.trackId, true);
+      return;
+    }
+    if (btn.dataset.revert) {
+      const key = btn.dataset.revert;
+      d.tags[key] = t.origTags[key] || '';
+      const inp = document.getElementById('inp-' + key);
+      if (inp) inp.value = d.tags[key];
+      updateDerivedUI();
+      return;
+    }
+    if (btn.dataset.pickMatch) {
+      const m = d.matches.find((x) => x.id === btn.dataset.pickMatch);
+      if (m) applyMatchProposal(t, d, m, false);
+      return;
+    }
+    if (btn.dataset.pickDest) {
+      d.destId = btn.dataset.pickDest;
+      state.overlay = null;
+      render();
+      return;
+    }
+    if (btn.dataset.openLightbox) {
+      const id = btn.dataset.openLightbox;
+      const list = d.artCandidates.slice();
+      if (d.artChoice && typeof d.artChoice === 'object' && !list.find((x) => x.id === d.artChoice.id)) {
+        list.unshift(d.artChoice);
+      }
+      const idx = Math.max(0, list.findIndex((x) => x.id === id));
+      state.overlay = { type: 'lightbox', list, index: idx };
+      render();
+      return;
+    }
+    if (btn.dataset.lbNav) { navLightbox(parseInt(btn.dataset.lbNav, 10)); return; }
+    if (btn.dataset.lbSelect !== undefined) {
+      const idx = parseInt(btn.dataset.lbSelect, 10);
+      d.artChoice = state.overlay.list[idx];
+      state.overlay = null;
+      render();
+      return;
+    }
+    if (btn.dataset.pasteArt) {
+      const art = M.pastedArt(t, btn.dataset.pasteArt);
+      d.artChoice = art;
+      if (!d.artCandidates.find((x) => x.id === art.id)) d.artCandidates.unshift(art);
+      showToast('Added album art from ' + art.source);
+      render();
+      return;
+    }
+    if (btn.dataset.lf) { state.overlay.filter = btn.dataset.lf; render(); return; }
+    if (btn.dataset.pickLyric) { state.overlay.selectedId = btn.dataset.pickLyric; render(); return; }
+    if (btn.dataset.previewLyric) {
+      e.stopPropagation();
+      const cand = d.lyricsCandidates.find((c) => c.id === btn.dataset.previewLyric);
+      if (cand) { syncManualScroll = false; state.overlay = { type: 'lyricsPreview', cand, prevSelectedId: state.overlay.selectedId }; render(); }
+      return;
+    }
+    if (btn.dataset.pickManualIdx !== undefined) {
+      const m = state.overlay.results[parseInt(btn.dataset.pickManualIdx, 10)];
+      if (m) {
+        d.matches = [m];
+        state.overlay = null;
+        applyMatchProposal(t, d, m, true);
+      }
+      return;
+    }
+    if (btn.dataset.setTab) { state.overlay.tab = btn.dataset.setTab; render(); return; }
+
+    if (btn.dataset.editTool) {
+      const tool = btn.dataset.editTool;
+      const curText = state.overlay.text != null ? state.overlay.text : d.lyricsText;
+      if (tool === 'stamp') {
+        const stamp = '[' + M.fmtLrcTime(player.t) + '] ';
+        const area = document.getElementById('lyricEditorArea');
+        if (area) {
+          const pos = area.selectionStart || 0;
+          const lineStart = curText.lastIndexOf('\n', pos - 1) + 1;
+          state.overlay.text = curText.slice(0, lineStart) + stamp + curText.slice(lineStart);
+        } else {
+          state.overlay.text = stamp + curText;
+        }
+        render();
+      } else if (tool === 'normalize') {
+        state.overlay.text = M.normalizeLRC(curText);
+        showToast('Normalized LRC timestamps & folded [offset:]');
+        render();
+      } else if (tool === 'strip') {
+        state.overlay.text = M.stripTimestamps(curText);
+        render();
+      } else if (tool === 'copy') {
+        navigator.clipboard && navigator.clipboard.writeText(curText).catch(() => {});
+        showToast('Lyrics copied to clipboard');
+      } else if (tool === 'paste') {
+        state.overlay.text = (curText ? curText + '\n' : '') + '[00:15.00] Pasted line from clipboard';
+        render();
+      } else if (tool === 'revert') {
+        state.overlay.text = t.lyricsText || '';
+        render();
+      } else if (tool === 'togglePreview') {
+        syncManualScroll = false;
+        state.overlay.showPreview = !state.overlay.showPreview;
+        render();
+      }
+      return;
+    }
+
+    if (btn.dataset.syncLine !== undefined) {
+      const i = parseInt(btn.dataset.syncLine, 10);
+      state.overlay.targetIdx = i;
+      const shifted = M.applyOffset(state.overlay.baseParsed.lines, state.overlay.offsetMs || 0);
+      if (shifted[i] && shifted[i].t != null) player.seek(shifted[i].t);
+      render();
+      return;
+    }
+    if (btn.dataset.nudge) {
+      state.overlay.offsetMs = (state.overlay.offsetMs || 0) + parseInt(btn.dataset.nudge, 10);
+      render();
+      return;
+    }
+
+    const act = btn.dataset.act;
+    if (act === 'refresh') { showToast('Library refreshed (incremental delta scan)'); render(); }
+    else if (act === 'clearSearch') { state.q = ''; render(); }
+    else if (act === 'toggleNeedsAttn') { state.needsAttention = !state.needsAttention; render(); }
+    else if (act === 'toggleDetails') { state.detailsExpanded = !state.detailsExpanded; render(); }
+    else if (act === 'openFileDetails') { state.overlay = { type: 'fileDetails' }; render(); }
+    else if (act === 'toggleCredits') { state.creditsExpanded = !state.creditsExpanded; render(); }
+    else if (act === 'toggleAltMatches') { state.altMatchesExpanded = !state.altMatchesExpanded; render(); }
+    else if (act === 'autopilotSearch') { runAutopilotSearch(); }
+    else if (act === 'revertAllTags') {
+      d.tags = M.clone(t.origTags);
+      d.accepted = {};
+      render();
+    }
+    else if (act === 'findArt') { triggerArtFetch(t, d, false); }
+    else if (act === 'artKeep') { d.artChoice = 'keep'; render(); }
+    else if (act === 'artRemove') { d.artChoice = 'remove'; render(); }
+    else if (act === 'openCurrentArt') {
+      if (t.art) {
+        state.overlay = { type: 'lightbox', readOnly: true, index: 0, list: [{ ...t.art, uri: M.thumbURI(t, 600) }] };
+        render();
+      }
+    }
+    else if (act === 'openDestPicker') { state.overlay = { type: 'destPicker' }; render(); }
+    else if (act === 'openManualSearch') {
+      state.overlay = { type: 'manualSearch', title: d.tags.title || '', artist: d.tags.artists || '', album: d.tags.album || '', results: [] };
+      render();
+    }
+    else if (act === 'runManualSearch') {
+      const q = {
+        title: (document.getElementById('msTitle') || {}).value || '',
+        artist: (document.getElementById('msArtist') || {}).value || '',
+        album: (document.getElementById('msAlbum') || {}).value || '',
+      };
+      Object.assign(state.overlay, q, { loading: true });
+      render();
+      const hits = await M.manualSearch(q);
+      if (state.overlay && state.overlay.type === 'manualSearch') {
+        state.overlay.loading = false;
+        state.overlay.searched = true;
+        state.overlay.results = hits;
+        render();
+      }
+    }
+    else if (act === 'openLyricsSearch') {
+      state.overlay = { type: 'lyricsSearch', filter: 'All' };
+      render();
+      if (!d.lyricsCandidates.length && !d.lyricsLoading) triggerLyricsFetch(t, d, false, false);
+    }
+    else if (act === 'refreshLyrics') { triggerLyricsFetch(t, d, true, false); }
+    else if (act === 'customLyricsSearch') {
+      const qt = (document.getElementById('lyrQueryTitle') || {}).value || '';
+      const qa = (document.getElementById('lyrQueryArtist') || {}).value || '';
+      state.overlay.qTitle = qt;
+      state.overlay.qArtist = qa;
+      const customTags = { ...d.tags, title: qt, artists: qa };
+      d.lyricsLoading = true;
+      d.lyricsCandidates = [];
+      d.lyricsStage = 'Searching with custom query…';
+      render();
+      const res = await M.searchLyrics(t, customTags, {
+        refresh: true,
+        onStage: (msg) => { d.lyricsStage = msg; const el = document.getElementById('lyricsStageText'); if (el) el.textContent = msg; },
+        onResult: (cand, ranked) => { d.lyricsCandidates = ranked; if (state.selectedId === t.id) render(); },
+      });
+      d.lyricsLoading = false;
+      d.lyricsCandidates = res;
+      render();
+    }
+    else if (act === 'keepExistingLyrics') {
+      d.lyricsText = t.lyricsText || '';
+      d.lyricsDirty = false;
+      d.lyricsSource = t.lyrics ? 'Embedded' : '';
+      state.overlay = null;
+      render();
+    }
+    else if (act === 'confirmLyricPick') {
+      const cands = d.lyricsCandidates;
+      const selId = state.overlay.selectedId || (cands.find((c) => !c.partial) || {}).id;
+      const cand = cands.find((c) => c.id === selId);
+      if (cand) selectLyricsCandidate(t, d, cand, false);
+      state.overlay = null;
+      render();
+    }
+    else if (act === 'backToLyricsSearch') {
+      state.overlay = { type: 'lyricsSearch', filter: 'All', selectedId: state.overlay.prevSelectedId };
+      render();
+    }
+    else if (act === 'copyPreviewLyrics') {
+      navigator.clipboard && navigator.clipboard.writeText(state.overlay.cand.text).catch(() => {});
+      showToast('Lyrics copied');
+    }
+    else if (act === 'usePreviewedLyric') {
+      selectLyricsCandidate(t, d, state.overlay.cand, false);
+      state.overlay = null;
+      render();
+    }
+    else if (act === 'openLyricsEdit') {
+      state.overlay = { type: 'lyricsEdit', text: d.lyricsText, showPreview: false };
+      render();
+    }
+    else if (act === 'applyEditedLyrics') {
+      d.lyricsText = state.overlay.text != null ? state.overlay.text : d.lyricsText;
+      d.lyricsDirty = true;
+      d.lyricsSource = 'Edited';
+      state.overlay = null;
+      render();
+    }
+    else if (act === 'openLyricsSync') {
+      const parsed = M.parseLRC(d.lyricsText);
+      if (!parsed.synced) return;
+      syncManualScroll = false;
+      state.overlay = { type: 'lyricsSync', baseParsed: parsed, offsetMs: 0, targetIdx: 0 };
+      render();
+    }
+    else if (act === 'syncNow') {
+      const ov = state.overlay;
+      const baseLine = ov.baseParsed.lines[ov.targetIdx || 0];
+      if (baseLine && baseLine.t != null) {
+        const rawMs = (player.t - baseLine.t) * 1000;
+        ov.offsetMs = Math.round(rawMs / 10) * 10;
+        player.seek(Math.max(0, player.t - 2));
+        if (!player.playing) player.play();
+        showToast('Aligned to ' + (ov.offsetMs >= 0 ? '+' : '') + ov.offsetMs + ' ms — rewound 2s to verify');
+        render();
+      }
+    }
+    else if (act === 'syncReset') { state.overlay.offsetMs = 0; render(); }
+    else if (act === 'syncApplyPreview') {
+      const shifted = M.applyOffset(state.overlay.baseParsed.lines, state.overlay.offsetMs || 0);
+      d.lyricsText = M.toLRC(shifted);
+      d.lyricsDirty = true;
+      showToast('Preview updated (' + (state.overlay.offsetMs >= 0 ? '+' : '') + state.overlay.offsetMs + ' ms) — not saved to file yet');
+    }
+    else if (act === 'syncSaveToFile') {
+      const shifted = M.applyOffset(state.overlay.baseParsed.lines, state.overlay.offsetMs || 0);
+      d.lyricsText = M.toLRC(shifted);
+      d.lyricsDirty = true;
+      state.overlay = null;
+      player.pause();
+      showToast('Safe write: saving shifted LRC timestamps…', null, null, 0);
+      await M.saveTrack(t, { tags: t.origTags, art: 'keep', lyricsText: d.lyricsText, destId: 'inplace' }, state.platform);
+      d.lyricsDirty = false;
+      if (state.platform === 'android') state.androidScreen = 'library';
+      showToast('Synced lyrics saved to ' + t.fileName);
+      render();
+    }
+    else if (act === 'resumeAutoScroll') {
+      syncManualScroll = false;
+      const b = document.getElementById('backToLineBtn');
+      if (b) b.classList.remove('visible');
+      updateSyncHighlight();
+    }
+    else if (act === 'save') { initiateSave(); }
+    else if (act === 'confirmMoveSave') { executeSave(); }
+    else if (act === 'back') { handleBackNavigation(); }
+    else if (act === 'discardAndBack') {
+      delete state.drafts[t.id];
+      state.overlay = null;
+      state.androidScreen = 'library';
+      render();
+    }
+    else if (act === 'openSettings') { state.overlay = { type: 'settings', tab: 'sources' }; render(); }
+    else if (act === 'closeOverlay') { state.overlay = null; render(); }
+  }
+
+  // ---------------- Prototype Chrome Controls & Keyboard Shortcuts ----------------
+  document.getElementById('btnDesktop').addEventListener('click', () => {
+    state.platform = 'desktop';
+    document.getElementById('btnDesktop').classList.add('active');
+    document.getElementById('btnAndroid').classList.remove('active');
+    render();
+  });
+  document.getElementById('btnAndroid').addEventListener('click', () => {
+    state.platform = 'android';
+    document.getElementById('btnAndroid').classList.add('active');
+    document.getElementById('btnDesktop').classList.remove('active');
+    render();
+  });
+  document.getElementById('btnTheme').addEventListener('click', () => {
+    state.theme = state.theme === 'light' ? 'dark' : 'light';
+    document.documentElement.setAttribute('data-theme', state.theme);
+    document.getElementById('btnTheme').textContent = state.theme === 'light' ? '🌙 Dark' : '☀ Light';
+  });
+  const helpModal = document.getElementById('helpModal');
+  document.getElementById('btnHelp').addEventListener('click', () => helpModal.classList.add('open'));
+  document.getElementById('closeHelp').addEventListener('click', () => helpModal.classList.remove('open'));
+  document.getElementById('closeHelpBtn').addEventListener('click', () => helpModal.classList.remove('open'));
+  helpModal.addEventListener('click', (e) => { if (e.target === helpModal) helpModal.classList.remove('open'); });
+
+  document.addEventListener('keydown', (e) => {
+    const tag = (document.activeElement && document.activeElement.tagName || '').toLowerCase();
+    const typing = tag === 'input' || tag === 'textarea' || tag === 'select';
+
+    if (e.key === 'Escape') {
+      if (helpModal.classList.contains('open')) { helpModal.classList.remove('open'); return; }
+      if (state.overlay) { state.overlay = null; render(); return; }
+    }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') {
+      e.preventDefault();
+      const el = document.getElementById('libSearchInput');
+      if (el) { el.focus(); el.select(); }
+      return;
+    }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+      e.preventDefault();
+      initiateSave();
+      return;
+    }
+    if (e.key === 'F5') {
+      e.preventDefault();
+      showToast('Library refreshed (incremental delta scan)');
+      render();
+      return;
+    }
+    if (typing) return;
+
+    if (e.code === 'Space') { e.preventDefault(); player.toggle(); return; }
+    if (state.overlay && state.overlay.type === 'lightbox') {
+      if (e.key === 'ArrowRight') { navLightbox(1); return; }
+      if (e.key === 'ArrowLeft') { navLightbox(-1); return; }
+    }
+    if (state.platform === 'desktop' && !state.overlay) {
+      const list = filteredTracks();
+      const idx = list.findIndex((x) => x.id === state.selectedId);
+      if (e.key.toLowerCase() === 'j' && idx >= 0 && idx < list.length - 1) {
+        selectTrack(list[idx + 1].id, false);
+      } else if (e.key.toLowerCase() === 'k' && idx > 0) {
+        selectTrack(list[idx - 1].id, false);
+      } else if (e.key.toLowerCase() === 'n') {
+        const next = M.library.find((x) => x.id !== state.selectedId && M.needsTags(x));
+        if (next) selectTrack(next.id, false);
+        else showToast('All tracks are tagged!');
+      }
+    }
+  });
+
+  // Initial load
+  player.load(currentTrack().duration);
+  render();
+})();
+</script>
+</body>
+</html>

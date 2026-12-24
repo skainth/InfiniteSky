@@ -1,0 +1,3073 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Prototype C — Now Playing (Art-first, Gestures)</title>
+<style>
+:root {
+  --h1: 285;
+  --h2: 330;
+  --accent: #f59e0b;
+  --accent-soft: rgba(245, 158, 11, 0.16);
+  --accent-border: rgba(245, 158, 11, 0.45);
+  --rose: #e11d48;
+  --rose-soft: rgba(225, 29, 72, 0.16);
+  --ok: #22c55e;
+  --ok-soft: rgba(34, 197, 94, 0.16);
+  --warn: #f59e0b;
+  --warn-soft: rgba(245, 158, 11, 0.18);
+  --err: #ef4444;
+  --err-soft: rgba(239, 68, 68, 0.18);
+  --info: #38bdf8;
+  --info-soft: rgba(56, 189, 248, 0.16);
+
+  --chrome-bg: #111015;
+  --chrome-border: rgba(255,255,255,0.1);
+  --bg: #0c0b10;
+  --surface: rgba(22, 20, 29, 0.78);
+  --surface-solid: #17151f;
+  --surface-2: rgba(34, 31, 44, 0.72);
+  --surface-hover: rgba(255, 255, 255, 0.06);
+  --border: rgba(255, 255, 255, 0.10);
+  --border-strong: rgba(255, 255, 255, 0.18);
+  --text: #f7f5f2;
+  --text-2: #b9b3c3;
+  --text-3: #837d90;
+  --input-bg: rgba(12, 11, 16, 0.55);
+  --shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+  --radius: 14px;
+  --radius-sm: 9px;
+  --font: 'Segoe UI Variable', 'Segoe UI', Roboto, -apple-system, BlinkMacSystemFont, sans-serif;
+  --mono: 'Cascadia Code', 'Consolas', 'Roboto Mono', monospace;
+}
+
+[data-theme="light"] {
+  --accent: #d97706;
+  --accent-soft: rgba(217, 119, 6, 0.13);
+  --accent-border: rgba(217, 119, 6, 0.42);
+  --rose: #e11d48;
+  --chrome-bg: #ebe7e0;
+  --chrome-border: rgba(24, 22, 26, 0.12);
+  --bg: #f6f3ee;
+  --surface: rgba(255, 255, 255, 0.80);
+  --surface-solid: #ffffff;
+  --surface-2: rgba(245, 241, 235, 0.86);
+  --surface-hover: rgba(24, 22, 26, 0.05);
+  --border: rgba(24, 22, 26, 0.10);
+  --border-strong: rgba(24, 22, 26, 0.20);
+  --text: #19171d;
+  --text-2: #544f5c;
+  --text-3: #7f7989;
+  --input-bg: rgba(255, 255, 255, 0.82);
+  --shadow: 0 24px 60px rgba(24, 20, 32, 0.16);
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; overflow: hidden; font-family: var(--font); background: var(--chrome-bg); color: var(--text); -webkit-font-smoothing: antialiased; }
+button, input, select, textarea { font-family: inherit; color: inherit; }
+button { cursor: pointer; border: none; background: transparent; }
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: rgba(130, 125, 145, 0.35); border-radius: 99px; }
+::-webkit-scrollbar-thumb:hover { background: rgba(130, 125, 145, 0.55); }
+
+/* ================= TOP PROTOTYPE CHROME BAR ================= */
+.proto-bar {
+  height: 46px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 16px;
+  background: var(--chrome-bg);
+  border-bottom: 1px solid var(--chrome-border);
+  gap: 12px;
+  z-index: 100;
+  position: relative;
+}
+.proto-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 700;
+  font-size: 13.5px;
+  letter-spacing: -0.01em;
+}
+.proto-badge {
+  background: linear-gradient(135deg, var(--accent), var(--rose));
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: 99px;
+  letter-spacing: 0.04em;
+}
+.seg-toggle {
+  display: inline-flex;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 99px;
+  padding: 3px;
+  gap: 2px;
+}
+.seg-toggle button {
+  padding: 5px 12px;
+  border-radius: 99px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-2);
+  transition: all 0.16s ease;
+}
+.seg-toggle button.active {
+  background: linear-gradient(135deg, var(--accent), var(--rose));
+  color: #fff;
+  box-shadow: 0 2px 10px rgba(225, 29, 72, 0.28);
+}
+.proto-actions { display: flex; align-items: center; gap: 8px; }
+.chrome-btn {
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  font-size: 12px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: background 0.15s;
+}
+.chrome-btn:hover { background: var(--surface-hover); border-color: var(--border-strong); }
+
+/* ================= STAGE CANVAS & DEVICE FRAMES ================= */
+.viewport-host {
+  height: calc(100vh - 46px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 14px;
+  overflow: hidden;
+  position: relative;
+  background: radial-gradient(circle at 20% 20%, hsla(var(--h1), 65%, 24%, 0.25), transparent 55%),
+              radial-gradient(circle at 80% 80%, hsla(var(--h2), 70%, 24%, 0.22), transparent 55%),
+              var(--chrome-bg);
+  transition: background 0.5s ease;
+}
+[data-theme="light"] .viewport-host {
+  background: radial-gradient(circle at 20% 20%, hsla(var(--h1), 65%, 78%, 0.32), transparent 55%),
+              radial-gradient(circle at 80% 80%, hsla(var(--h2), 70%, 80%, 0.28), transparent 55%),
+              var(--chrome-bg);
+}
+
+.scale-wrapper {
+  transform-origin: center center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Windows 11 Frame */
+.win-frame {
+  width: 1280px;
+  height: 800px;
+  border-radius: 14px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow);
+  position: relative;
+}
+.win-titlebar {
+  height: 38px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 10px 0 14px;
+  background: var(--surface-solid);
+  border-bottom: 1px solid var(--border);
+  user-select: none;
+  z-index: 10;
+}
+.win-brand { display: flex; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 700; }
+.win-logo {
+  width: 18px; height: 18px; border-radius: 5px;
+  background: linear-gradient(135deg, var(--accent), var(--rose));
+  display: grid; place-items: center; color: #fff; font-size: 11px;
+}
+.win-tools { display: flex; align-items: center; gap: 6px; }
+.win-controls { display: flex; align-items: center; gap: 2px; margin-left: 10px; }
+.win-ctrl { width: 32px; height: 26px; border-radius: 5px; display: grid; place-items: center; font-size: 12px; color: var(--text-2); }
+.win-ctrl:hover { background: var(--surface-hover); }
+.win-ctrl.close:hover { background: #e11d48; color: #fff; }
+
+.win-body {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 300px 1fr 340px;
+  position: relative;
+  overflow: hidden;
+}
+
+/* Android Frame */
+.phone-frame {
+  width: 390px;
+  height: 844px;
+  border-radius: 44px;
+  padding: 10px;
+  background: #141318;
+  border: 2px solid rgba(255,255,255,0.16);
+  box-shadow: 0 30px 80px rgba(0,0,0,0.65), inset 0 0 0 2px rgba(255,255,255,0.06);
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+.phone-screen {
+  flex: 1;
+  min-height: 0;
+  border-radius: 34px;
+  overflow: hidden;
+  background: var(--bg);
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+.phone-status {
+  height: 32px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 22px;
+  font-size: 11.5px;
+  font-weight: 700;
+  z-index: 20;
+  position: relative;
+}
+.phone-notch {
+  width: 14px; height: 14px; border-radius: 99px; background: #09080c;
+  position: absolute; left: 50%; top: 9px; transform: translateX(-50%);
+}
+.phone-content { flex: 1; min-height: 0; display: flex; flex-direction: column; position: relative; overflow: hidden; }
+.phone-gesture-bar {
+  height: 20px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  z-index: 20;
+}
+.phone-gesture-pill { width: 118px; height: 4px; border-radius: 99px; background: var(--text-3); opacity: 0.45; }
+
+/* ================= COMMON BUTTONS & PILLS ================= */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  padding: 7px 12px; border-radius: 9px; font-size: 12.5px; font-weight: 600;
+  border: 1px solid var(--border); background: var(--surface-2); color: var(--text);
+  transition: all 0.14s ease; white-space: nowrap;
+}
+.btn:hover:not(:disabled) { background: var(--surface-hover); border-color: var(--border-strong); }
+.btn:disabled { opacity: 0.42; cursor: not-allowed; }
+.btn-primary {
+  background: linear-gradient(135deg, var(--accent), var(--rose));
+  border-color: transparent; color: #fff; font-weight: 700;
+  box-shadow: 0 4px 16px rgba(225, 29, 72, 0.28);
+}
+.btn-primary:hover:not(:disabled) { filter: brightness(1.08); background: linear-gradient(135deg, var(--accent), var(--rose)); }
+.btn-accent-outline {
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.btn-sm { padding: 4px 9px; font-size: 11.5px; border-radius: 7px; }
+.btn-xs { padding: 3px 7px; font-size: 11px; border-radius: 6px; }
+.btn-icon { width: 32px; height: 32px; padding: 0; border-radius: 9px; }
+
+.pill {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 2px 7px; border-radius: 99px; font-size: 10.5px; font-weight: 700;
+  border: 1px solid transparent;
+}
+.pill-ok { background: var(--ok-soft); color: var(--ok); }
+.pill-warn { background: var(--warn-soft); color: var(--warn); }
+.pill-err { background: var(--err-soft); color: var(--err); }
+.pill-info { background: var(--info-soft); color: var(--info); }
+.pill-muted { background: var(--surface-2); color: var(--text-2); border-color: var(--border); }
+
+.chip {
+  padding: 4px 10px; border-radius: 99px; font-size: 11.5px; font-weight: 600;
+  border: 1px solid var(--border); background: var(--surface-2); color: var(--text-2);
+  transition: all 0.14s;
+}
+.chip:hover { border-color: var(--border-strong); color: var(--text); }
+.chip.active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 700; }
+
+/* ================= LIBRARY RAIL / SCREEN ================= */
+.lib-pane {
+  display: flex;
+  flex-direction: column;
+  background: var(--surface-solid);
+  border-right: 1px solid var(--border);
+  min-height: 0;
+  overflow: hidden;
+}
+.phone-screen .lib-pane { border-right: none; flex: 1; background: var(--bg); }
+.lib-header {
+  padding: 12px 12px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+.lib-top-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.lib-heading { font-size: 15px; font-weight: 800; letter-spacing: -0.02em; display: flex; align-items: center; gap: 6px; }
+.lib-count { font-size: 11px; font-weight: 700; color: var(--text-3); background: var(--surface-2); padding: 2px 7px; border-radius: 99px; }
+.search-box {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.search-box input {
+  width: 100%;
+  height: 34px;
+  padding: 0 30px 0 30px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--input-bg);
+  font-size: 12.5px;
+  outline: none;
+  transition: border-color 0.15s;
+}
+.search-box input:focus { border-color: var(--accent); }
+.search-box .s-icon { position: absolute; left: 10px; font-size: 12px; opacity: 0.6; pointer-events: none; }
+.search-box .s-clear { position: absolute; right: 6px; width: 22px; height: 22px; border-radius: 99px; font-size: 11px; color: var(--text-3); display: none; place-items: center; }
+.search-box .s-clear.show { display: grid; }
+.search-box .s-clear:hover { background: var(--surface-hover); color: var(--text); }
+
+.lib-controls { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
+.fmt-group { display: flex; gap: 4px; }
+.sort-select {
+  height: 27px;
+  max-width: 150px;
+  padding: 0 8px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-2);
+  outline: none;
+}
+.sort-select option { background: var(--surface-solid); color: var(--text); }
+
+.lib-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.lib-list.grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 9px;
+  align-content: start;
+}
+
+.track-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px;
+  border-radius: 11px;
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: all 0.14s ease;
+  position: relative;
+}
+.track-row:hover { background: var(--surface-hover); }
+.track-row.active {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+}
+.track-thumb {
+  width: 44px; height: 44px; border-radius: 8px; object-fit: cover; flex-shrink: 0;
+  box-shadow: 0 3px 10px rgba(0,0,0,0.25);
+}
+.track-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.track-title { font-size: 12.5px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.track-sub { font-size: 11px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: 6px; }
+.track-pills { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 2px; }
+
+.track-card {
+  display: flex; flex-direction: column; gap: 6px;
+  padding: 8px; border-radius: 12px;
+  background: var(--surface); border: 1px solid var(--border);
+  cursor: pointer; transition: all 0.15s ease;
+}
+.track-card:hover { transform: translateY(-1px); border-color: var(--border-strong); }
+.track-card.active { border-color: var(--accent); background: var(--accent-soft); }
+.track-card-art { width: 100%; aspect-ratio: 1; border-radius: 8px; object-fit: cover; }
+
+/* ================= IMMERSIVE NOW PLAYING STAGE ================= */
+.stage-pane {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--bg);
+}
+.stage-backdrop {
+  position: absolute;
+  inset: -40px;
+  background:
+    radial-gradient(circle at 45% 22%, hsla(var(--h1), 82%, 42%, 0.42), transparent 58%),
+    radial-gradient(circle at 75% 45%, hsla(var(--h2), 85%, 45%, 0.30), transparent 56%),
+    radial-gradient(circle at 20% 80%, rgba(245, 158, 11, 0.14), transparent 52%);
+  filter: blur(36px);
+  pointer-events: none;
+  transition: background 0.5s ease;
+  z-index: 0;
+}
+[data-theme="light"] .stage-backdrop {
+  background:
+    radial-gradient(circle at 45% 22%, hsla(var(--h1), 75%, 72%, 0.36), transparent 58%),
+    radial-gradient(circle at 75% 45%, hsla(var(--h2), 75%, 74%, 0.28), transparent 56%),
+    radial-gradient(circle at 20% 80%, rgba(245, 158, 11, 0.14), transparent 52%);
+}
+
+.stage-topbar {
+  position: relative; z-index: 5;
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 10px 16px;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.stage-scroll {
+  position: relative; z-index: 2;
+  flex: 1; min-height: 0;
+  overflow-y: auto;
+  padding: 4px 20px 104px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+.phone-screen .stage-scroll { padding: 2px 14px 110px; gap: 12px; }
+.stage-inner {
+  width: 100%;
+  max-width: 540px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* Cover Art Centerpiece */
+.art-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  position: relative;
+}
+.art-frame-wrap {
+  position: relative;
+  width: 248px;
+  height: 248px;
+  border-radius: 20px;
+  overflow: hidden;
+  box-shadow: 0 22px 48px rgba(0,0,0,0.45), 0 0 0 1px rgba(255,255,255,0.12);
+  user-select: none;
+  touch-action: pan-y;
+  cursor: grab;
+  background: var(--surface-solid);
+}
+.phone-screen .art-frame-wrap { width: 256px; height: 256px; }
+.art-frame-wrap:active { cursor: grabbing; }
+.art-img {
+  width: 100%; height: 100%; object-fit: cover; display: block;
+  transition: transform 0.2s ease, opacity 0.2s ease;
+  pointer-events: none;
+}
+.art-badge {
+  position: absolute;
+  left: 8px; bottom: 8px; right: 8px;
+  background: rgba(12, 11, 16, 0.78);
+  backdrop-filter: blur(10px);
+  color: #fff;
+  padding: 5px 9px;
+  border-radius: 9px;
+  font-size: 11px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  border: 1px solid rgba(255,255,255,0.12);
+}
+.art-top-actions {
+  position: absolute;
+  top: 8px; right: 8px;
+  display: flex; gap: 5px;
+  z-index: 4;
+}
+.art-fab {
+  width: 30px; height: 30px; border-radius: 99px;
+  background: rgba(12, 11, 16, 0.72);
+  backdrop-filter: blur(8px);
+  color: #fff;
+  border: 1px solid rgba(255,255,255,0.16);
+  display: grid; place-items: center; font-size: 13px;
+  transition: transform 0.14s, background 0.14s;
+}
+.art-fab:hover { background: rgba(245, 158, 11, 0.9); transform: scale(1.06); }
+
+.art-chevron {
+  position: absolute;
+  top: 50%; transform: translateY(-50%);
+  width: 34px; height: 34px; border-radius: 99px;
+  background: rgba(12, 11, 16, 0.70);
+  backdrop-filter: blur(8px);
+  color: #fff; font-size: 18px; font-weight: 700;
+  display: grid; place-items: center;
+  border: 1px solid rgba(255,255,255,0.18);
+  opacity: 0.85; transition: all 0.15s;
+  z-index: 4;
+}
+.art-chevron:hover { background: var(--accent); opacity: 1; }
+.art-chevron.prev { left: 8px; }
+.art-chevron.next { right: 8px; }
+
+.art-dots {
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+}
+.art-dot {
+  width: 7px; height: 7px; border-radius: 99px;
+  background: var(--text-3); opacity: 0.4; cursor: pointer; transition: all 0.18s;
+}
+.art-dot.active { width: 20px; background: var(--accent); opacity: 1; }
+
+.resize-notice {
+  font-size: 11.5px; font-weight: 600;
+  color: var(--accent);
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-border);
+  padding: 5px 10px;
+  border-radius: 9px;
+  text-align: center;
+}
+
+/* Listening Waveform Overlay during Identify */
+.identify-overlay {
+  position: absolute; inset: 0;
+  background: rgba(12, 11, 16, 0.82);
+  backdrop-filter: blur(10px);
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 12px; padding: 18px; text-align: center; color: #fff;
+  z-index: 6;
+}
+.wave-bars {
+  display: flex; align-items: flex-end; gap: 5px; height: 42px;
+}
+.wave-bars span {
+  width: 6px; border-radius: 99px;
+  background: linear-gradient(to top, var(--accent), var(--rose));
+  animation: eqPulse 0.9s ease-in-out infinite alternate;
+}
+.wave-bars span:nth-child(2) { animation-delay: 0.15s; }
+.wave-bars span:nth-child(3) { animation-delay: 0.30s; }
+.wave-bars span:nth-child(4) { animation-delay: 0.45s; }
+.wave-bars span:nth-child(5) { animation-delay: 0.60s; }
+.wave-bars span:nth-child(6) { animation-delay: 0.22s; }
+.wave-bars span:nth-child(7) { animation-delay: 0.48s; }
+@keyframes eqPulse {
+  0% { height: 8px; opacity: 0.6; }
+  100% { height: 40px; opacity: 1; }
+}
+.id-progress { width: 82%; height: 5px; border-radius: 99px; background: rgba(255,255,255,0.16); overflow: hidden; }
+.id-progress-bar { height: 100%; background: linear-gradient(90deg, var(--accent), var(--rose)); transition: width 0.3s ease; }
+
+/* Player Scrubber */
+.player-bar {
+  background: var(--surface);
+  backdrop-filter: blur(18px);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 10px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.player-row { display: flex; align-items: center; gap: 10px; }
+.play-btn {
+  width: 38px; height: 38px; border-radius: 99px;
+  background: linear-gradient(135deg, var(--accent), var(--rose));
+  color: #fff; font-size: 14px; font-weight: 800;
+  display: grid; place-items: center; flex-shrink: 0;
+  box-shadow: 0 4px 14px rgba(225, 29, 72, 0.32);
+}
+.play-btn:hover { filter: brightness(1.08); }
+.skip-btn {
+  padding: 5px 8px; border-radius: 8px; font-size: 11.5px; font-weight: 700;
+  background: var(--surface-2); border: 1px solid var(--border); color: var(--text-2);
+}
+.skip-btn:hover { color: var(--text); border-color: var(--border-strong); }
+.scrubber-wrap { flex: 1; display: flex; align-items: center; gap: 8px; }
+.time-lbl { font-size: 11.5px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--text-2); min-width: 38px; }
+.time-lbl.end { text-align: right; }
+input[type="range"].scrub {
+  -webkit-appearance: none; appearance: none;
+  flex: 1; height: 5px; border-radius: 99px;
+  background: var(--border-strong); outline: none; cursor: pointer;
+}
+input[type="range"].scrub::-webkit-slider-thumb {
+  -webkit-appearance: none; appearance: none;
+  width: 14px; height: 14px; border-radius: 99px;
+  background: var(--accent); border: 2px solid #fff;
+  box-shadow: 0 2px 6px rgba(0,0,0,0.35);
+}
+
+/* Action CTA Row */
+.stage-cta-row {
+  display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap;
+}
+
+/* Candidate Carousel ("Is this it?") */
+.cand-section {
+  background: var(--surface);
+  backdrop-filter: blur(18px);
+  border: 1px solid var(--accent-border);
+  border-radius: 14px;
+  padding: 11px 12px;
+  display: flex; flex-direction: column; gap: 8px;
+}
+.cand-carousel {
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  padding-bottom: 4px;
+}
+.cand-card {
+  min-width: 245px;
+  max-width: 265px;
+  scroll-snap-align: start;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px 11px;
+  display: flex; flex-direction: column; gap: 6px;
+  flex-shrink: 0;
+}
+.cand-card.top { border-color: var(--accent-border); }
+
+/* ================= INLINE METADATA EDITOR ================= */
+.meta-card {
+  background: var(--surface);
+  backdrop-filter: blur(18px);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+.section-hd {
+  display: flex; align-items: center; justify-content: space-between;
+  font-size: 11.5px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em;
+  color: var(--text-3);
+}
+.field-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.field-full { grid-column: 1 / -1; }
+.field-wrap { display: flex; flex-direction: column; gap: 4px; position: relative; }
+.field-label-row {
+  display: flex; align-items: center; justify-content: space-between;
+  font-size: 11.5px; font-weight: 700; color: var(--text-2);
+}
+.field-label-left { display: flex; align-items: center; gap: 5px; }
+.chg-dot {
+  width: 7px; height: 7px; border-radius: 99px; background: var(--accent);
+  display: none;
+}
+.chg-dot.show { display: inline-block; }
+.revert-btn {
+  font-size: 11px; font-weight: 700; color: var(--accent);
+  padding: 1px 6px; border-radius: 5px;
+  display: none;
+}
+.revert-btn.show { display: inline-flex; }
+.revert-btn:hover { background: var(--accent-soft); }
+
+.tag-input {
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--input-bg);
+  font-size: 13px;
+  font-weight: 500;
+  outline: none;
+  transition: border-color 0.14s, background 0.14s;
+}
+.tag-input.hero-title { font-size: 16px; font-weight: 800; letter-spacing: -0.015em; padding: 9px 11px; }
+.tag-input:focus { border-color: var(--accent); background: var(--surface-solid); }
+.tag-input.changed { border-color: var(--accent-border); }
+
+.parsed-preview {
+  font-size: 11.5px; color: var(--text-2);
+  padding: 3px 2px 0;
+  display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+}
+.parsed-preview strong { color: var(--accent); font-weight: 700; }
+
+.suggest-box {
+  position: absolute;
+  top: 100%; left: 0; right: 0;
+  margin-top: 3px;
+  background: var(--surface-solid);
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  box-shadow: 0 12px 30px rgba(0,0,0,0.4);
+  z-index: 30;
+  overflow: hidden;
+  display: none;
+}
+.suggest-box.open { display: block; }
+.suggest-item {
+  padding: 7px 11px; font-size: 12.5px; cursor: pointer;
+  display: flex; align-items: center; justify-content: space-between;
+}
+.suggest-item:hover { background: var(--accent-soft); color: var(--accent); }
+
+.credits-toggle {
+  display: flex; align-items: center; justify-content: space-between;
+  width: 100%; padding: 6px 2px;
+  border-top: 1px solid var(--border);
+  margin-top: 2px;
+  font-size: 12px; font-weight: 800; color: var(--text-2);
+}
+
+/* ================= KARAOKE LYRICS STAGE ================= */
+.karaoke-box {
+  background: var(--surface);
+  backdrop-filter: blur(20px);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  position: relative;
+}
+.karaoke-header {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border);
+  gap: 8px; flex-wrap: wrap;
+}
+.karaoke-lines {
+  height: 310px;
+  overflow-y: auto;
+  padding: 36px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  scroll-behavior: smooth;
+  position: relative;
+}
+.phone-screen .karaoke-lines { height: 270px; padding: 28px 14px; }
+.k-line {
+  padding: 8px 12px;
+  border-radius: 10px;
+  font-size: 15px;
+  line-height: 1.45;
+  font-weight: 600;
+  color: var(--text);
+  cursor: pointer;
+  transition: all 0.18s ease;
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  border-left: 3px solid transparent;
+}
+.k-line:hover { background: var(--surface-hover); }
+.k-line .k-ts {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--text-3);
+  flex-shrink: 0;
+  min-width: 56px;
+}
+.k-line.past { opacity: 0.42; }
+.k-line.active {
+  font-size: 18px;
+  font-weight: 800;
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-left-color: var(--accent);
+  opacity: 1;
+}
+.k-line.target-sync {
+  outline: 1.5px dashed var(--rose);
+}
+.back-to-line {
+  position: absolute;
+  bottom: 14px; left: 50%; transform: translateX(-50%);
+  background: linear-gradient(135deg, var(--accent), var(--rose));
+  color: #fff; font-size: 11.5px; font-weight: 700;
+  padding: 6px 13px; border-radius: 99px;
+  box-shadow: 0 6px 20px rgba(0,0,0,0.4);
+  z-index: 8;
+}
+
+/* Sync Thumb Dock */
+.sync-dock {
+  background: var(--surface-2);
+  border-top: 1px solid var(--border);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.now-btn {
+  width: 100%;
+  padding: 13px 16px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, var(--accent), var(--rose));
+  color: #fff;
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  box-shadow: 0 6px 22px rgba(225, 29, 72, 0.36);
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+}
+.now-btn:active { transform: scale(0.98); }
+.offset-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap;
+}
+.offset-input {
+  width: 82px; text-align: center;
+  padding: 5px 6px; border-radius: 8px;
+  border: 1px solid var(--border); background: var(--input-bg);
+  font-family: var(--mono); font-size: 12.5px; font-weight: 700;
+}
+
+/* Lyrics Candidate Chip Row */
+.lyr-chips-bar {
+  border-top: 1px solid var(--border);
+  padding: 10px 12px;
+  display: flex; flex-direction: column; gap: 8px;
+  background: var(--surface-2);
+}
+.lyr-cand-row {
+  display: flex; gap: 8px; overflow-x: auto; padding-bottom: 3px;
+}
+.lyr-chip {
+  flex-shrink: 0;
+  min-width: 175px; max-width: 220px;
+  padding: 8px 10px; border-radius: 11px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  text-align: left;
+  display: flex; flex-direction: column; gap: 4px;
+  transition: all 0.14s;
+}
+.lyr-chip:hover { border-color: var(--border-strong); }
+.lyr-chip.selected { border-color: var(--accent); background: var(--accent-soft); }
+
+/* Lyrics Text Editor */
+.lyr-editor-area {
+  padding: 12px;
+  display: flex; flex-direction: column; gap: 9px;
+}
+.lyr-toolbar { display: flex; gap: 5px; flex-wrap: wrap; }
+.lyr-textarea {
+  width: 100%; height: 220px; resize: vertical;
+  padding: 10px 12px; border-radius: 10px;
+  border: 1px solid var(--border); background: var(--input-bg);
+  font-family: var(--mono); font-size: 12px; line-height: 1.55;
+  outline: none;
+}
+.lyr-textarea:focus { border-color: var(--accent); }
+
+/* ================= FLOATING SAVE PILL ================= */
+.save-dock {
+  position: absolute;
+  left: 16px; right: 16px; bottom: 14px;
+  z-index: 25;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  pointer-events: none;
+}
+.phone-screen .save-dock { left: 10px; right: 10px; bottom: 8px; }
+.save-pill-shell {
+  width: 100%;
+  max-width: 540px;
+  background: var(--surface-solid);
+  border: 1px solid var(--border-strong);
+  border-radius: 16px;
+  box-shadow: 0 14px 40px rgba(0,0,0,0.48);
+  pointer-events: auto;
+  overflow: hidden;
+  transition: all 0.18s ease;
+}
+.save-pill-main {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 9px 11px 9px 14px;
+  gap: 8px;
+}
+.save-info {
+  flex: 1; min-width: 0; cursor: pointer;
+  display: flex; flex-direction: column; gap: 2px;
+}
+.save-fname {
+  font-size: 12.5px; font-weight: 700;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.save-fname.changed { color: var(--accent); }
+.save-sub {
+  font-size: 11px; color: var(--text-2);
+  display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+}
+.save-expanded {
+  border-top: 1px solid var(--border);
+  padding: 11px 14px;
+  background: var(--surface-2);
+  display: flex; flex-direction: column; gap: 9px;
+}
+.path-line {
+  font-size: 11.5px; font-family: var(--mono);
+  word-break: break-all; line-height: 1.4;
+  color: var(--text-2);
+}
+.path-line .lbl { font-family: var(--font); font-weight: 700; color: var(--text-3); margin-right: 5px; }
+.path-line.accent-path { color: var(--accent); font-weight: 700; }
+.dest-grid { display: flex; gap: 6px; flex-wrap: wrap; }
+
+/* ================= RIGHT CONTEXTUAL DRAWER (DESKTOP) ================= */
+.right-pane {
+  display: flex;
+  flex-direction: column;
+  background: var(--surface-solid);
+  border-left: 1px solid var(--border);
+  min-height: 0;
+  overflow: hidden;
+}
+.right-tabs {
+  display: flex;
+  border-bottom: 1px solid var(--border);
+  padding: 8px 10px 0;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.right-tab {
+  flex: 1;
+  padding: 8px 6px;
+  font-size: 12px; font-weight: 700; color: var(--text-3);
+  border-bottom: 2px solid transparent;
+  transition: all 0.15s;
+}
+.right-tab:hover { color: var(--text); }
+.right-tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+.right-body {
+  flex: 1; min-height: 0; overflow-y: auto;
+  padding: 12px;
+  display: flex; flex-direction: column; gap: 12px;
+}
+
+.kv-card {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 11px 12px;
+  display: flex; flex-direction: column; gap: 7px;
+}
+.kv-row {
+  display: flex; justify-content: space-between; gap: 10px;
+  font-size: 12px; border-bottom: 1px solid var(--border); padding-bottom: 5px;
+}
+.kv-row:last-child { border-bottom: none; padding-bottom: 0; }
+.kv-k { color: var(--text-3); font-weight: 600; flex-shrink: 0; }
+.kv-v { text-align: right; font-weight: 600; word-break: break-word; }
+
+/* ================= OVERLAYS, POPOVERS, MODALS, TOASTS ================= */
+.modal-backdrop {
+  position: fixed; inset: 0;
+  background: rgba(8, 7, 12, 0.72);
+  backdrop-filter: blur(8px);
+  display: flex; align-items: center; justify-content: center;
+  z-index: 500; padding: 18px;
+}
+.modal-card {
+  width: 100%; max-width: 520px; max-height: 86vh;
+  background: var(--surface-solid);
+  border: 1px solid var(--border-strong);
+  border-radius: 18px;
+  box-shadow: 0 28px 80px rgba(0,0,0,0.65);
+  display: flex; flex-direction: column; overflow: hidden;
+}
+.modal-hd {
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: space-between;
+  font-size: 15px; font-weight: 800;
+}
+.modal-bd {
+  padding: 16px 18px;
+  overflow-y: auto;
+  display: flex; flex-direction: column; gap: 12px;
+  font-size: 13px; line-height: 1.5;
+}
+.modal-ft {
+  padding: 12px 18px;
+  border-top: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: flex-end; gap: 8px;
+}
+
+/* Lightbox */
+.lightbox-card {
+  width: 100%; max-width: 620px;
+  background: #121018; color: #fff;
+  border: 1px solid rgba(255,255,255,0.16);
+  border-radius: 22px; padding: 18px;
+  display: flex; flex-direction: column; align-items: center; gap: 14px;
+  position: relative;
+}
+.lightbox-img-wrap {
+  position: relative; width: 100%; max-width: 440px; aspect-ratio: 1;
+  border-radius: 16px; overflow: hidden;
+  touch-action: pan-y; user-select: none;
+}
+.lightbox-img-wrap img { width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+
+/* Art Action Menu Popover */
+.art-menu {
+  position: absolute;
+  top: 44px; right: 8px;
+  width: 184px;
+  background: var(--surface-solid);
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  box-shadow: 0 14px 36px rgba(0,0,0,0.5);
+  padding: 5px;
+  z-index: 40;
+  display: flex; flex-direction: column; gap: 2px;
+}
+.art-menu button {
+  padding: 8px 10px; border-radius: 8px; font-size: 12.5px; font-weight: 600;
+  text-align: left; display: flex; align-items: center; gap: 8px; color: var(--text);
+}
+.art-menu button:hover { background: var(--accent-soft); color: var(--accent); }
+.art-menu button.danger:hover { background: var(--err-soft); color: var(--err); }
+
+/* Toast */
+.toast-host {
+  position: fixed;
+  top: 58px; left: 50%; transform: translateX(-50%);
+  z-index: 700;
+  display: flex; flex-direction: column; gap: 8px;
+  pointer-events: none;
+}
+.toast {
+  background: #1a1722; color: #fff;
+  border: 1px solid var(--accent-border);
+  padding: 9px 16px; border-radius: 99px;
+  font-size: 12.5px; font-weight: 700;
+  box-shadow: 0 10px 30px rgba(0,0,0,0.45);
+  animation: toastIn 0.2s ease;
+}
+@keyframes toastIn { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: translateY(0); } }
+
+.kbd {
+  display: inline-block; padding: 2px 6px; border-radius: 5px;
+  background: var(--surface-2); border: 1px solid var(--border-strong);
+  font-family: var(--mono); font-size: 11px; font-weight: 700;
+}
+.muted { color: var(--text-2); font-size: 12px; }
+.small { font-size: 11.5px; }
+.banner {
+  padding: 8px 11px; border-radius: 10px; font-size: 12px; font-weight: 600;
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+}
+.banner-info { background: var(--info-soft); color: var(--info); border: 1px solid rgba(56,189,248,0.3); }
+.banner-warn { background: var(--warn-soft); color: var(--warn); border: 1px solid var(--accent-border); }
+.banner-ok { background: var(--ok-soft); color: var(--ok); border: 1px solid rgba(34,197,94,0.3); }
+</style>
+</head>
+<body>
+
+<div class="proto-bar">
+  <div class="proto-title">
+    <span class="proto-badge">CONCEPT C</span>
+    <span>Prototype C — Now Playing (Art-first, Gestures)</span>
+  </div>
+  <div class="seg-toggle" id="platformToggle">
+    <button data-plat="desktop" class="active">🖥 Desktop (Windows)</button>
+    <button data-plat="android">📱 Android</button>
+  </div>
+  <div class="proto-actions">
+    <button class="chrome-btn" id="themeBtn" title="Toggle Light / Dark theme">🌙 Dark</button>
+    <button class="chrome-btn" id="helpBtn" title="Gestures, Shortcuts & Tour">❓ Help / Tour</button>
+  </div>
+</div>
+
+<div class="viewport-host" id="viewportHost">
+  <div class="scale-wrapper" id="scaleWrapper"></div>
+</div>
+
+<div id="modalHost"></div>
+<div class="toast-host" id="toastHost"></div>
+
+<script src="shared/mock.js"></script>
+<script>
+(function () {
+  'use strict';
+  const M = window.Mock;
+  const player = M.createPlayer();
+
+  // ================= PERSISTENT APP STATE =================
+  const state = {
+    platform: 'desktop',
+    theme: 'dark',
+    selectedId: 't1',
+    androidScreen: 'library', // 'library' | 'stage'
+    libView: 'list',          // 'list' | 'grid'
+    filter: { q: '', format: 'All', lyrics: 'All', needsTags: false, sort: 'Date Added (newest)' },
+    stageMode: 'cover',       // 'cover' | 'lyrics'
+    lyricsSubMode: 'karaoke', // 'karaoke' | 'sync' | 'edit'
+    rightTab: 'identify',     // 'identify' | 'lyrics' | 'details'
+    creditsExpanded: true,
+    saveExpanded: false,
+    artMenuOpen: false,
+    lightboxOpen: false,
+    pasteUrlModal: false,
+    confirmMoveModal: false,
+    missingFieldsModal: false,
+    unsavedAction: null,
+    detailsModal: false,
+    settingsModal: false,
+    settingsTab: 'sources',   // 'sources' | 'folders'
+    helpModal: false,
+    editLivePreview: false,
+    drafts: {},
+  };
+
+  function getTrack(id) { return M.byId(id || state.selectedId) || M.library[0]; }
+
+  function ensureDraft(t) {
+    if (!state.drafts[t.id]) {
+      const parsed = M.parseLRC(t.lyricsText || '');
+      state.drafts[t.id] = {
+        tags: M.clone(t.tags),
+        destId: 'inplace',
+        artChoice: 'keep',     // 'keep' | 'remove' | candidate obj
+        artCandidates: [],     // fetched or pasted candidates
+        artIdx: 0,
+        artLoading: false,
+        identify: {
+          running: false, stageText: '', pct: 0, method: null,
+          matches: [], manualOpen: false, manualRunning: false,
+          manualQ: { title: t.tags.title || '', artist: t.tags.artists || '', album: t.tags.album || '' },
+        },
+        lyrics: {
+          searching: false, stageText: '', candidates: [],
+          filter: 'All', selectedCandId: null,
+          text: t.lyricsText || '',
+          origText: t.lyricsText || '',
+          lang: t.lang || 'eng',
+          baseLines: parsed.lines,
+          foldedOffsetMs: parsed.foldedOffsetMs || 0,
+          offsetMs: 0,
+          targetLineIdx: 0,
+          userScrolled: false,
+          manualOpen: false,
+          manualQ: { title: t.tags.title || '', artist: t.tags.artists || '', album: t.tags.album || '' },
+          creditsBanner: null,
+        },
+      };
+    }
+    return state.drafts[t.id];
+  }
+
+  function resetDraft(t) {
+    delete state.drafts[t.id];
+    return ensureDraft(t);
+  }
+
+  // ================= DERIVED HELPERS =================
+  function isDirty(t, d) {
+    if (M.changedFields(t.origTags, d.tags).length > 0) return true;
+    if (d.artChoice !== 'keep') return true;
+    if (d.lyrics.text !== d.lyrics.origText) return true;
+    if (d.lyrics.offsetMs !== 0) return true;
+    if (d.destId !== 'inplace') return true;
+    return false;
+  }
+
+  function changeSummary(t, d) {
+    const parts = [];
+    const chg = M.changedFields(t.origTags, d.tags).length;
+    if (chg) parts.push(chg + (chg === 1 ? ' field' : ' fields'));
+    if (d.artChoice === 'remove') parts.push('remove art');
+    else if (d.artChoice && d.artChoice !== 'keep') parts.push('new art');
+    if (d.lyrics.text !== d.lyrics.origText || d.lyrics.offsetMs !== 0) {
+      const p = M.parseLRC(d.lyrics.text);
+      if (d.lyrics.offsetMs !== 0) parts.push(`sync ${d.lyrics.offsetMs > 0 ? '+' : ''}${d.lyrics.offsetMs}ms`);
+      else parts.push(!d.lyrics.text.trim() ? 'clear lyrics' : p.synced ? 'synced lyrics' : 'plain lyrics');
+    }
+    if (d.destId !== 'inplace') {
+      const dest = M.destinations.find((x) => x.id === d.destId);
+      parts.push('move → ' + (dest ? dest.label : d.destId));
+    }
+    return parts.length ? parts.join(' · ') : 'No unsaved changes';
+  }
+
+  function currentArtDisplay(t, d) {
+    if (d.artChoice === 'remove') {
+      return { uri: M.fallbackArtURI(t.seed), badge: 'Art will be removed', resize: null, isCand: false };
+    }
+    if (d.artChoice && d.artChoice !== 'keep') {
+      const a = d.artChoice;
+      return {
+        uri: a.uri,
+        badge: `${a.w}×${a.h} · ${M.fmtKB(a.kb)} · ${a.fmt} · ${a.source}`,
+        resize: a.resize || null,
+        isCand: true,
+        cand: a,
+      };
+    }
+    if (t.art) {
+      return {
+        uri: M.thumbURI(t, 600),
+        badge: `${t.art.w}×${t.art.h} · ${M.fmtKB(t.art.kb)} · ${t.art.fmt} · ${t.art.source}`,
+        resize: null,
+        isCand: false,
+      };
+    }
+    return { uri: M.fallbackArtURI(t.seed), badge: 'No embedded cover art', resize: null, isCand: false };
+  }
+
+  function getActiveLyricsLines(d) {
+    const parsed = M.parseLRC(d.lyrics.text || '');
+    if (!parsed.synced) return { lines: parsed.lines, synced: false };
+    return { lines: M.applyOffset(parsed.lines, d.lyrics.offsetMs), synced: true };
+  }
+
+  function setTrackHues(t) {
+    document.documentElement.style.setProperty('--h1', t.look.h1);
+    document.documentElement.style.setProperty('--h2', t.look.h2);
+  }
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+
+  function toast(msg) {
+    const host = document.getElementById('toastHost');
+    const el = document.createElement('div');
+    el.className = 'toast';
+    el.textContent = msg;
+    host.appendChild(el);
+    setTimeout(() => { el.style.opacity = '0'; el.style.transition = 'opacity .25s'; setTimeout(() => el.remove(), 260); }, 2600);
+  }
+
+  // ================= TRACK SELECTION & GUARD =================
+  function guardUnsaved(nextFn) {
+    const t = getTrack();
+    const d = ensureDraft(t);
+    if (isDirty(t, d)) {
+      state.unsavedAction = nextFn;
+      renderModals();
+    } else {
+      nextFn();
+    }
+  }
+
+  function selectTrack(id, openAndroidStage) {
+    const doSwitch = () => {
+      state.selectedId = id;
+      state.artMenuOpen = false;
+      state.saveExpanded = false;
+      const t = getTrack(id);
+      ensureDraft(t);
+      setTrackHues(t);
+      player.load(t.duration);
+      if (state.platform === 'android' && openAndroidStage) {
+        state.androidScreen = 'stage';
+      }
+      renderApp();
+    };
+    if (id !== state.selectedId) guardUnsaved(doSwitch);
+    else if (state.platform === 'android' && openAndroidStage) {
+      state.androidScreen = 'stage';
+      renderApp();
+    }
+  }
+
+  // ================= SERVICES (IDENTIFY / ART / LYRICS / SAVE) =================
+  async function runIdentify() {
+    const t = getTrack();
+    const d = ensureDraft(t);
+    if (d.identify.running) return;
+    d.identify.running = true;
+    d.identify.stageText = 'Starting identification…';
+    d.identify.pct = 5;
+    state.stageMode = 'cover';
+    if (state.platform === 'desktop') state.rightTab = 'identify';
+    renderApp();
+
+    const acoust = M.providers.find((p) => p.name === 'AcoustID');
+    const res = await M.identify(t, {
+      acoustIdKey: acoust ? acoust.enabled : true,
+      onStage: (text, pct) => {
+        d.identify.stageText = text;
+        d.identify.pct = pct;
+        const ovText = document.getElementById('idStageText');
+        const ovBar = document.getElementById('idStageBar');
+        if (ovText) ovText.textContent = text;
+        if (ovBar) ovBar.style.width = pct + '%';
+      },
+    });
+    d.identify.running = false;
+    d.identify.method = res.method;
+    d.identify.matches = res.matches;
+    renderApp();
+    toast(`Found ${res.matches.length} candidate releases (${res.method === 'fingerprint' ? 'Chromaprint' : 'Tag fallback'})`);
+  }
+
+  async function runManualIdentify() {
+    const t = getTrack();
+    const d = ensureDraft(t);
+    d.identify.manualRunning = true;
+    renderApp();
+    const hits = await M.manualSearch(d.identify.manualQ);
+    d.identify.manualRunning = false;
+    d.identify.matches = hits;
+    d.identify.method = 'manual';
+    renderApp();
+    toast(hits.length ? `Found ${hits.length} manual matches` : 'No matches — try broader terms');
+  }
+
+  function applyMatch(match) {
+    const t = getTrack();
+    const d = ensureDraft(t);
+    d.tags = M.clone(match.tags);
+    d.identify.manualOpen = false;
+    renderApp();
+    toast(`Applied "${match.tags.title}" — fetching art & lyrics…`);
+    // Background fetch art & lyrics immediately
+    runFindArt(true);
+    runSearchLyrics(false, true);
+  }
+
+  async function runFindArt(silent) {
+    const t = getTrack();
+    const d = ensureDraft(t);
+    if (d.artLoading) return;
+    d.artLoading = true;
+    if (!silent) renderApp();
+    const out = await M.findArt(t, d.tags, {
+      onResult: (art, allSoFar) => {
+        d.artCandidates = allSoFar;
+        if (d.artChoice === 'keep' && allSoFar.length === 1) {
+          d.artIdx = 0;
+          d.artChoice = allSoFar[0];
+        }
+        if (state.selectedId === t.id) renderApp();
+      },
+    });
+    d.artLoading = false;
+    if (out.length && d.artChoice === 'keep') {
+      d.artIdx = 0;
+      d.artChoice = out[0];
+    }
+    if (state.selectedId === t.id) renderApp();
+    if (!silent) toast(`Loaded ${out.length} cover art candidates — swipe cover to browse`);
+  }
+
+  function cycleArt(dir) {
+    const t = getTrack();
+    const d = ensureDraft(t);
+    if (!d.artCandidates.length) {
+      toast('Tap "Find Art" or "Identify" to fetch cover candidates');
+      return;
+    }
+    d.artIdx = (d.artIdx + dir + d.artCandidates.length) % d.artCandidates.length;
+    d.artChoice = d.artCandidates[d.artIdx];
+    renderApp();
+    if (state.lightboxOpen) renderModals();
+  }
+
+  function addPastedArt(kind) {
+    const t = getTrack();
+    const d = ensureDraft(t);
+    const a = M.pastedArt(t, kind);
+    d.artCandidates = [a, ...d.artCandidates.filter((x) => x.id !== a.id)];
+    d.artIdx = 0;
+    d.artChoice = a;
+    state.artMenuOpen = false;
+    state.pasteUrlModal = false;
+    renderApp();
+    toast(`Added ${a.source} (${a.w}×${a.h})`);
+  }
+
+  async function runSearchLyrics(refresh, silent) {
+    const t = getTrack();
+    const d = ensureDraft(t);
+    if (d.lyrics.searching) return;
+    d.lyrics.searching = true;
+    d.lyrics.stageText = 'Searching lyrics providers…';
+    if (!silent) renderApp();
+    const res = await M.searchLyrics(t, d.tags, {
+      refresh: !!refresh,
+      onStage: (s) => {
+        d.lyrics.stageText = s;
+        const el = document.getElementById('lyrStageText');
+        if (el) el.textContent = s;
+      },
+      onResult: (c, all) => {
+        d.lyrics.candidates = all;
+        if (state.selectedId === t.id && state.stageMode === 'lyrics') renderApp();
+      },
+    });
+    d.lyrics.searching = false;
+    d.lyrics.candidates = res;
+    // Pre-select top non-partial candidate if user hasn't picked one yet
+    const top = res.find((c) => !c.partial);
+    if (top && !d.lyrics.selectedCandId) {
+      selectLyricsCandidate(top, true);
+    } else if (state.selectedId === t.id) {
+      renderApp();
+    }
+    if (!silent) toast(`Lyrics: ${res.length} candidates ranked`);
+  }
+
+  function selectLyricsCandidate(c, silent) {
+    const t = getTrack();
+    const d = ensureDraft(t);
+    d.lyrics.selectedCandId = c.id;
+    const parsed = M.parseLRC(c.text);
+    d.lyrics.foldedOffsetMs = parsed.foldedOffsetMs || 0;
+    d.lyrics.offsetMs = 0;
+    d.lyrics.targetLineIdx = 0;
+    d.lyrics.lang = c.lang || d.lyrics.lang || 'eng';
+    // Fold any [offset:] header cleanly into normalized text
+    d.lyrics.text = parsed.synced ? M.toLRC(parsed.lines) : c.text;
+    // Check credits auto-fill suggestion (only if Lyricist or Composer empty)
+    if (c.credits && ((!d.tags.lyricist && c.credits.lyricist) || (!d.tags.composer && c.credits.composer))) {
+      d.lyrics.creditsBanner = c.credits;
+    } else {
+      d.lyrics.creditsBanner = null;
+    }
+    renderApp();
+    if (!silent) toast(`Selected ${c.type === 'synced' ? 'Time-Synced' : 'Regular'} lyrics from ${c.source}`);
+  }
+
+  function applyLyricsCredits() {
+    const t = getTrack();
+    const d = ensureDraft(t);
+    const cr = d.lyrics.creditsBanner;
+    if (!cr) return;
+    if (!d.tags.lyricist && cr.lyricist) d.tags.lyricist = cr.lyricist;
+    if (!d.tags.composer && cr.composer) d.tags.composer = cr.composer;
+    d.lyrics.creditsBanner = null;
+    renderApp();
+    toast('Credits pre-filled from lyrics provider (revertible via ↺)');
+  }
+
+  function commitLyricsOffsetToText(d) {
+    if (!d.lyrics.offsetMs) return;
+    const parsed = M.parseLRC(d.lyrics.text);
+    if (parsed.synced) {
+      d.lyrics.text = M.toLRC(M.applyOffset(parsed.lines, d.lyrics.offsetMs));
+      d.lyrics.offsetMs = 0;
+    }
+  }
+
+  function triggerSave() {
+    const t = getTrack();
+    const d = ensureDraft(t);
+    if (!isDirty(t, d)) return;
+    if (!M.buildFilename(d.tags, t.ext)) {
+      state.missingFieldsModal = true;
+      renderModals();
+      return;
+    }
+    if (d.destId !== 'inplace') {
+      state.confirmMoveModal = true;
+      renderModals();
+      return;
+    }
+    executeSave();
+  }
+
+  async function executeSave() {
+    const t = getTrack();
+    const d = ensureDraft(t);
+    state.confirmMoveModal = false;
+    state.missingFieldsModal = false;
+    renderModals();
+
+    commitLyricsOffsetToText(d);
+    toast('Safe-writing tags (4-step verify)…');
+    const res = await M.saveTrack(t, {
+      tags: d.tags,
+      art: d.artChoice,
+      lyricsText: d.lyrics.text,
+      destId: d.destId,
+    }, state.platform);
+
+    resetDraft(t);
+    state.saveExpanded = false;
+    renderApp();
+    toast(res.moved ? `Moved & saved to ${res.path}` : res.renamed ? `Saved & renamed: ${t.fileName}` : `Saved tags safely ✓`);
+  }
+
+  // ================= LIVE LIGHTWEIGHT UPDATES (NO INPUT FOCUS LOSS!) =================
+  function updateSavePillDOM() {
+    const t = getTrack();
+    const d = ensureDraft(t);
+    const dirty = isDirty(t, d);
+    const fname = M.buildFilename(d.tags, t.ext) || t.fileName;
+    const fnameChanged = fname !== t.fileName;
+    const dest = M.destinations.find((x) => x.id === d.destId) || M.destinations[0];
+    const matched = M.matchRules(d.tags);
+
+    const fnEl = document.getElementById('saveFname');
+    if (fnEl) {
+      fnEl.textContent = 'Save as  ' + fname;
+      fnEl.className = 'save-fname' + (fnameChanged ? ' changed' : '');
+    }
+    const subEl = document.getElementById('saveSub');
+    if (subEl) {
+      let ruleHint = '';
+      if (d.destId === 'inplace' && matched.length === 1) {
+        ruleHint = ` · <span style="color:var(--accent);font-weight:700">✨ Suggest: ${esc(matched[0].label)}</span>`;
+      } else if (d.destId === 'inplace' && matched.length > 1) {
+        ruleHint = ` · <span style="color:var(--accent);font-weight:700">✨ ${matched.length} matching folders ▾</span>`;
+      }
+      subEl.innerHTML = `<span>📁 ${esc(dest.label)} ▾</span><span>·</span><span>${esc(changeSummary(t, d))}</span>${ruleHint}`;
+    }
+    const btn = document.getElementById('saveNowBtn');
+    if (btn) {
+      btn.disabled = !dirty;
+      btn.className = dirty ? 'btn btn-primary btn-sm' : 'btn btn-sm';
+    }
+    const tgtEl = document.getElementById('saveTargetPath');
+    if (tgtEl) {
+      const target = M.targetPath(t, d.tags, d.destId, state.platform);
+      const cur = M.fullPath(t, state.platform);
+      tgtEl.innerHTML = `<span class="lbl">Save to:</span>${esc(target)}`;
+      tgtEl.className = 'path-line' + (target !== cur ? ' accent-path' : '');
+    }
+  }
+
+  function updateFieldDiffDOM(key) {
+    const t = getTrack();
+    const d = ensureDraft(t);
+    const changed = (t.origTags[key] || '') !== (d.tags[key] || '');
+    const dot = document.getElementById('dot-' + key);
+    const rev = document.getElementById('rev-' + key);
+    const inp = document.getElementById('inp-' + key);
+    if (dot) dot.classList.toggle('show', changed);
+    if (rev) rev.classList.toggle('show', changed);
+    if (inp) inp.classList.toggle('changed', changed);
+    if (key === 'artists') {
+      const pv = document.getElementById('artistsPreview');
+      if (pv) pv.innerHTML = `Will save as: <strong>${esc(M.parsedPreview(d.tags.artists))}</strong>`;
+    }
+    updateSavePillDOM();
+  }
+
+  function showSuggestDOM(key, kind) {
+    const t = getTrack();
+    const d = ensureDraft(t);
+    const box = document.getElementById('sug-' + key);
+    if (!box) return;
+    const res = M.suggest(d.tags[key] || '', kind);
+    if (!res.items.length) {
+      box.classList.remove('open');
+      box.innerHTML = '';
+      return;
+    }
+    box.innerHTML = res.items.map((item) =>
+      `<div class="suggest-item" data-val="${esc(item)}"><span>${esc(item)}</span><span class="muted small">↵</span></div>`
+    ).join('');
+    box.classList.add('open');
+    box.querySelectorAll('.suggest-item').forEach((el) => {
+      el.addEventListener('mousedown', (e) => {
+        e.preventDefault();
+        const completed = res.complete(el.dataset.val);
+        d.tags[key] = completed;
+        const inp = document.getElementById('inp-' + key);
+        if (inp) inp.value = completed;
+        box.classList.remove('open');
+        updateFieldDiffDOM(key);
+      });
+    });
+  }
+
+  // ================= PLAYER TICK (NO FULL RE-RENDER) =================
+  player.on(() => {
+    const scrub = document.getElementById('playerScrub');
+    const elapsed = document.getElementById('playerElapsed');
+    const playBtn = document.getElementById('playerPlayBtn');
+    if (scrub) scrub.value = String(player.t);
+    if (elapsed) elapsed.textContent = M.fmtTime(player.t);
+    if (playBtn) playBtn.textContent = player.playing ? '⏸' : '▶';
+
+    // Update karaoke active line if visible
+    const kWrap = document.getElementById('karaokeLines');
+    if (kWrap) {
+      const t = getTrack();
+      const d = ensureDraft(t);
+      const { lines, synced } = getActiveLyricsLines(d);
+      if (synced) {
+        const activeIdx = M.activeIndex(lines, player.t);
+        const nodes = kWrap.querySelectorAll('.k-line');
+        nodes.forEach((node, idx) => {
+          node.classList.toggle('active', idx === activeIdx);
+          node.classList.toggle('past', activeIdx >= 0 && idx < activeIdx);
+        });
+        if (activeIdx >= 0 && !d.lyrics.userScrolled && nodes[activeIdx]) {
+          const target = nodes[activeIdx];
+          const top = target.offsetTop - kWrap.clientHeight / 2 + target.clientHeight / 2;
+          kWrap.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+        }
+      }
+    }
+  });
+
+  // ================= RENDER: LIBRARY PANE =================
+  function renderLibraryHTML() {
+    const tracks = M.queryLibrary(state.filter);
+    const isAndroid = state.platform === 'android';
+    return `
+      <div class="lib-pane">
+        <div class="lib-header">
+          <div class="lib-top-row">
+            <div class="lib-heading">
+              <span>🎵 Library</span>
+              <span class="lib-count" id="libCount">${tracks.length}</span>
+            </div>
+            <div style="display:flex;gap:4px;">
+              <button class="btn btn-xs" id="libViewBtn" title="Toggle List / Art Grid">${state.libView === 'list' ? '⊞ Grid' : '☰ List'}</button>
+              <button class="btn btn-xs" id="libRefreshBtn" title="Refresh library (F5)">↻</button>
+              ${isAndroid ? `<button class="btn btn-xs" id="androidSettingsBtn" title="Sources & Settings">⚙</button>` : ''}
+            </div>
+          </div>
+          <div class="search-box">
+            <span class="s-icon">🔍</span>
+            <input type="text" id="libSearchInput" placeholder="Search title, artist, album… (Ctrl+F)" value="${esc(state.filter.q)}">
+            <button class="s-clear ${state.filter.q ? 'show' : ''}" id="libSearchClear">✕</button>
+          </div>
+          <div class="lib-controls">
+            <div class="fmt-group">
+              ${['All', 'MP3', 'FLAC'].map((f) => `<button class="chip ${state.filter.format === f ? 'active' : ''}" data-fmt="${f}">${f}</button>`).join('')}
+            </div>
+            <select class="sort-select" id="libSortSelect" title="Sort order">
+              ${Object.keys(M.SORTS).map((s) => `<option value="${esc(s)}" ${state.filter.sort === s ? 'selected' : ''}>${esc(s)}</option>`).join('')}
+            </select>
+          </div>
+        </div>
+        <div class="lib-list ${state.libView === 'grid' ? 'grid' : ''}" id="libListContainer">
+          ${renderLibraryItemsHTML(tracks)}
+        </div>
+      </div>
+    `;
+  }
+
+  function renderLibraryItemsHTML(tracks) {
+    if (!tracks.length) {
+      return `<div style="padding:28px 12px;text-align:center;color:var(--text-3);font-size:12.5px;grid-column:1/-1;">No matching tracks found.</div>`;
+    }
+    return tracks.map((t) => {
+      const active = t.id === state.selectedId;
+      const pills = M.pills(t).map((p) => `<span class="pill pill-${p.kind}">${esc(p.label)}</span>`).join('');
+      const dirty = state.drafts[t.id] && isDirty(t, state.drafts[t.id]);
+      if (state.libView === 'grid') {
+        return `
+          <div class="track-card ${active ? 'active' : ''}" data-tid="${t.id}">
+            <img class="track-card-art" src="${M.thumbURI(t, 180)}" alt="">
+            <div class="track-title">${dirty ? '• ' : ''}${esc(M.displayTitle(t))}</div>
+            <div class="track-sub">${esc(M.displayArtists(t))}</div>
+            <div class="track-pills">${pills}</div>
+          </div>
+        `;
+      }
+      return `
+        <div class="track-row ${active ? 'active' : ''}" data-tid="${t.id}">
+          <img class="track-thumb" src="${M.thumbURI(t, 88)}" alt="">
+          <div class="track-meta">
+            <div class="track-title">${dirty ? '<span style="color:var(--accent)">•</span> ' : ''}${esc(M.displayTitle(t))}</div>
+            <div class="track-sub">
+              <span>${esc(M.displayArtists(t))}</span>
+              <span>·</span>
+              <span style="font-variant-numeric:tabular-nums">${M.fmtTime(t.duration)}</span>
+              <span style="text-transform:uppercase;font-size:10px;opacity:.75">${t.ext}</span>
+            </div>
+            <div class="track-pills">${pills}</div>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  // ================= RENDER: NOW PLAYING STAGE =================
+  function renderStageHTML() {
+    const t = getTrack();
+    const d = ensureDraft(t);
+    const isAndroid = state.platform === 'android';
+    const art = currentArtDisplay(t, d);
+    const hasDeck = d.artCandidates.length > 1;
+    const dirty = isDirty(t, d);
+    const fname = M.buildFilename(d.tags, t.ext) || t.fileName;
+    const fnameChanged = fname !== t.fileName;
+    const dest = M.destinations.find((x) => x.id === d.destId) || M.destinations[0];
+    const matchedRules = M.matchRules(d.tags);
+    const lyrParsed = M.parseLRC(d.lyrics.text || '');
+
+    return `
+      <div class="stage-pane">
+        <div class="stage-backdrop"></div>
+
+        <div class="stage-topbar">
+          <div style="display:flex;align-items:center;gap:6px;">
+            ${isAndroid ? `<button class="btn btn-sm" id="androidBackBtn" title="Back to Library">← Library</button>` : `<span class="pill pill-muted">${esc(t.folder)} · ${t.ext.toUpperCase()}</span>`}
+          </div>
+          <div class="seg-toggle" id="stageModeToggle">
+            <button data-smode="cover" class="${state.stageMode === 'cover' ? 'active' : ''}">🎨 Cover</button>
+            <button data-smode="lyrics" class="${state.stageMode === 'lyrics' ? 'active' : ''}">🎤 Lyrics ${lyrParsed.synced ? '♪' : ''}</button>
+          </div>
+          <div style="display:flex;align-items:center;gap:5px;">
+            ${isAndroid ? `
+              <button class="btn btn-xs" id="stageDetailsBtn" title="File Details">ℹ</button>
+              <button class="btn btn-xs" id="stageSettingsBtn" title="Sources & Settings">⚙</button>
+            ` : ''}
+          </div>
+        </div>
+
+        <div class="stage-scroll" id="stageScroll">
+          <div class="stage-inner">
+
+            ${state.stageMode === 'cover' ? renderCoverCenterpieceHTML(t, d, art, hasDeck) : renderKaraokeHTML(t, d)}
+
+            <!-- Always-visible Player Scrubber -->
+            <div class="player-bar">
+              <div class="player-row">
+                <button class="skip-btn" id="skipBackBtn" title="Rewind 5s">-5s</button>
+                <button class="play-btn" id="playerPlayBtn" title="Play / Pause (Space)">${player.playing ? '⏸' : '▶'}</button>
+                <button class="skip-btn" id="skipFwdBtn" title="Forward 5s">+5s</button>
+                <div class="scrubber-wrap">
+                  <span class="time-lbl" id="playerElapsed">${M.fmtTime(player.t)}</span>
+                  <input type="range" class="scrub" id="playerScrub" min="0" max="${t.duration}" step="0.1" value="${player.t}">
+                  <span class="time-lbl end">${M.fmtTime(t.duration)}</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Primary CTA Row -->
+            <div class="stage-cta-row">
+              <button class="btn btn-primary" id="identifyBtn" ${d.identify.running ? 'disabled' : ''}>
+                ${d.identify.running ? '⏳ Identifying…' : '✨ Identify'}
+              </button>
+              <button class="btn" id="findArtBtn" ${d.artLoading ? 'disabled' : ''}>
+                ${d.artLoading ? '⏳ Finding Art…' : '🔍 Find Art'}
+              </button>
+              <button class="btn" id="openLyricsBtn">
+                🎤 ${d.lyrics.text ? 'Karaoke / Sync' : 'Find Lyrics'}
+              </button>
+            </div>
+
+            <!-- Candidate Carousel ("Is this it?") shown directly on stage when results exist or manual search open -->
+            ${(d.identify.matches.length || d.identify.manualOpen) ? renderCandidateCarouselHTML(t, d) : ''}
+
+            <!-- Tap-to-edit Metadata directly on the Stage -->
+            ${renderMetadataEditorHTML(t, d)}
+
+          </div>
+        </div>
+
+        <!-- Floating Save Pill -->
+        <div class="save-dock">
+          <div class="save-pill-shell">
+            ${state.saveExpanded ? renderSaveExpandedHTML(t, d, matchedRules) : ''}
+            <div class="save-pill-main">
+              <div class="save-info" id="toggleSaveExpand" title="Click to inspect full paths & pick destination folder">
+                <div class="save-fname ${fnameChanged ? 'changed' : ''}" id="saveFname">Save as  ${esc(fname)}</div>
+                <div class="save-sub" id="saveSub">
+                  <span>📁 ${esc(dest.label)} ▾</span>
+                  <span>·</span>
+                  <span>${esc(changeSummary(t, d))}</span>
+                  ${d.destId === 'inplace' && matchedRules.length === 1 ? ` · <span style="color:var(--accent);font-weight:700">✨ Suggest: ${esc(matchedRules[0].label)}</span>` : ''}
+                  ${d.destId === 'inplace' && matchedRules.length > 1 ? ` · <span style="color:var(--accent);font-weight:700">✨ ${matchedRules.length} matching folders ▾</span>` : ''}
+                </div>
+              </div>
+              <button class="btn ${dirty ? 'btn-primary' : ''} btn-sm" id="saveNowBtn" ${dirty ? '' : 'disabled'}>Save</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderCoverCenterpieceHTML(t, d, art, hasDeck) {
+    return `
+      <div class="art-stage">
+        <div class="art-frame-wrap" id="artFrame" title="Click to open lightbox · Swipe or ←/→ to cycle · Right-click for art menu">
+          <img class="art-img" id="artImg" src="${art.uri}" alt="Album cover">
+
+          <div class="art-top-actions">
+            <button class="art-fab" id="artExpandBtn" title="Full-screen Lightbox">⤢</button>
+            <button class="art-fab" id="artMenuBtn" title="Cover Art Options">⋯</button>
+          </div>
+
+          ${state.artMenuOpen ? `
+            <div class="art-menu" id="artMenu">
+              <button data-artact="find">🔍 Find Art Online</button>
+              <button data-artact="url">🔗 Paste URL</button>
+              <button data-artact="image">📋 Paste Image</button>
+              <button data-artact="local">📁 Local File</button>
+              <button data-artact="keep">↺ Keep Existing</button>
+              <button data-artact="remove" class="danger">🗑 Remove Art</button>
+            </div>
+          ` : ''}
+
+          ${hasDeck ? `
+            <button class="art-chevron prev" id="artPrevBtn" title="Previous cover (←)">‹</button>
+            <button class="art-chevron next" id="artNextBtn" title="Next cover (→)">›</button>
+          ` : ''}
+
+          <div class="art-badge">
+            <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(art.badge)}</span>
+            ${hasDeck ? `<span style="opacity:.8;flex-shrink:0;">${d.artIdx + 1}/${d.artCandidates.length}</span>` : ''}
+          </div>
+
+          ${d.identify.running ? `
+            <div class="identify-overlay">
+              <div class="wave-bars"><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
+              <div style="font-size:13px;font-weight:700;" id="idStageText">${esc(d.identify.stageText)}</div>
+              <div class="id-progress"><div class="id-progress-bar" id="idStageBar" style="width:${d.identify.pct}%"></div></div>
+            </div>
+          ` : ''}
+        </div>
+
+        ${hasDeck ? `
+          <div class="art-dots">
+            ${d.artCandidates.map((c, i) => `<span class="art-dot ${i === d.artIdx ? 'active' : ''}" data-artidx="${i}" title="${esc(c.source)}"></span>`).join('')}
+          </div>
+        ` : ''}
+
+        ${art.resize ? `
+          <div class="resize-notice">
+            ⚡ Auto-resized to ${art.resize.w}×${art.resize.h} (~${M.fmtKB(art.resize.kb)}) to stay under 2 MB
+          </div>
+        ` : ''}
+      </div>
+    `;
+  }
+
+  function renderCandidateCarouselHTML(t, d) {
+    return `
+      <div class="cand-section">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+          <div style="font-size:12.5px;font-weight:800;display:flex;align-items:center;gap:6px;">
+            <span>✨ Is this it?</span>
+            ${d.identify.method ? `<span class="pill pill-info">${d.identify.method === 'fingerprint' ? 'Chromaprint' : d.identify.method === 'tags' ? 'Tag fallback' : 'Manual'}</span>` : ''}
+          </div>
+          <div style="display:flex;gap:6px;">
+            <button class="chip ${d.identify.manualOpen ? 'active' : ''}" id="toggleManualIdBtn">🔎 Search manually</button>
+            <button class="btn btn-xs" id="dismissIdBtn" title="Hide matches">✕</button>
+          </div>
+        </div>
+
+        ${d.identify.manualOpen ? `
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:6px;background:var(--surface-2);border-radius:10px;">
+            <input class="tag-input" id="manTitle" placeholder="Title" value="${esc(d.identify.manualQ.title)}">
+            <input class="tag-input" id="manArtist" placeholder="Artist" value="${esc(d.identify.manualQ.artist)}">
+            <input class="tag-input" id="manAlbum" placeholder="Album" value="${esc(d.identify.manualQ.album)}">
+            <button class="btn btn-primary btn-sm" id="runManualIdBtn" ${d.identify.manualRunning ? 'disabled' : ''}>${d.identify.manualRunning ? 'Searching…' : 'Search'}</button>
+          </div>
+        ` : ''}
+
+        ${d.identify.matches.length ? `
+          <div class="cand-carousel">
+            ${d.identify.matches.map((m, idx) => {
+              const diff = Math.abs(m.duration - t.duration);
+              const durWarn = diff > 10;
+              return `
+                <div class="cand-card ${idx === 0 ? 'top' : ''}">
+                  <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+                    <span class="pill ${m.confidence >= 85 ? 'pill-ok' : 'pill-warn'}">${m.confidence}% match</span>
+                    <span class="pill pill-muted">${esc(m.releaseType)}</span>
+                  </div>
+                  <div style="font-size:13px;font-weight:800;line-height:1.25;">${esc(m.tags.title)}</div>
+                  <div class="muted" style="font-size:11.5px;">${esc(m.tags.artists)}</div>
+                  <div class="muted" style="font-size:11px;">${esc(m.tags.album)} · ${esc(m.tags.year)}</div>
+                  <div style="display:flex;align-items:center;justify-content:space-between;margin-top:2px;gap:6px;">
+                    <span class="pill ${durWarn ? 'pill-warn' : 'pill-muted'}" title="Local ${M.fmtTime(t.duration)} vs candidate ${M.fmtTime(m.duration)}">
+                      ${durWarn ? '⚠ ' : '⏱ '}${M.fmtTime(m.duration)}${durWarn ? ` (local ${M.fmtTime(t.duration)})` : ''}
+                    </span>
+                    <button class="btn btn-primary btn-xs" data-apply-match="${idx}">✓ Apply</button>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        ` : `<div class="muted small">No matches yet — enter Title, Artist, or Album above and search.</div>`}
+      </div>
+    `;
+  }
+
+  function renderMetadataEditorHTML(t, d) {
+    const essential = M.FIELDS.filter((f) => f.group === 'essential');
+    const credits = M.FIELDS.filter((f) => f.group === 'credits');
+
+    const renderField = (f) => {
+      const val = d.tags[f.key] || '';
+      const chg = (t.origTags[f.key] || '') !== val;
+      const isFull = ['title', 'artists', 'album', 'comments'].includes(f.key);
+      const sugKind = f.key === 'genre' ? 'genre' : (f.key === 'artists' || f.key === 'albumArtist') ? 'artist' : null;
+      return `
+        <div class="field-wrap ${isFull ? 'field-full' : ''}">
+          <div class="field-label-row">
+            <span class="field-label-left">
+              <span>${esc(f.label)}</span>
+              <span class="chg-dot ${chg ? 'show' : ''}" id="dot-${f.key}" title="Modified"></span>
+            </span>
+            <button class="revert-btn ${chg ? 'show' : ''}" id="rev-${f.key}" data-revert="${f.key}" title="Revert to original">↺ Revert</button>
+          </div>
+          <input type="text"
+            class="tag-input ${f.key === 'title' ? 'hero-title' : ''} ${chg ? 'changed' : ''}"
+            id="inp-${f.key}"
+            data-fkey="${f.key}"
+            ${sugKind ? `data-sug="${sugKind}"` : ''}
+            value="${esc(val)}"
+            placeholder="Add ${esc(f.label.toLowerCase())}…">
+          ${f.key === 'artists' ? `<div class="parsed-preview" id="artistsPreview">Will save as: <strong>${esc(M.parsedPreview(val))}</strong></div>` : ''}
+          ${sugKind ? `<div class="suggest-box" id="sug-${f.key}"></div>` : ''}
+        </div>
+      `;
+    };
+
+    return `
+      <div class="meta-card">
+        <div class="section-hd">
+          <span>Tap to Edit Metadata</span>
+          <span class="small" style="font-weight:600;text-transform:none;">${t.tagStd}</span>
+        </div>
+        <div class="field-grid">
+          ${essential.map(renderField).join('')}
+        </div>
+
+        <button class="credits-toggle" id="toggleCreditsBtn">
+          <span>Credits &amp; More (Album Artist, Track, Lyricist, Composer, Comments)</span>
+          <span>${state.creditsExpanded ? '▾' : '▸'}</span>
+        </button>
+        ${state.creditsExpanded ? `
+          <div class="field-grid">
+            ${credits.map(renderField).join('')}
+          </div>
+        ` : ''}
+      </div>
+    `;
+  }
+
+  function renderKaraokeHTML(t, d) {
+    const { lines, synced } = getActiveLyricsLines(d);
+    const activeIdx = synced ? M.activeIndex(lines, player.t) : -1;
+    const filteredCands = d.lyrics.candidates.filter((c) =>
+      d.lyrics.filter === 'All' ? true : d.lyrics.filter === 'Synced' ? c.type === 'synced' : c.type !== 'synced'
+    );
+
+    return `
+      <div class="karaoke-box">
+        <div class="karaoke-header">
+          <div style="display:flex;align-items:center;gap:6px;">
+            <span style="font-size:13px;font-weight:800;">🎤 Karaoke Lyrics</span>
+            ${synced ? `<span class="pill pill-ok">Synced ♪</span>` : d.lyrics.text.trim() ? `<span class="pill pill-info">Regular</span>` : `<span class="pill pill-muted">None</span>`}
+          </div>
+          <div class="seg-toggle" id="lyricsSubToggle">
+            <button data-lsub="karaoke" class="${state.lyricsSubMode === 'karaoke' ? 'active' : ''}">Karaoke</button>
+            <button data-lsub="sync" class="${state.lyricsSubMode === 'sync' ? 'active' : ''}" ${!synced ? 'disabled title="Available for time-synced lyrics"' : ''}>⏱ Sync</button>
+            <button data-lsub="edit" class="${state.lyricsSubMode === 'edit' ? 'active' : ''}">✎ Edit text</button>
+          </div>
+        </div>
+
+        ${d.lyrics.creditsBanner ? `
+          <div class="banner banner-info" style="margin:8px 12px 0;">
+            <span>✨ Found credits: ${esc(d.lyrics.creditsBanner.lyricist || '')}${d.lyrics.creditsBanner.composer ? ' / ' + esc(d.lyrics.creditsBanner.composer) : ''}</span>
+            <div style="display:flex;gap:5px;">
+              <button class="btn btn-xs btn-primary" id="applyCreditsBtn">Fill empty</button>
+              <button class="btn btn-xs" id="dismissCreditsBtn">✕</button>
+            </div>
+          </div>
+        ` : ''}
+
+        ${state.lyricsSubMode === 'edit' ? renderLyricsEditorHTML(t, d) : `
+          <div style="position:relative;">
+            ${!synced && d.lyrics.text.trim() ? `<div class="banner banner-info" style="margin:8px 12px 0;">Line highlighting is available for time-synced lyrics only.</div>` : ''}
+            ${d.lyrics.foldedOffsetMs ? `<div class="banner banner-warn" style="margin:8px 12px 0;">Applied existing file offset: ${d.lyrics.foldedOffsetMs > 0 ? '+' : ''}${d.lyrics.foldedOffsetMs} ms (folded into timestamps)</div>` : ''}
+            <div class="karaoke-lines" id="karaokeLines">
+              ${lines.length ? lines.map((l, idx) => `
+                <div class="k-line ${idx === activeIdx ? 'active' : (activeIdx >= 0 && idx < activeIdx ? 'past' : '')} ${state.lyricsSubMode === 'sync' && idx === d.lyrics.targetLineIdx ? 'target-sync' : ''}" data-kidx="${idx}" data-kt="${l.t != null ? l.t : ''}">
+                  ${l.t != null ? `<span class="k-ts">[${M.fmtLrcTime(l.t)}]</span>` : ''}
+                  <span>${esc(l.text)}</span>
+                </div>
+              `).join('') : `
+                <div style="text-align:center;padding:42px 12px;color:var(--text-3);display:flex;flex-direction:column;align-items:center;gap:10px;">
+                  <div>No lyrics loaded for this track yet.</div>
+                  <button class="btn btn-primary btn-sm" id="emptySearchLyricsBtn">🔍 Search Online Lyrics</button>
+                </div>
+              `}
+            </div>
+            ${d.lyrics.userScrolled && synced ? `<button class="back-to-line" id="backToLineBtn">↓ Back to current line</button>` : ''}
+          </div>
+
+          ${state.lyricsSubMode === 'sync' && synced ? renderSyncDockHTML(t, d, lines) : renderLyricsCandidatesBarHTML(t, d, filteredCands)}
+        `}
+      </div>
+    `;
+  }
+
+  function renderSyncDockHTML(t, d, lines) {
+    const tgt = lines[d.lyrics.targetLineIdx] || lines[0];
+    return `
+      <div class="sync-dock">
+        <div style="display:flex;align-items:center;justify-content:space-between;font-size:11.5px;color:var(--text-2);">
+          <span>Target line #${d.lyrics.targetLineIdx + 1}: <strong>"${esc((tgt ? tgt.text : '').slice(0, 34))}…"</strong></span>
+          <span style="color:var(--accent);font-weight:700;">Offset: ${d.lyrics.offsetMs > 0 ? '+' : ''}${d.lyrics.offsetMs} ms</span>
+        </div>
+
+        <button class="now-btn" id="syncNowBtn">
+          ⚡ Now! Tap when vocal hits (auto-rewinds 2s)
+        </button>
+
+        <div class="offset-row">
+          <button class="btn btn-xs" id="nudgeMinusBtn">-100ms</button>
+          <div style="display:flex;align-items:center;gap:5px;">
+            <input type="number" step="10" class="offset-input" id="customOffsetInput" value="${d.lyrics.offsetMs}">
+            <span class="small muted">ms</span>
+          </div>
+          <button class="btn btn-xs" id="nudgePlusBtn">+100ms</button>
+          <button class="btn btn-xs" id="syncResetBtn">↺ Reset</button>
+        </div>
+
+        <div style="display:flex;flex-direction:column;gap:4px;">
+          <input type="range" class="scrub" id="syncSlider" min="-3000" max="3000" step="500" value="${Math.max(-3000, Math.min(3000, Math.round(d.lyrics.offsetMs / 500) * 500))}">
+          <div style="display:flex;justify-content:space-between;font-size:10.5px;color:var(--text-3);font-weight:700;">
+            <span>Earlier (-3.0s)</span>
+            <span>0.0s</span>
+            <span>Later (+3.0s)</span>
+          </div>
+        </div>
+
+        <div class="small muted" style="text-align:center;">
+          Previewing iteratively — tap any line above to seek &amp; test. Click <strong>Save</strong> below when ready.
+        </div>
+      </div>
+    `;
+  }
+
+  function renderLyricsCandidatesBarHTML(t, d, filteredCands) {
+    return `
+      <div class="lyr-chips-bar">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
+          <div style="display:flex;gap:4px;align-items:center;">
+            ${['All', 'Synced', 'Regular'].map((f) => `<button class="chip ${d.lyrics.filter === f ? 'active' : ''}" data-lfilt="${f}">${f}</button>`).join('')}
+          </div>
+          <div style="display:flex;gap:5px;align-items:center;">
+            <label class="small muted" title="ISO 639-2 Language Code">Lang:</label>
+            <input type="text" id="lyricsLangInput" value="${esc(d.lyrics.lang)}" maxlength="3" style="width:44px;padding:3px 5px;border-radius:6px;border:1px solid var(--border);background:var(--input-bg);font-family:var(--mono);font-size:11px;text-align:center;">
+            <button class="btn btn-xs ${d.lyrics.manualOpen ? 'btn-accent-outline' : ''}" id="lyricsManualToggleBtn" title="Manual re-search">🔎 Query</button>
+            <button class="btn btn-xs" id="lyricsRefreshBtn" title="Refresh lyrics (bypass 7-day cache)">↻ Refresh</button>
+            <button class="btn btn-xs" id="lyricsKeepBtn" title="Keep original embedded lyrics">Keep</button>
+          </div>
+        </div>
+        ${d.lyrics.manualOpen ? `
+          <div style="display:grid;grid-template-columns:1fr 1fr auto;gap:5px;padding:6px;background:var(--surface);border:1px solid var(--border);border-radius:9px;">
+            <input class="tag-input" id="lyrManTitle" placeholder="Title" value="${esc(d.lyrics.manualQ.title || d.tags.title || '')}" style="padding:5px 8px;font-size:12px;">
+            <input class="tag-input" id="lyrManArtist" placeholder="Artist" value="${esc(d.lyrics.manualQ.artist || d.tags.artists || '')}" style="padding:5px 8px;font-size:12px;">
+            <button class="btn btn-primary btn-xs" id="lyrManGoBtn">Search</button>
+          </div>
+        ` : ''}
+        ${d.lyrics.stageText ? `<div class="small muted" id="lyrStageText">${esc(d.lyrics.stageText)}</div>` : ''}
+        ${filteredCands.length ? `
+          <div class="lyr-cand-row">
+            ${filteredCands.map((c) => {
+              const band = M.durationBand(c.duration - t.duration);
+              const bandClass = band === 'green' ? 'pill-ok' : band === 'amber' ? 'pill-warn' : 'pill-err';
+              const sel = d.lyrics.selectedCandId === c.id;
+              return `
+                <button class="lyr-chip ${sel ? 'selected' : ''}" data-lcand="${c.id}">
+                  <div style="display:flex;align-items:center;justify-content:space-between;gap:4px;">
+                    <span class="pill ${c.type === 'synced' ? 'pill-ok' : 'pill-info'}">${c.type === 'synced' ? 'Synced' : 'Regular'}</span>
+                    <span class="pill ${bandClass}">${M.fmtTime(c.duration)}${band === 'red' ? ' !' : ''}</span>
+                  </div>
+                  <div style="font-size:12px;font-weight:700;">${esc(c.source)}</div>
+                  ${c.alsoFound ? `<div class="small muted">Also on: ${esc(c.alsoFound.join(', '))}</div>` : ''}
+                  ${c.partial ? `<span class="pill pill-warn">Partial lyrics</span>` : ''}
+                </button>
+              `;
+            }).join('')}
+          </div>
+        ` : `<div style="display:flex;align-items:center;justify-content:space-between;"><span class="small muted">No fetched candidates yet.</span><button class="btn btn-xs btn-accent-outline" id="searchLyricsNowBtn">🔍 Fetch Lyrics</button></div>`}
+      </div>
+    `;
+  }
+
+  function renderLyricsEditorHTML(t, d) {
+    return `
+      <div class="lyr-editor-area">
+        <div class="lyr-toolbar">
+          <button class="btn btn-xs btn-accent-outline" id="edStampBtn">⏱ Stamp Current Time</button>
+          <button class="btn btn-xs" id="edNormBtn">✨ Normalize LRC</button>
+          <button class="btn btn-xs" id="edStripBtn">Strip Timestamps</button>
+          <button class="btn btn-xs" id="edCopyBtn">📋 Copy</button>
+          <button class="btn btn-xs" id="edPasteBtn">📥 Paste</button>
+          <button class="btn btn-xs" id="edRevertBtn">↺ Revert</button>
+          <button class="chip ${state.editLivePreview ? 'active' : ''}" id="edPreviewBtn">👁 Live Preview</button>
+        </div>
+        <textarea class="lyr-textarea" id="lyricsTextarea" placeholder="Paste or type LRC / plain lyrics here…">${esc(d.lyrics.text)}</textarea>
+        ${state.editLivePreview ? `
+          <div style="max-height:140px;overflow-y:auto;padding:8px 10px;border-radius:10px;background:var(--surface-2);border:1px solid var(--border);font-size:12px;line-height:1.5;" id="edLivePrevBox">
+            ${M.parseLRC(d.lyrics.text).lines.map((l) => `<div>${l.t != null ? `<span class="muted">[${M.fmtLrcTime(l.t)}]</span> ` : ''}${esc(l.text)}</div>`).join('') || '<span class="muted">Empty</span>'}
+          </div>
+        ` : ''}
+      </div>
+    `;
+  }
+
+  function renderSaveExpandedHTML(t, d, matchedRules) {
+    const curPath = M.fullPath(t, state.platform);
+    const tgtPath = M.targetPath(t, d.tags, d.destId, state.platform);
+    return `
+      <div class="save-expanded">
+        <div class="path-line"><span class="lbl">Current:</span>${esc(curPath)}</div>
+        <div class="path-line ${tgtPath !== curPath ? 'accent-path' : ''}" id="saveTargetPath"><span class="lbl">Save to:</span>${esc(tgtPath)}</div>
+
+        ${matchedRules.length ? `
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+            <span class="small" style="color:var(--accent);font-weight:700;">✨ Smart Rule Match:</span>
+            ${matchedRules.map((r) => `<button class="chip ${d.destId === r.id ? 'active' : ''}" data-pickdest="${r.id}">📁 ${esc(r.label)}</button>`).join('')}
+          </div>
+        ` : ''}
+
+        <div style="font-size:11px;font-weight:700;color:var(--text-3);text-transform:uppercase;">Destination Folder</div>
+        <div class="dest-grid">
+          ${M.destinations.map((dest) => `
+            <button class="chip ${d.destId === dest.id ? 'active' : ''}" data-pickdest="${dest.id}">
+              ${dest.id === 'inplace' ? '📍 In-place' : '📁 ' + esc(dest.label)}
+            </button>
+          `).join('')}
+        </div>
+      </div>
+    `;
+  }
+
+  // ================= RENDER: RIGHT CONTEXTUAL DRAWER (DESKTOP) =================
+  function renderRightDrawerHTML() {
+    const t = getTrack();
+    const d = ensureDraft(t);
+    return `
+      <div class="right-pane">
+        <div class="right-tabs">
+          <button class="right-tab ${state.rightTab === 'identify' ? 'active' : ''}" data-rtab="identify">✨ Identify</button>
+          <button class="right-tab ${state.rightTab === 'lyrics' ? 'active' : ''}" data-rtab="lyrics">🎤 Lyrics</button>
+          <button class="right-tab ${state.rightTab === 'details' ? 'active' : ''}" data-rtab="details">ℹ Details</button>
+        </div>
+        <div class="right-body">
+          ${state.rightTab === 'identify' ? renderRightIdentifyHTML(t, d) :
+            state.rightTab === 'lyrics' ? renderRightLyricsHTML(t, d) :
+            renderFileDetailsHTML(t)}
+        </div>
+      </div>
+    `;
+  }
+
+  function renderRightIdentifyHTML(t, d) {
+    return `
+      <div class="kv-card">
+        <div style="font-size:13px;font-weight:800;">Audio Fingerprint &amp; Lookup</div>
+        <div class="muted small">Decodes first 120 s via Chromaprint → AcoustID → MusicBrainz, with automatic tag/filename fallback.</div>
+        <div style="display:flex;gap:6px;margin-top:4px;">
+          <button class="btn btn-primary btn-sm" id="rightIdentifyBtn" ${d.identify.running ? 'disabled' : ''}>✨ Identify Track</button>
+          <button class="btn btn-sm" id="rightManualBtn">🔎 Manual</button>
+        </div>
+      </div>
+      <div class="kv-card">
+        <div style="font-size:12.5px;font-weight:800;">Album Art Deck (${d.artCandidates.length})</div>
+        <div class="muted small">Art is fetched only on demand (Find Art or applying a match). Swipe cover or press <span class="kbd">←</span> <span class="kbd">→</span>.</div>
+        ${d.artCandidates.length ? `
+          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin-top:4px;">
+            ${d.artCandidates.map((a, i) => `
+              <div data-artidx="${i}" style="cursor:pointer;border-radius:9px;overflow:hidden;border:2px solid ${i === d.artIdx && d.artChoice !== 'keep' ? 'var(--accent)' : 'transparent'};position:relative;">
+                <img src="${a.uri}" style="width:100%;aspect-ratio:1;object-fit:cover;display:block;">
+                <div style="font-size:9.5px;padding:2px 4px;background:rgba(0,0,0,0.72);color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(a.source)}</div>
+              </div>
+            `).join('')}
+          </div>
+        ` : `<button class="btn btn-sm" id="rightFindArtBtn" style="align-self:flex-start;">🔍 Find Art Now</button>`}
+      </div>
+      <div class="kv-card">
+        <div style="font-size:12.5px;font-weight:800;">Smart Folder Suggestions</div>
+        ${(() => {
+          const m = M.matchRules(d.tags);
+          if (!m.length) return `<div class="muted small">No rule matches current genre/tags. Saving defaults to In-place.</div>`;
+          return `<div class="muted small">Matched ${m.length} rule${m.length > 1 ? 's' : ''} (never auto-moves):</div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px;">
+              ${m.map((r) => `<button class="chip ${d.destId === r.id ? 'active' : ''}" data-pickdest="${r.id}">✨ ${esc(r.label)}</button>`).join('')}
+            </div>`;
+        })()}
+      </div>
+    `;
+  }
+
+  function renderRightLyricsHTML(t, d) {
+    const parsed = M.parseLRC(d.lyrics.text || '');
+    return `
+      <div class="kv-card">
+        <div style="display:flex;align-items:center;justify-content:space-between;">
+          <span style="font-size:13px;font-weight:800;">Lyrics Workspace</span>
+          <span class="pill ${parsed.synced ? 'pill-ok' : d.lyrics.text ? 'pill-info' : 'pill-muted'}">${parsed.synced ? 'Synced ♪' : d.lyrics.text ? 'Regular' : 'Empty'}</span>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px;">
+          <button class="btn btn-primary btn-sm" id="rightKaraokeBtn">🎤 Open Karaoke Stage</button>
+          <button class="btn btn-sm" id="rightSyncBtn" ${!parsed.synced ? 'disabled' : ''}>⏱ Sync</button>
+          <button class="btn btn-sm" id="rightEditLyrBtn">✎ Edit</button>
+        </div>
+      </div>
+      <div class="kv-card">
+        <div style="display:flex;align-items:center;justify-content:space-between;">
+          <span style="font-size:12.5px;font-weight:800;">Providers (${d.lyrics.candidates.length})</span>
+          <button class="btn btn-xs" id="rightFetchLyrBtn">↻ Search</button>
+        </div>
+        ${d.lyrics.candidates.length ? d.lyrics.candidates.map((c) => {
+          const band = M.durationBand(c.duration - t.duration);
+          const cls = band === 'green' ? 'pill-ok' : band === 'amber' ? 'pill-warn' : 'pill-err';
+          return `
+            <div data-lcand="${c.id}" style="padding:8px;border-radius:9px;border:1px solid ${d.lyrics.selectedCandId === c.id ? 'var(--accent)' : 'var(--border)'};background:${d.lyrics.selectedCandId === c.id ? 'var(--accent-soft)' : 'transparent'};cursor:pointer;display:flex;flex-direction:column;gap:4px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;">
+                <strong style="font-size:12px;">${esc(c.source)}</strong>
+                <span class="pill ${cls}">${M.fmtTime(c.duration)}${band === 'red' ? ' (timing off)' : ''}</span>
+              </div>
+              <div style="display:flex;gap:4px;flex-wrap:wrap;">
+                <span class="pill ${c.type === 'synced' ? 'pill-ok' : 'pill-info'}">${c.type === 'synced' ? 'Time-Synced' : 'Regular'}</span>
+                ${c.alsoFound ? `<span class="pill pill-muted">Also: ${esc(c.alsoFound.join(', '))}</span>` : ''}
+                ${c.partial ? `<span class="pill pill-warn">Partial lyrics</span>` : ''}
+              </div>
+            </div>
+          `;
+        }).join('') : `<div class="muted small">Click Search to query LRCLIB, Musixmatch &amp; Megalobiz.</div>`}
+      </div>
+    `;
+  }
+
+  function renderFileDetailsHTML(t) {
+    return `
+      <div class="kv-card">
+        <div style="display:flex;align-items:center;gap:10px;">
+          <img src="${M.thumbURI(t, 120)}" style="width:54px;height:54px;border-radius:10px;object-fit:cover;">
+          <div style="min-width:0;">
+            <div style="font-size:13.5px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(M.displayTitle(t))}</div>
+            <div class="muted small">${esc(M.displayArtists(t))}</div>
+            <div class="small muted">${t.art ? `${t.art.w}×${t.art.h} · ${M.fmtKB(t.art.kb)} ${t.art.fmt}` : 'No embedded art'}</div>
+          </div>
+        </div>
+      </div>
+      <div class="kv-card">
+        <div class="section-hd">File Information</div>
+        <div class="kv-row"><span class="kv-k">File name</span><span class="kv-v">${esc(t.fileName)}</span></div>
+        <div class="kv-row"><span class="kv-k">Full path</span><span class="kv-v" style="font-family:var(--mono);font-size:11px;">${esc(M.fullPath(t, state.platform))}</span></div>
+        <div class="kv-row"><span class="kv-k">File size</span><span class="kv-v">${t.sizeMB} MB</span></div>
+        <div class="kv-row"><span class="kv-k">Format</span><span class="kv-v">${t.ext.toUpperCase()}</span></div>
+        <div class="kv-row"><span class="kv-k">Date added</span><span class="kv-v">${esc(t.dateAdded)}</span></div>
+        <div class="kv-row"><span class="kv-k">Modified</span><span class="kv-v">${esc(t.modified)}</span></div>
+      </div>
+      <div class="kv-card">
+        <div class="section-hd">Audio Technical Details</div>
+        <div class="kv-row"><span class="kv-k">Bit rate</span><span class="kv-v">${esc(t.bitrate)}</span></div>
+        <div class="kv-row"><span class="kv-k">Sample rate</span><span class="kv-v">${esc(t.sampleRate)}</span></div>
+        <div class="kv-row"><span class="kv-k">Bit depth</span><span class="kv-v">${esc(t.bitDepth)}</span></div>
+        <div class="kv-row"><span class="kv-k">Channels</span><span class="kv-v">${esc(t.channels)}</span></div>
+        <div class="kv-row"><span class="kv-k">Duration</span><span class="kv-v">${M.fmtTime(t.duration)}</span></div>
+        <div class="kv-row"><span class="kv-k">Codec</span><span class="kv-v">${esc(t.codec)}</span></div>
+        <div class="kv-row"><span class="kv-k">Tag standard</span><span class="kv-v">${esc(t.tagStd)}</span></div>
+      </div>
+    `;
+  }
+
+  // ================= MAIN APP RENDER =================
+  function renderApp() {
+    const t = getTrack();
+    ensureDraft(t);
+    setTrackHues(t);
+
+    const wrap = document.getElementById('scaleWrapper');
+    if (state.platform === 'desktop') {
+      wrap.innerHTML = `
+        <div class="win-frame">
+          <div class="win-titlebar">
+            <div class="win-brand">
+              <span class="win-logo">♪</span>
+              <span>InfiniteSky — Now Playing Tagger</span>
+            </div>
+            <div class="win-tools">
+              <button class="btn btn-xs" id="winSettingsBtn">⚙ Sources &amp; Folders</button>
+              <button class="btn btn-xs" id="winDetailsBtn">ℹ File Details</button>
+              <div class="win-controls">
+                <span class="win-ctrl">—</span>
+                <span class="win-ctrl">□</span>
+                <span class="win-ctrl close">×</span>
+              </div>
+            </div>
+          </div>
+          <div class="win-body">
+            ${renderLibraryHTML()}
+            ${renderStageHTML()}
+            ${renderRightDrawerHTML()}
+          </div>
+        </div>
+      `;
+    } else {
+      wrap.innerHTML = `
+        <div class="phone-frame">
+          <div class="phone-screen">
+            <div class="phone-status">
+              <span>9:41</span>
+              <span class="phone-notch"></span>
+              <span>5G ▮▮▮ 94%</span>
+            </div>
+            <div class="phone-content">
+              ${state.androidScreen === 'library' ? renderLibraryHTML() : renderStageHTML()}
+            </div>
+            <div class="phone-gesture-bar"><span class="phone-gesture-pill"></span></div>
+          </div>
+        </div>
+      `;
+    }
+
+    wireEvents();
+    fitScale();
+    renderModals();
+  }
+
+  // ================= MODALS & LIGHTBOX =================
+  function renderModals() {
+    const host = document.getElementById('modalHost');
+    const t = getTrack();
+    const d = ensureDraft(t);
+
+    if (state.lightboxOpen) {
+      const art = currentArtDisplay(t, d);
+      const hasDeck = d.artCandidates.length > 1;
+      host.innerHTML = `
+        <div class="modal-backdrop" id="modalBackdrop">
+          <div class="lightbox-card">
+            <div style="width:100%;display:flex;justify-content:space-between;align-items:center;">
+              <strong style="font-size:14px;">Cover Art Preview ${hasDeck ? `(${d.artIdx + 1}/${d.artCandidates.length})` : ''}</strong>
+              <button class="btn btn-xs" id="closeModalBtn">✕ Close</button>
+            </div>
+            <div class="lightbox-img-wrap" id="lbSwipeArea">
+              <img src="${art.uri}" alt="Full cover preview">
+              ${hasDeck ? `
+                <button class="art-chevron prev" id="lbPrev">‹</button>
+                <button class="art-chevron next" id="lbNext">›</button>
+              ` : ''}
+            </div>
+            <div style="font-size:13px;font-weight:700;text-align:center;">${esc(art.badge)}</div>
+            ${art.resize ? `<div class="resize-notice">⚡ Auto-resized to ${art.resize.w}×${art.resize.h} (~${M.fmtKB(art.resize.kb)}) to stay under 2 MB</div>` : ''}
+            <div style="display:flex;gap:8px;">
+              <button class="btn btn-primary" id="lbSelectBtn">✓ Select This Cover</button>
+              <button class="btn" id="closeModalBtn2">Close</button>
+            </div>
+          </div>
+        </div>
+      `;
+      wireModalEvents();
+      return;
+    }
+
+    if (state.pasteUrlModal) {
+      host.innerHTML = `
+        <div class="modal-backdrop" id="modalBackdrop">
+          <div class="modal-card" style="max-width:440px;">
+            <div class="modal-hd"><span>🔗 Paste Album Art URL</span><button class="btn btn-xs" id="closeModalBtn">✕</button></div>
+            <div class="modal-bd">
+              <div class="muted">Enter an image URL (up to 25 MB; validated &amp; auto-resized under 2 MB if needed):</div>
+              <input class="tag-input" id="pasteUrlInput" value="https://coverartarchive.org/release/afterglow-front.jpg">
+            </div>
+            <div class="modal-ft">
+              <button class="btn" id="closeModalBtn2">Cancel</button>
+              <button class="btn btn-primary" id="confirmPasteUrlBtn">Download &amp; Use</button>
+            </div>
+          </div>
+        </div>
+      `;
+      wireModalEvents();
+      return;
+    }
+
+    if (state.confirmMoveModal) {
+      const cur = M.fullPath(t, state.platform);
+      const tgt = M.targetPath(t, d.tags, d.destId, state.platform);
+      host.innerHTML = `
+        <div class="modal-backdrop" id="modalBackdrop">
+          <div class="modal-card" style="max-width:480px;">
+            <div class="modal-hd"><span>📁 Confirm File Move</span><button class="btn btn-xs" id="closeModalBtn">✕</button></div>
+            <div class="modal-bd">
+              <div>This track will be safely written and moved to a different folder:</div>
+              <div class="kv-card">
+                <div class="path-line"><span class="lbl">Current:</span>${esc(cur)}</div>
+                <div class="path-line accent-path"><span class="lbl">Move to:</span>${esc(tgt)}</div>
+              </div>
+              <div class="small muted">Uses 4-step safe write (temp copy → verify → move → delete original).</div>
+            </div>
+            <div class="modal-ft">
+              <button class="btn" id="closeModalBtn2">Cancel</button>
+              <button class="btn btn-primary" id="confirmMoveSaveBtn">Move &amp; Save</button>
+            </div>
+          </div>
+        </div>
+      `;
+      wireModalEvents();
+      return;
+    }
+
+    if (state.missingFieldsModal) {
+      host.innerHTML = `
+        <div class="modal-backdrop" id="modalBackdrop">
+          <div class="modal-card" style="max-width:440px;">
+            <div class="modal-hd"><span>⚠ Missing Title or Artists</span><button class="btn btn-xs" id="closeModalBtn">✕</button></div>
+            <div class="modal-bd">
+              <div>Both <strong>Title</strong> and <strong>Artists</strong> are required to rename the file to <code>&lt;Title&gt; - &lt;Artists&gt;.${t.ext}</code>.</div>
+              <div class="muted">You can go back to fill them in, or save your tags while keeping the current filename (<code>${esc(t.fileName)}</code>).</div>
+            </div>
+            <div class="modal-ft">
+              <button class="btn" id="closeModalBtn2">Go Back &amp; Edit</button>
+              <button class="btn btn-primary" id="saveWithoutRenameBtn">Save Without Renaming</button>
+            </div>
+          </div>
+        </div>
+      `;
+      wireModalEvents();
+      return;
+    }
+
+    if (state.unsavedAction) {
+      host.innerHTML = `
+        <div class="modal-backdrop" id="modalBackdrop">
+          <div class="modal-card" style="max-width:410px;">
+            <div class="modal-hd"><span>Discard unsaved changes?</span><button class="btn btn-xs" id="closeModalBtn">✕</button></div>
+            <div class="modal-bd">
+              <div>You have unsaved edits on <strong>${esc(M.displayTitle(t))}</strong> (${esc(changeSummary(t, d))}).</div>
+            </div>
+            <div class="modal-ft">
+              <button class="btn" id="closeModalBtn2">Keep Editing</button>
+              <button class="btn btn-primary" id="confirmDiscardBtn">Discard</button>
+            </div>
+          </div>
+        </div>
+      `;
+      wireModalEvents();
+      return;
+    }
+
+    if (state.detailsModal) {
+      host.innerHTML = `
+        <div class="modal-backdrop" id="modalBackdrop">
+          <div class="modal-card">
+            <div class="modal-hd"><span>ℹ File Details</span><button class="btn btn-xs" id="closeModalBtn">✕</button></div>
+            <div class="modal-bd">${renderFileDetailsHTML(t)}</div>
+            <div class="modal-ft"><button class="btn btn-primary" id="closeModalBtn2">Done</button></div>
+          </div>
+        </div>
+      `;
+      wireModalEvents();
+      return;
+    }
+
+    if (state.settingsModal) {
+      host.innerHTML = `
+        <div class="modal-backdrop" id="modalBackdrop">
+          <div class="modal-card" style="max-width:560px;">
+            <div class="modal-hd"><span>⚙ Settings, Sources &amp; Smart Rules</span><button class="btn btn-xs" id="closeModalBtn">✕</button></div>
+            <div class="modal-bd">
+              <div class="seg-toggle" id="settingsTabToggle" style="align-self:flex-start;">
+                <button data-stab="sources" class="${state.settingsTab === 'sources' ? 'active' : ''}">Sources &amp; API Keys</button>
+                <button data-stab="folders" class="${state.settingsTab === 'folders' ? 'active' : ''}">Destinations &amp; Smart Rules</button>
+              </div>
+              ${state.settingsTab === 'sources' ? `
+                <div class="small muted">Toggle AcoustID off to test tag-only fallback behavior (FR-8.4).</div>
+                <div style="display:flex;flex-direction:column;gap:7px;">
+                  ${M.providers.map((p, idx) => `
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border-radius:10px;background:var(--surface-2);border:1px solid var(--border);">
+                      <div>
+                        <div style="font-weight:700;font-size:12.5px;">${esc(p.name)} <span class="pill pill-muted">${esc(p.cat)}</span></div>
+                        <div class="small muted">${esc(p.tier)} · ${esc(p.status)}</div>
+                      </div>
+                      <button class="chip ${p.enabled ? 'active' : ''}" data-toggle-prov="${idx}">${p.enabled ? 'Enabled ✓' : 'Disabled'}</button>
+                    </div>
+                  `).join('')}
+                </div>
+              ` : `
+                <div class="section-hd">Preconfigured Destination Folders (${state.platform})</div>
+                <div style="display:flex;flex-direction:column;gap:6px;">
+                  ${M.destinations.filter((x) => x.id !== 'inplace').map((dest) => `
+                    <div class="kv-card" style="padding:8px 10px;">
+                      <div style="font-weight:700;font-size:12.5px;">📁 ${esc(dest.label)}</div>
+                      <div class="small muted" style="font-family:var(--mono);">${esc(dest.path[state.platform])}</div>
+                    </div>
+                  `).join('')}
+                </div>
+                <div class="section-hd" style="margin-top:6px;">Smart Folder Rules (Passive Suggestions)</div>
+                <div style="display:flex;flex-direction:column;gap:5px;">
+                  ${M.rules.map((r) => {
+                    const dest = M.destinations.find((x) => x.id === r.dest);
+                    return `<div class="small" style="padding:6px 10px;border-radius:8px;background:var(--surface-2);">If <strong>${esc(r.field)}</strong> contains <code>${esc(r.contains)}</code> → suggest <strong>📁 ${esc(dest ? dest.label : r.dest)}</strong></div>`;
+                  }).join('')}
+                </div>
+              `}
+            </div>
+            <div class="modal-ft"><button class="btn btn-primary" id="closeModalBtn2">Done</button></div>
+          </div>
+        </div>
+      `;
+      wireModalEvents();
+      return;
+    }
+
+    if (state.helpModal) {
+      host.innerHTML = `
+        <div class="modal-backdrop" id="modalBackdrop">
+          <div class="modal-card" style="max-width:560px;">
+            <div class="modal-hd"><span>❓ Prototype C — Gestures, Shortcuts &amp; Tour</span><button class="btn btn-xs" id="closeModalBtn">✕</button></div>
+            <div class="modal-bd">
+              <div class="kv-card">
+                <div style="font-weight:800;font-size:13px;">Philosophy: Art-first, Listen While You Tag</div>
+                <div class="muted">Every track opens onto an immersive Now Playing stage tinted from its cover hues. Identify, swipe cover art, verify karaoke lyrics, sync timing with one thumb, and save — all without leaving the player.</div>
+              </div>
+              <div class="kv-card">
+                <div class="section-hd">Happy-Path Interaction Count</div>
+                <div class="kv-row"><span class="kv-k">Desktop (Windows)</span><span class="kv-v"><strong>4 actions</strong> (Select → ✨ Identify → ✓ Apply → Save)</span></div>
+                <div class="kv-row"><span class="kv-k">Android (Mobile)</span><span class="kv-v"><strong>4 taps</strong> (Tap track → ✨ Identify → ✓ Apply → Save)</span></div>
+                <div class="small muted">Applying a match automatically loads Cover Art &amp; Karaoke Lyrics in the background!</div>
+              </div>
+              <div class="kv-card">
+                <div class="section-hd">Gestures &amp; Shortcuts</div>
+                <div class="kv-row"><span class="kv-k">Swipe cover / <span class="kbd">←</span> <span class="kbd">→</span></span><span class="kv-v">Cycle cover art candidates</span></div>
+                <div class="kv-row"><span class="kv-k">Tap cover / ⤢</span><span class="kv-v">Full-screen swipeable lightbox</span></div>
+                <div class="kv-row"><span class="kv-k">Right-click / ⋯ on cover</span><span class="kv-v">Paste URL, Paste Image, Local, Keep, Remove</span></div>
+                <div class="kv-row"><span class="kv-k"><span class="kbd">Space</span></span><span class="kv-v">Play / Pause audio preview</span></div>
+                <div class="kv-row"><span class="kv-k"><span class="kbd">Enter</span></span><span class="kv-v">Apply top Identify match</span></div>
+                <div class="kv-row"><span class="kv-k"><span class="kbd">Ctrl+F</span> / <span class="kbd">Ctrl+S</span> / <span class="kbd">F5</span></span><span class="kv-v">Search / Save / Refresh</span></div>
+                <div class="kv-row"><span class="kv-k"><span class="kbd">Esc</span></span><span class="kv-v">Close overlays &amp; menus</span></div>
+              </div>
+            </div>
+            <div class="modal-ft"><button class="btn btn-primary" id="closeModalBtn2">Got it</button></div>
+          </div>
+        </div>
+      `;
+      wireModalEvents();
+      return;
+    }
+
+    host.innerHTML = '';
+  }
+
+  // ================= EVENT WIRING =================
+  function wireSwipe(el, onLeft, onRight, onTap, onLongPress) {
+    if (!el) return;
+    let startX = 0, dx = 0, active = false, moved = false, longFired = false, lpTimer = null;
+    el.addEventListener('pointerdown', (e) => {
+      if (e.target.closest('button') || e.target.closest('.art-menu')) return;
+      active = true; moved = false; longFired = false; startX = e.clientX; dx = 0;
+      el.setPointerCapture && el.setPointerCapture(e.pointerId);
+      if (onLongPress) {
+        clearTimeout(lpTimer);
+        lpTimer = setTimeout(() => {
+          if (active && !moved) { longFired = true; active = false; onLongPress(); }
+        }, 520);
+      }
+    });
+    el.addEventListener('pointermove', (e) => {
+      if (!active) return;
+      dx = e.clientX - startX;
+      if (Math.abs(dx) > 8) { moved = true; clearTimeout(lpTimer); }
+      const img = el.querySelector('img');
+      if (img && moved) img.style.transform = `translateX(${dx * 0.35}px) rotate(${dx * 0.02}deg)`;
+    });
+    const finish = () => {
+      clearTimeout(lpTimer);
+      if (!active) return;
+      active = false;
+      const img = el.querySelector('img');
+      if (img) img.style.transform = '';
+      if (longFired) return;
+      if (dx < -42) onLeft();
+      else if (dx > 42) onRight();
+      else if (!moved && onTap) onTap();
+    };
+    el.addEventListener('pointerup', finish);
+    el.addEventListener('pointercancel', finish);
+  }
+
+  function wireEvents() {
+    const t = getTrack();
+    const d = ensureDraft(t);
+    const byId = (id) => document.getElementById(id);
+
+    // Window header actions
+    if (byId('winSettingsBtn')) byId('winSettingsBtn').onclick = () => { state.settingsModal = true; renderModals(); };
+    if (byId('winDetailsBtn')) byId('winDetailsBtn').onclick = () => { state.rightTab = 'details'; renderApp(); };
+    if (byId('androidSettingsBtn')) byId('androidSettingsBtn').onclick = () => { state.settingsModal = true; renderModals(); };
+    if (byId('stageSettingsBtn')) byId('stageSettingsBtn').onclick = () => { state.settingsModal = true; renderModals(); };
+    if (byId('stageDetailsBtn')) byId('stageDetailsBtn').onclick = () => { state.detailsModal = true; renderModals(); };
+    if (byId('androidBackBtn')) byId('androidBackBtn').onclick = () => {
+      guardUnsaved(() => { state.androidScreen = 'library'; renderApp(); });
+    };
+
+    // Library controls (search NEVER loses focus)
+    const searchInp = byId('libSearchInput');
+    if (searchInp) {
+      searchInp.addEventListener('input', () => {
+        state.filter.q = searchInp.value;
+        const clr = byId('libSearchClear');
+        if (clr) clr.classList.toggle('show', !!searchInp.value);
+        const tracks = M.queryLibrary(state.filter);
+        const listEl = byId('libListContainer');
+        const cntEl = byId('libCount');
+        if (cntEl) cntEl.textContent = tracks.length;
+        if (listEl) {
+          listEl.innerHTML = renderLibraryItemsHTML(tracks);
+          wireLibraryItemClicks();
+        }
+      });
+    }
+    if (byId('libSearchClear')) byId('libSearchClear').onclick = () => {
+      state.filter.q = '';
+      renderApp();
+      const s = byId('libSearchInput');
+      if (s) s.focus();
+    };
+    if (byId('libViewBtn')) byId('libViewBtn').onclick = () => {
+      state.libView = state.libView === 'list' ? 'grid' : 'list';
+      renderApp();
+    };
+    if (byId('libRefreshBtn')) byId('libRefreshBtn').onclick = () => {
+      toast('Library refreshed — incremental scan up to date ✓');
+    };
+    document.querySelectorAll('[data-fmt]').forEach((b) => {
+      b.onclick = () => { state.filter.format = b.dataset.fmt; renderApp(); };
+    });
+    if (byId('libSortSelect')) byId('libSortSelect').onchange = (e) => {
+      state.filter.sort = e.target.value;
+      renderApp();
+    };
+    wireLibraryItemClicks();
+
+    // Stage mode toggle
+    document.querySelectorAll('[data-smode]').forEach((b) => {
+      b.onclick = () => {
+        state.stageMode = b.dataset.smode;
+        if (state.stageMode === 'lyrics' && !d.lyrics.candidates.length && !d.lyrics.text) {
+          runSearchLyrics(false, false);
+        }
+        renderApp();
+      };
+    });
+
+    // Cover Art gestures & actions
+    const artFrame = byId('artFrame');
+    if (artFrame) {
+      wireSwipe(artFrame, () => cycleArt(1), () => cycleArt(-1), () => {
+        state.artMenuOpen = false;
+        state.lightboxOpen = true;
+        renderModals();
+      }, () => {
+        state.artMenuOpen = true;
+        renderApp();
+      });
+      artFrame.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        state.artMenuOpen = !state.artMenuOpen;
+        renderApp();
+      });
+    }
+    if (byId('artExpandBtn')) byId('artExpandBtn').onclick = (e) => { e.stopPropagation(); state.lightboxOpen = true; renderModals(); };
+    if (byId('artMenuBtn')) byId('artMenuBtn').onclick = (e) => { e.stopPropagation(); state.artMenuOpen = !state.artMenuOpen; renderApp(); };
+    if (byId('artPrevBtn')) byId('artPrevBtn').onclick = (e) => { e.stopPropagation(); cycleArt(-1); };
+    if (byId('artNextBtn')) byId('artNextBtn').onclick = (e) => { e.stopPropagation(); cycleArt(1); };
+    document.querySelectorAll('[data-artidx]').forEach((el) => {
+      el.onclick = () => {
+        const idx = parseInt(el.dataset.artidx, 10);
+        if (d.artCandidates[idx]) {
+          d.artIdx = idx;
+          d.artChoice = d.artCandidates[idx];
+          renderApp();
+        }
+      };
+    });
+    document.querySelectorAll('[data-artact]').forEach((btn) => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        const act = btn.dataset.artact;
+        state.artMenuOpen = false;
+        if (act === 'find') runFindArt(false);
+        else if (act === 'url') { state.pasteUrlModal = true; renderModals(); }
+        else if (act === 'image') addPastedArt('image');
+        else if (act === 'local') addPastedArt('local');
+        else if (act === 'keep') { d.artChoice = 'keep'; renderApp(); toast('Keeping original embedded art'); }
+        else if (act === 'remove') { d.artChoice = 'remove'; renderApp(); toast('Art marked for removal on save'); }
+      };
+    });
+
+    // Player scrubber
+    if (byId('playerPlayBtn')) byId('playerPlayBtn').onclick = () => player.toggle();
+    if (byId('skipBackBtn')) byId('skipBackBtn').onclick = () => player.skip(-5);
+    if (byId('skipFwdBtn')) byId('skipFwdBtn').onclick = () => player.skip(5);
+    if (byId('playerScrub')) byId('playerScrub').addEventListener('input', (e) => player.seek(parseFloat(e.target.value)));
+
+    // Stage CTA buttons
+    if (byId('identifyBtn')) byId('identifyBtn').onclick = () => runIdentify();
+    if (byId('findArtBtn')) byId('findArtBtn').onclick = () => runFindArt(false);
+    if (byId('openLyricsBtn')) byId('openLyricsBtn').onclick = () => {
+      state.stageMode = 'lyrics';
+      if (!d.lyrics.candidates.length) runSearchLyrics(false, false);
+      renderApp();
+    };
+
+    // Identify candidates & manual search
+    if (byId('toggleManualIdBtn')) byId('toggleManualIdBtn').onclick = () => { d.identify.manualOpen = !d.identify.manualOpen; renderApp(); };
+    if (byId('dismissIdBtn')) byId('dismissIdBtn').onclick = () => { d.identify.matches = []; d.identify.manualOpen = false; renderApp(); };
+    if (byId('manTitle')) byId('manTitle').oninput = (e) => { d.identify.manualQ.title = e.target.value; };
+    if (byId('manArtist')) byId('manArtist').oninput = (e) => { d.identify.manualQ.artist = e.target.value; };
+    if (byId('manAlbum')) byId('manAlbum').oninput = (e) => { d.identify.manualQ.album = e.target.value; };
+    if (byId('runManualIdBtn')) byId('runManualIdBtn').onclick = () => runManualIdentify();
+    document.querySelectorAll('[data-apply-match]').forEach((b) => {
+      b.onclick = () => {
+        const m = d.identify.matches[parseInt(b.dataset.applyMatch, 10)];
+        if (m) applyMatch(m);
+      };
+    });
+
+    // Inline metadata inputs (NO re-render while typing!)
+    document.querySelectorAll('[data-fkey]').forEach((inp) => {
+      const key = inp.dataset.fkey;
+      const sugKind = inp.dataset.sug;
+      inp.addEventListener('input', () => {
+        d.tags[key] = inp.value;
+        updateFieldDiffDOM(key);
+        if (sugKind) showSuggestDOM(key, sugKind);
+      });
+      if (sugKind) {
+        inp.addEventListener('focus', () => showSuggestDOM(key, sugKind));
+        inp.addEventListener('blur', () => {
+          setTimeout(() => {
+            const box = byId('sug-' + key);
+            if (box) box.classList.remove('open');
+          }, 120);
+        });
+      }
+    });
+    document.querySelectorAll('[data-revert]').forEach((b) => {
+      b.onclick = () => {
+        const key = b.dataset.revert;
+        d.tags[key] = t.origTags[key] || '';
+        const inp = byId('inp-' + key);
+        if (inp) inp.value = d.tags[key];
+        updateFieldDiffDOM(key);
+      };
+    });
+    if (byId('toggleCreditsBtn')) byId('toggleCreditsBtn').onclick = () => {
+      state.creditsExpanded = !state.creditsExpanded;
+      renderApp();
+    };
+
+    // Karaoke / Sync / Edit Lyrics
+    document.querySelectorAll('[data-lsub]').forEach((b) => {
+      b.onclick = () => {
+        if (b.disabled) return;
+        if (state.lyricsSubMode === 'sync' && b.dataset.lsub !== 'sync') {
+          commitLyricsOffsetToText(d);
+        }
+        state.lyricsSubMode = b.dataset.lsub;
+        renderApp();
+      };
+    });
+    const kWrap = byId('karaokeLines');
+    if (kWrap) {
+      let wheelTimer = null;
+      kWrap.addEventListener('wheel', () => {
+        if (!d.lyrics.userScrolled) {
+          d.lyrics.userScrolled = true;
+          clearTimeout(wheelTimer);
+          wheelTimer = setTimeout(() => renderApp(), 120);
+        }
+      }, { passive: true });
+      kWrap.querySelectorAll('.k-line').forEach((lineEl) => {
+        lineEl.onclick = () => {
+          const idx = parseInt(lineEl.dataset.kidx, 10);
+          const kt = parseFloat(lineEl.dataset.kt);
+          d.lyrics.targetLineIdx = idx;
+          if (!isNaN(kt)) {
+            player.seek(kt);
+            if (!player.playing) player.play();
+          }
+          if (state.lyricsSubMode === 'sync') renderApp();
+        };
+      });
+    }
+    if (byId('backToLineBtn')) byId('backToLineBtn').onclick = () => {
+      d.lyrics.userScrolled = false;
+      renderApp();
+    };
+    if (byId('emptySearchLyricsBtn')) byId('emptySearchLyricsBtn').onclick = () => runSearchLyrics(false, false);
+    if (byId('searchLyricsNowBtn')) byId('searchLyricsNowBtn').onclick = () => runSearchLyrics(false, false);
+    if (byId('lyricsManualToggleBtn')) byId('lyricsManualToggleBtn').onclick = () => { d.lyrics.manualOpen = !d.lyrics.manualOpen; renderApp(); };
+    if (byId('lyrManTitle')) byId('lyrManTitle').oninput = (e) => { d.lyrics.manualQ.title = e.target.value; };
+    if (byId('lyrManArtist')) byId('lyrManArtist').oninput = (e) => { d.lyrics.manualQ.artist = e.target.value; };
+    if (byId('lyrManGoBtn')) byId('lyrManGoBtn').onclick = () => {
+      d.lyrics.manualOpen = false;
+      runSearchLyrics(true, false);
+    };
+    if (byId('lyricsRefreshBtn')) byId('lyricsRefreshBtn').onclick = () => runSearchLyrics(true, false);
+    if (byId('lyricsKeepBtn')) byId('lyricsKeepBtn').onclick = () => {
+      d.lyrics.text = d.lyrics.origText;
+      d.lyrics.offsetMs = 0;
+      d.lyrics.selectedCandId = null;
+      renderApp();
+      toast('Restored original embedded lyrics');
+    };
+    if (byId('lyricsLangInput')) byId('lyricsLangInput').oninput = (e) => { d.lyrics.lang = e.target.value.toLowerCase(); };
+    document.querySelectorAll('[data-lfilt]').forEach((b) => {
+      b.onclick = () => { d.lyrics.filter = b.dataset.lfilt; renderApp(); };
+    });
+    document.querySelectorAll('[data-lcand]').forEach((b) => {
+      b.onclick = () => {
+        const c = d.lyrics.candidates.find((x) => x.id === b.dataset.lcand);
+        if (c) selectLyricsCandidate(c, false);
+      };
+    });
+    if (byId('applyCreditsBtn')) byId('applyCreditsBtn').onclick = () => applyLyricsCredits();
+    if (byId('dismissCreditsBtn')) byId('dismissCreditsBtn').onclick = () => { d.lyrics.creditsBanner = null; renderApp(); };
+
+    // Sync controls
+    if (byId('syncNowBtn')) byId('syncNowBtn').onclick = () => {
+      const base = M.parseLRC(d.lyrics.text).lines;
+      const line = base[d.lyrics.targetLineIdx] || base[0];
+      if (!line || line.t == null) return;
+      const newOff = Math.round(((player.t - line.t) * 1000) / 10) * 10;
+      d.lyrics.offsetMs = newOff;
+      player.seek(Math.max(0, player.t - 2));
+      player.play();
+      renderApp();
+      toast(`Aligned offset to ${newOff > 0 ? '+' : ''}${newOff} ms (rewound 2s)`);
+    };
+    if (byId('nudgeMinusBtn')) byId('nudgeMinusBtn').onclick = () => { d.lyrics.offsetMs -= 100; renderApp(); };
+    if (byId('nudgePlusBtn')) byId('nudgePlusBtn').onclick = () => { d.lyrics.offsetMs += 100; renderApp(); };
+    if (byId('syncResetBtn')) byId('syncResetBtn').onclick = () => { d.lyrics.offsetMs = 0; renderApp(); };
+    if (byId('syncSlider')) byId('syncSlider').oninput = (e) => { d.lyrics.offsetMs = parseInt(e.target.value, 10); renderApp(); };
+    if (byId('customOffsetInput')) byId('customOffsetInput').onchange = (e) => {
+      d.lyrics.offsetMs = parseInt(e.target.value, 10) || 0;
+      renderApp();
+    };
+
+    // Lyrics text editor
+    const ta = byId('lyricsTextarea');
+    if (ta) {
+      ta.addEventListener('input', () => {
+        d.lyrics.text = ta.value;
+        updateSavePillDOM();
+        const prev = byId('edLivePrevBox');
+        if (prev) {
+          prev.innerHTML = M.parseLRC(ta.value).lines.map((l) => `<div>${l.t != null ? `<span class="muted">[${M.fmtLrcTime(l.t)}]</span> ` : ''}${esc(l.text)}</div>`).join('') || '<span class="muted">Empty</span>';
+        }
+      });
+    }
+    if (byId('edStampBtn')) byId('edStampBtn').onclick = () => {
+      const stamp = `[${M.fmtLrcTime(player.t)}] `;
+      if (ta) {
+        const pos = ta.selectionStart || 0;
+        const lineStart = ta.value.lastIndexOf('\n', pos - 1) + 1;
+        ta.value = ta.value.slice(0, lineStart) + stamp + ta.value.slice(lineStart);
+        d.lyrics.text = ta.value;
+        updateSavePillDOM();
+        toast('Stamped ' + stamp.trim());
+      }
+    };
+    if (byId('edNormBtn')) byId('edNormBtn').onclick = () => { d.lyrics.text = M.normalizeLRC(d.lyrics.text); renderApp(); toast('Normalized LRC timestamps'); };
+    if (byId('edStripBtn')) byId('edStripBtn').onclick = () => { d.lyrics.text = M.stripTimestamps(d.lyrics.text); renderApp(); toast('Stripped timestamps'); };
+    if (byId('edCopyBtn')) byId('edCopyBtn').onclick = () => { navigator.clipboard && navigator.clipboard.writeText(d.lyrics.text).catch(() => {}); toast('Copied lyrics to clipboard'); };
+    if (byId('edPasteBtn')) byId('edPasteBtn').onclick = () => {
+      d.lyrics.text = `[00:12.40] Pasted verse from clipboard\n[00:18.90] Second line synced cleanly`;
+      renderApp();
+      toast('Pasted lyrics from clipboard');
+    };
+    if (byId('edRevertBtn')) byId('edRevertBtn').onclick = () => { d.lyrics.text = d.lyrics.origText; renderApp(); toast('Reverted lyrics text'); };
+    if (byId('edPreviewBtn')) byId('edPreviewBtn').onclick = () => { state.editLivePreview = !state.editLivePreview; renderApp(); };
+
+    // Floating Save Pill
+    if (byId('toggleSaveExpand')) byId('toggleSaveExpand').onclick = () => { state.saveExpanded = !state.saveExpanded; renderApp(); };
+    if (byId('saveNowBtn')) byId('saveNowBtn').onclick = () => triggerSave();
+    document.querySelectorAll('[data-pickdest]').forEach((b) => {
+      b.onclick = () => { d.destId = b.dataset.pickdest; renderApp(); };
+    });
+
+    // Right Drawer (Desktop)
+    document.querySelectorAll('[data-rtab]').forEach((b) => {
+      b.onclick = () => { state.rightTab = b.dataset.rtab; renderApp(); };
+    });
+    if (byId('rightIdentifyBtn')) byId('rightIdentifyBtn').onclick = () => runIdentify();
+    if (byId('rightManualBtn')) byId('rightManualBtn').onclick = () => { d.identify.manualOpen = true; renderApp(); };
+    if (byId('rightFindArtBtn')) byId('rightFindArtBtn').onclick = () => runFindArt(false);
+    if (byId('rightKaraokeBtn')) byId('rightKaraokeBtn').onclick = () => { state.stageMode = 'lyrics'; state.lyricsSubMode = 'karaoke'; renderApp(); };
+    if (byId('rightSyncBtn')) byId('rightSyncBtn').onclick = () => { state.stageMode = 'lyrics'; state.lyricsSubMode = 'sync'; renderApp(); };
+    if (byId('rightEditLyrBtn')) byId('rightEditLyrBtn').onclick = () => { state.stageMode = 'lyrics'; state.lyricsSubMode = 'edit'; renderApp(); };
+    if (byId('rightFetchLyrBtn')) byId('rightFetchLyrBtn').onclick = () => runSearchLyrics(true, false);
+  }
+
+  function wireLibraryItemClicks() {
+    document.querySelectorAll('[data-tid]').forEach((el) => {
+      el.onclick = () => selectTrack(el.dataset.tid, true);
+    });
+  }
+
+  function closeAllModals() {
+    state.lightboxOpen = false;
+    state.pasteUrlModal = false;
+    state.confirmMoveModal = false;
+    state.missingFieldsModal = false;
+    state.unsavedAction = null;
+    state.detailsModal = false;
+    state.settingsModal = false;
+    state.helpModal = false;
+    state.artMenuOpen = false;
+    renderModals();
+  }
+
+  function wireModalEvents() {
+    const byId = (id) => document.getElementById(id);
+    if (byId('modalBackdrop')) byId('modalBackdrop').onclick = (e) => { if (e.target.id === 'modalBackdrop') closeAllModals(); };
+    if (byId('closeModalBtn')) byId('closeModalBtn').onclick = closeAllModals;
+    if (byId('closeModalBtn2')) byId('closeModalBtn2').onclick = closeAllModals;
+
+    if (byId('lbPrev')) byId('lbPrev').onclick = () => cycleArt(-1);
+    if (byId('lbNext')) byId('lbNext').onclick = () => cycleArt(1);
+    if (byId('lbSelectBtn')) byId('lbSelectBtn').onclick = () => { closeAllModals(); toast('Cover selected ✓'); };
+    wireSwipe(byId('lbSwipeArea'), () => cycleArt(1), () => cycleArt(-1));
+
+    if (byId('confirmPasteUrlBtn')) byId('confirmPasteUrlBtn').onclick = () => addPastedArt('url');
+    if (byId('confirmMoveSaveBtn')) byId('confirmMoveSaveBtn').onclick = () => executeSave();
+    if (byId('saveWithoutRenameBtn')) byId('saveWithoutRenameBtn').onclick = () => executeSave();
+    if (byId('confirmDiscardBtn')) byId('confirmDiscardBtn').onclick = () => {
+      const fn = state.unsavedAction;
+      resetDraft(getTrack());
+      state.unsavedAction = null;
+      renderModals();
+      if (fn) fn();
+    };
+    document.querySelectorAll('[data-stab]').forEach((b) => {
+      b.onclick = () => { state.settingsTab = b.dataset.stab; renderModals(); };
+    });
+    document.querySelectorAll('[data-toggle-prov]').forEach((b) => {
+      b.onclick = () => {
+        const p = M.providers[parseInt(b.dataset.toggleProv, 10)];
+        if (p) {
+          p.enabled = !p.enabled;
+          renderModals();
+          toast(`${p.name} ${p.enabled ? 'enabled' : 'disabled'}`);
+        }
+      };
+    });
+  }
+
+  // ================= RESPONSIVE SCALE-TO-FIT =================
+  function fitScale() {
+    const host = document.getElementById('viewportHost');
+    const wrap = document.getElementById('scaleWrapper');
+    if (!host || !wrap) return;
+    const targetW = state.platform === 'desktop' ? 1280 : 390;
+    const targetH = state.platform === 'desktop' ? 800 : 844;
+    const availW = host.clientWidth - 28;
+    const availH = host.clientHeight - 28;
+    const scale = Math.min(1, availW / targetW, availH / targetH);
+    wrap.style.transform = `scale(${scale.toFixed(4)})`;
+  }
+  window.addEventListener('resize', fitScale);
+
+  // ================= TOP CHROME & GLOBAL SHORTCUTS =================
+  document.querySelectorAll('#platformToggle button').forEach((b) => {
+    b.onclick = () => {
+      state.platform = b.dataset.plat;
+      document.querySelectorAll('#platformToggle button').forEach((x) => x.classList.toggle('active', x === b));
+      renderApp();
+    };
+  });
+  document.getElementById('themeBtn').onclick = () => {
+    state.theme = state.theme === 'dark' ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-theme', state.theme);
+    document.getElementById('themeBtn').textContent = state.theme === 'dark' ? '🌙 Dark' : '☀ Light';
+  };
+  document.getElementById('helpBtn').onclick = () => {
+    state.helpModal = true;
+    renderModals();
+  };
+
+  window.addEventListener('keydown', (e) => {
+    const tag = (document.activeElement && document.activeElement.tagName) || '';
+    const typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+
+    if (e.key === 'Escape') { closeAllModals(); return; }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') {
+      e.preventDefault();
+      const s = document.getElementById('libSearchInput');
+      if (s) s.focus();
+      return;
+    }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+      e.preventDefault();
+      triggerSave();
+      return;
+    }
+    if (e.key === 'F5') {
+      e.preventDefault();
+      toast('Library refreshed — incremental scan up to date ✓');
+      return;
+    }
+    if (typing) return;
+
+    if (e.key === ' ') {
+      e.preventDefault();
+      player.toggle();
+    } else if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      cycleArt(-1);
+    } else if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      cycleArt(1);
+    } else if (e.key === 'Enter') {
+      const d = ensureDraft(getTrack());
+      if (d.identify.matches.length && !state.lightboxOpen && !state.confirmMoveModal) {
+        e.preventDefault();
+        applyMatch(d.identify.matches[0]);
+      }
+    }
+  });
+
+  // ================= BOOT =================
+  const initTrack = getTrack();
+  player.load(initTrack.duration);
+  renderApp();
+})();
+</script>
+</body>
+</html>

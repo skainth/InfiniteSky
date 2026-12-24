@@ -1,0 +1,2880 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Prototype B — InfiniteSky Workbench (Inline Inspector)</title>
+<script src="shared/mock.js"></script>
+<style>
+  :root {
+    --font-sans: 'Segoe UI Variable', 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif;
+    --font-mono: 'Cascadia Mono', 'JetBrains Mono', Consolas, ui-monospace, monospace;
+    --radius-sm: 6px;
+    --radius-md: 10px;
+    --radius-lg: 14px;
+    --transition: 140ms cubic-bezier(.2,.8,.2,1);
+  }
+
+  [data-theme="dark"] {
+    --bg-stage: #080b10;
+    --bg-chrome: #0f141c;
+    --bg-app: #11161f;
+    --bg-panel: #161c27;
+    --bg-surface: #1c2432;
+    --bg-surface-2: #232d3f;
+    --bg-hover: #242f42;
+    --bg-input: #0e131b;
+    --border: #263143;
+    --border-strong: #35445c;
+    --text: #e6edf7;
+    --text-muted: #93a3b8;
+    --text-dim: #64748b;
+    --accent: #14b8a6;
+    --accent-hover: #2dd4bf;
+    --accent-soft: rgba(20, 184, 166, 0.14);
+    --accent-border: rgba(20, 184, 166, 0.45);
+    --accent-text: #042f2e;
+    --ok: #22c55e;
+    --ok-soft: rgba(34, 197, 94, 0.14);
+    --warn: #f59e0b;
+    --warn-soft: rgba(245, 158, 11, 0.15);
+    --err: #ef4444;
+    --err-soft: rgba(239, 68, 68, 0.15);
+    --info: #38bdf8;
+    --info-soft: rgba(56, 189, 248, 0.14);
+    --shadow-win: 0 24px 70px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(255, 255, 255, 0.06);
+    --shadow-pop: 0 12px 32px rgba(0, 0, 0, 0.55);
+  }
+
+  [data-theme="light"] {
+    --bg-stage: #e4e9f0;
+    --bg-chrome: #ffffff;
+    --bg-app: #f6f8fb;
+    --bg-panel: #ffffff;
+    --bg-surface: #f1f5f9;
+    --bg-surface-2: #e6edf5;
+    --bg-hover: #e9f0f7;
+    --bg-input: #ffffff;
+    --border: #d8e1ec;
+    --border-strong: #b8c7d9;
+    --text: #0f172a;
+    --text-muted: #475569;
+    --text-dim: #7b8ca3;
+    --accent: #0d9488;
+    --accent-hover: #0f766e;
+    --accent-soft: rgba(13, 148, 136, 0.11);
+    --accent-border: rgba(13, 148, 136, 0.45);
+    --accent-text: #ffffff;
+    --ok: #16a34a;
+    --ok-soft: rgba(22, 163, 74, 0.12);
+    --warn: #d97706;
+    --warn-soft: rgba(217, 119, 6, 0.13);
+    --err: #dc2626;
+    --err-soft: rgba(220, 38, 38, 0.12);
+    --info: #0284c7;
+    --info-soft: rgba(2, 132, 199, 0.12);
+    --shadow-win: 0 20px 60px rgba(15, 23, 42, 0.18), 0 0 0 1px rgba(15, 23, 42, 0.08);
+    --shadow-pop: 0 12px 30px rgba(15, 23, 42, 0.16);
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; height: 100%; width: 100%;
+    font-family: var(--font-sans);
+    background: var(--bg-stage);
+    color: var(--text);
+    font-size: 13px;
+    line-height: 1.4;
+    overflow: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Custom scrollbars */
+  ::-webkit-scrollbar { width: 7px; height: 7px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 99px; }
+  ::-webkit-scrollbar-thumb:hover { background: var(--text-dim); }
+
+  button, input, select, textarea { font-family: inherit; font-size: inherit; color: inherit; }
+  button { cursor: pointer; }
+  .mono { font-family: var(--font-mono); }
+  .muted { color: var(--text-muted); }
+  .dim { color: var(--text-dim); }
+  .truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .hidden { display: none !important; }
+
+  /* Prototype Chrome Bar */
+  .proto-chrome {
+    height: 46px;
+    background: var(--bg-chrome);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 16px;
+    gap: 12px;
+    user-select: none;
+    z-index: 50;
+  }
+  .proto-brand {
+    display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 13px;
+  }
+  .proto-badge {
+    background: var(--accent-soft); color: var(--accent); border: 1px solid var(--accent-border);
+    padding: 2px 7px; border-radius: 99px; font-size: 11px; font-weight: 600;
+  }
+  .seg-group {
+    display: inline-flex; background: var(--bg-surface); border: 1px solid var(--border);
+    border-radius: 8px; padding: 2px; gap: 2px;
+  }
+  .seg-btn {
+    border: none; background: transparent; color: var(--text-muted);
+    padding: 4px 12px; border-radius: 6px; font-size: 12px; font-weight: 600;
+    transition: var(--transition);
+  }
+  .seg-btn:hover { color: var(--text); }
+  .seg-btn.active {
+    background: var(--accent); color: var(--accent-text);
+  }
+  .chrome-actions { display: flex; align-items: center; gap: 8px; }
+
+  /* Buttons */
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+    padding: 5px 10px; border-radius: var(--radius-sm);
+    border: 1px solid var(--border); background: var(--bg-surface); color: var(--text);
+    font-size: 12px; font-weight: 500; transition: var(--transition); white-space: nowrap;
+  }
+  .btn:hover:not(:disabled) { background: var(--bg-hover); border-color: var(--border-strong); }
+  .btn:disabled { opacity: 0.42; cursor: not-allowed; }
+  .btn-primary {
+    background: var(--accent); border-color: var(--accent); color: var(--accent-text); font-weight: 600;
+  }
+  .btn-primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
+  .btn-ghost { background: transparent; border-color: transparent; color: var(--text-muted); }
+  .btn-ghost:hover:not(:disabled) { background: var(--bg-hover); color: var(--text); border-color: transparent; }
+  .btn-danger { color: var(--err); border-color: rgba(239,68,68,0.35); background: var(--err-soft); }
+  .btn-danger:hover:not(:disabled) { background: rgba(239,68,68,0.24); }
+  .btn-sm { padding: 3px 7px; font-size: 11.5px; }
+  .btn-xs { padding: 2px 6px; font-size: 11px; }
+  .btn-icon { width: 28px; height: 28px; padding: 0; }
+  .btn-active { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); font-weight: 600; }
+
+  kbd {
+    display: inline-block; padding: 1px 5px; font-family: var(--font-mono); font-size: 10.5px;
+    background: var(--bg-surface-2); border: 1px solid var(--border-strong); border-radius: 4px;
+    color: var(--text-muted); line-height: 1.3;
+  }
+
+  /* Stage */
+  #stage {
+    height: calc(100vh - 46px);
+    width: 100vw;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 14px;
+    overflow: hidden;
+    position: relative;
+  }
+
+  /* ==================== DESKTOP WINDOW FRAME ==================== */
+  .win-frame {
+    width: 1280px;
+    height: 800px;
+    max-width: 100%;
+    max-height: 100%;
+    background: var(--bg-app);
+    border-radius: 12px;
+    box-shadow: var(--shadow-win);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    transform-origin: center center;
+  }
+  .win-titlebar {
+    height: 36px;
+    background: var(--bg-panel);
+    border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 12px;
+    user-select: none;
+    flex-shrink: 0;
+  }
+  .win-title-left { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 600; }
+  .win-logo {
+    width: 18px; height: 18px; border-radius: 5px;
+    background: linear-gradient(135deg, var(--accent), #0284c7);
+    display: flex; align-items: center; justify-content: center;
+    color: #fff; font-size: 11px; font-weight: 700;
+  }
+  .win-title-mid {
+    display: flex; align-items: center; gap: 6px;
+    background: var(--bg-input); border: 1px solid var(--border);
+    border-radius: 6px; padding: 3px 10px; font-size: 11.5px; color: var(--text-muted);
+    cursor: pointer; min-width: 240px; justify-content: space-between;
+  }
+  .win-title-mid:hover { border-color: var(--accent-border); color: var(--text); }
+  .win-controls { display: flex; align-items: center; gap: 2px; }
+  .win-ctrl {
+    width: 34px; height: 26px; border: none; background: transparent; color: var(--text-muted);
+    border-radius: 4px; font-size: 12px; display: flex; align-items: center; justify-content: center;
+  }
+  .win-ctrl:hover { background: var(--bg-hover); color: var(--text); }
+  .win-ctrl.close:hover { background: #e81123; color: #fff; }
+
+  .desktop-body {
+    flex: 1; display: flex; min-height: 0; overflow: hidden;
+  }
+
+  /* Left Column: Library */
+  .col-lib {
+    width: 290px; flex-shrink: 0;
+    background: var(--bg-panel);
+    border-right: 1px solid var(--border);
+    display: flex; flex-direction: column; min-height: 0;
+  }
+  .lib-top {
+    padding: 10px; border-bottom: 1px solid var(--border);
+    display: flex; flex-direction: column; gap: 7px; flex-shrink: 0;
+  }
+  .search-row { display: flex; gap: 6px; align-items: center; }
+  .input {
+    width: 100%; background: var(--bg-input); border: 1px solid var(--border);
+    border-radius: var(--radius-sm); padding: 5px 8px; color: var(--text);
+    outline: none; transition: border-color var(--transition);
+  }
+  .input:focus { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+  .input-sm { padding: 4px 7px; font-size: 12px; }
+
+  .filter-row { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+  .chip {
+    padding: 2px 7px; border-radius: 5px; border: 1px solid var(--border);
+    background: var(--bg-surface); color: var(--text-muted); font-size: 11px; font-weight: 500;
+  }
+  .chip:hover { color: var(--text); border-color: var(--border-strong); }
+  .chip.active { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); font-weight: 600; }
+
+  .sort-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 11px; }
+  .select {
+    background: var(--bg-input); border: 1px solid var(--border); border-radius: 5px;
+    padding: 3px 6px; font-size: 11.5px; color: var(--text); outline: none;
+  }
+  .select:focus { border-color: var(--accent); }
+
+  .lib-list { flex: 1; overflow-y: auto; padding: 6px; display: flex; flex-direction: column; gap: 3px; }
+  .track-row {
+    display: flex; gap: 9px; padding: 7px 8px; border-radius: 8px;
+    border: 1px solid transparent; cursor: pointer; transition: var(--transition);
+    align-items: center;
+  }
+  .track-row:hover { background: var(--bg-hover); }
+  .track-row.selected {
+    background: var(--accent-soft); border-color: var(--accent-border);
+  }
+  .track-thumb {
+    width: 40px; height: 40px; border-radius: 6px; object-fit: cover; flex-shrink: 0;
+    background: var(--bg-surface); border: 1px solid var(--border);
+  }
+  .track-info { flex: 1; min-width: 0; }
+  .track-title-line { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+  .track-title { font-weight: 600; font-size: 12.5px; }
+  .track-sub { font-size: 11px; color: var(--text-muted); display: flex; align-items: center; gap: 5px; margin-top: 1px; }
+  .pill-row { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+  .pill {
+    font-size: 10px; font-weight: 600; padding: 1px 5px; border-radius: 4px;
+    display: inline-flex; align-items: center; gap: 3px;
+  }
+  .pill-ok { background: var(--ok-soft); color: var(--ok); }
+  .pill-warn { background: var(--warn-soft); color: var(--warn); }
+  .pill-err { background: var(--err-soft); color: var(--err); }
+  .pill-info { background: var(--info-soft); color: var(--info); }
+  .pill-neutral { background: var(--bg-surface-2); color: var(--text-muted); }
+
+  /* Center Column: Editor */
+  .col-editor {
+    flex: 1; min-width: 0;
+    display: flex; flex-direction: column;
+    background: var(--bg-app);
+    position: relative;
+  }
+  .mini-player {
+    background: var(--bg-panel);
+    border-bottom: 1px solid var(--border);
+    padding: 7px 14px;
+    display: flex; align-items: center; gap: 8px;
+    flex-shrink: 0;
+  }
+  .scrubber {
+    flex: 1; accent-color: var(--accent); height: 4px; cursor: pointer;
+  }
+  .player-time { font-family: var(--font-mono); font-size: 11px; color: var(--text-muted); min-width: 82px; text-align: right; }
+
+  .editor-header {
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    background: var(--bg-app);
+    flex-shrink: 0;
+  }
+  .editor-head-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .editor-art-mini {
+    width: 38px; height: 38px; border-radius: 6px; object-fit: cover;
+    border: 1px solid var(--border); cursor: pointer; flex-shrink: 0;
+  }
+  .editor-head-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+
+  .editor-scroll {
+    flex: 1; overflow-y: auto; padding: 12px 14px 16px;
+    display: flex; flex-direction: column; gap: 12px;
+  }
+
+  /* File Details Drawer/Card */
+  .details-card {
+    background: var(--bg-panel); border: 1px solid var(--border-strong);
+    border-radius: var(--radius-md); padding: 12px; display: flex; flex-direction: column; gap: 10px;
+  }
+  .details-grid {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 14px; font-size: 11.5px;
+  }
+  .details-kv { display: flex; justify-content: space-between; gap: 8px; border-bottom: 1px dashed var(--border); padding-bottom: 3px; }
+  .details-k { color: var(--text-muted); }
+  .details-v { font-weight: 500; text-align: right; }
+
+  /* Field Groups */
+  .section-head {
+    display: flex; align-items: center; justify-content: space-between;
+    font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em;
+    color: var(--text-muted); margin-bottom: 6px; user-select: none;
+  }
+  .section-toggle {
+    background: none; border: none; color: inherit; font: inherit; text-transform: inherit;
+    letter-spacing: inherit; display: flex; align-items: center; gap: 5px; padding: 0;
+  }
+  .fields-grid {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 10px;
+  }
+  .field-wrap {
+    position: relative;
+    display: flex; flex-direction: column; gap: 3px;
+    padding-left: 8px;
+    border-left: 2px solid transparent;
+    transition: border-color var(--transition);
+  }
+  .field-wrap.full { grid-column: 1 / -1; }
+  .field-wrap.changed { border-left-color: var(--accent); }
+  .field-label-row {
+    display: flex; align-items: center; justify-content: space-between; font-size: 11px; color: var(--text-muted);
+  }
+  .field-label-row .dot {
+    display: none; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); margin-left: 4px;
+  }
+  .field-wrap.changed .field-label-row .dot { display: inline-block; }
+  .field-revert {
+    display: none; border: none; background: var(--accent-soft); color: var(--accent);
+    border-radius: 4px; padding: 0 5px; font-size: 11px; font-weight: 600;
+  }
+  .field-wrap.changed .field-revert { display: inline-flex; align-items: center; gap: 2px; }
+  .field-revert:hover { background: var(--accent); color: var(--accent-text); }
+
+  .parsed-preview {
+    font-size: 11px; color: var(--text-muted); margin-top: 2px;
+    display: flex; align-items: center; gap: 4px; flex-wrap: wrap;
+  }
+  .parsed-preview strong { color: var(--accent); font-weight: 600; }
+
+  /* Autocomplete Dropdown */
+  .ac-menu {
+    position: absolute; top: 100%; left: 8px; right: 0; z-index: 30;
+    background: var(--bg-panel); border: 1px solid var(--accent-border);
+    border-radius: 6px; box-shadow: var(--shadow-pop); margin-top: 2px;
+    max-height: 160px; overflow-y: auto;
+  }
+  .ac-item {
+    padding: 5px 9px; font-size: 12px; cursor: pointer; display: flex; justify-content: space-between;
+  }
+  .ac-item:hover, .ac-item.active { background: var(--accent-soft); color: var(--accent); }
+
+  /* Summary Strips */
+  .summary-strip {
+    background: var(--bg-panel); border: 1px solid var(--border); border-radius: var(--radius-md);
+    padding: 9px 11px; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  }
+  .summary-strip.changed { border-left: 3px solid var(--accent); }
+  .strip-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .strip-thumb { width: 42px; height: 42px; border-radius: 6px; object-fit: cover; border: 1px solid var(--border); cursor: pointer; }
+  .strip-actions { display: flex; align-items: center; gap: 5px; flex-shrink: 0; }
+
+  /* Sticky Bottom Save Bar */
+  .save-bar {
+    background: var(--bg-panel);
+    border-top: 1px solid var(--border);
+    padding: 9px 14px;
+    display: flex; flex-direction: column; gap: 6px;
+    flex-shrink: 0;
+    position: relative;
+  }
+  .save-paths {
+    display: flex; flex-direction: column; gap: 2px; font-size: 11px;
+    background: var(--bg-input); border: 1px solid var(--border); border-radius: 6px; padding: 5px 8px;
+  }
+  .path-line { display: flex; gap: 6px; align-items: baseline; min-width: 0; }
+  .path-lbl { color: var(--text-dim); flex-shrink: 0; width: 52px; font-weight: 600; }
+  .path-val { font-family: var(--font-mono); font-size: 10.5px; color: var(--text-muted); }
+  .path-val.changed { color: var(--accent); font-weight: 600; }
+  .save-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .dest-pill {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 5px 9px; border-radius: 6px; border: 1px solid var(--border);
+    background: var(--bg-surface); font-size: 11.5px; font-weight: 500;
+    max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .dest-pill:hover { border-color: var(--accent-border); }
+  .dest-pill.suggest { border-color: var(--accent-border); }
+  .dest-pill.moved { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+
+  .dest-popover {
+    position: absolute; bottom: 100%; left: 14px; margin-bottom: 6px; width: 320px; max-width: calc(100% - 28px);
+    background: var(--bg-panel); border: 1px solid var(--border-strong); border-radius: 10px;
+    box-shadow: var(--shadow-pop); padding: 6px; z-index: 40;
+  }
+  .dest-opt {
+    width: 100%; text-align: left; border: none; background: transparent;
+    padding: 7px 9px; border-radius: 6px; display: flex; flex-direction: column; gap: 2px;
+  }
+  .dest-opt:hover { background: var(--bg-hover); }
+  .dest-opt.selected { background: var(--accent-soft); }
+
+  /* ==================== RIGHT COLUMN: SOURCES INSPECTOR ==================== */
+  .col-sources {
+    width: 390px; flex-shrink: 0;
+    background: var(--bg-panel);
+    border-left: 1px solid var(--border);
+    display: flex; flex-direction: column; min-height: 0;
+  }
+  .sources-tabs {
+    display: flex; border-bottom: 1px solid var(--border); padding: 0 8px; gap: 2px; flex-shrink: 0;
+    background: var(--bg-panel);
+  }
+  .src-tab {
+    flex: 1; border: none; background: transparent; color: var(--text-muted);
+    padding: 9px 6px; font-size: 12px; font-weight: 600;
+    border-bottom: 2px solid transparent; display: flex; align-items: center; justify-content: center; gap: 5px;
+    transition: var(--transition);
+  }
+  .src-tab:hover { color: var(--text); }
+  .src-tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+  .tab-badge {
+    background: var(--bg-surface-2); color: var(--text-muted); font-size: 10px;
+    padding: 1px 5px; border-radius: 99px; font-family: var(--font-mono);
+  }
+  .src-tab.active .tab-badge { background: var(--accent-soft); color: var(--accent); }
+
+  .sources-body {
+    flex: 1; overflow-y: auto; padding: 10px; display: flex; flex-direction: column; gap: 10px; min-height: 0;
+  }
+
+  /* Progress & Status */
+  .stage-box {
+    background: var(--bg-surface); border: 1px solid var(--border); border-radius: 8px; padding: 9px 10px;
+    display: flex; flex-direction: column; gap: 6px; font-size: 11.5px;
+  }
+  .prog-bar { height: 4px; background: var(--bg-surface-2); border-radius: 99px; overflow: hidden; }
+  .prog-fill { height: 100%; background: var(--accent); transition: width 240ms ease; }
+
+  /* Match Cards */
+  .cand-card {
+    background: var(--bg-surface); border: 1px solid var(--border); border-radius: 9px;
+    padding: 10px; display: flex; flex-direction: column; gap: 7px;
+  }
+  .cand-card.top { border-color: var(--accent-border); }
+  .cand-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+  .cand-fields {
+    display: flex; flex-direction: column; gap: 3px;
+    border-top: 1px solid var(--border); padding-top: 6px;
+  }
+  .cand-field-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    font-size: 11.5px; padding: 2px 4px; border-radius: 4px;
+  }
+  .cand-field-row:hover { background: var(--bg-hover); }
+  .cand-fk { color: var(--text-dim); width: 72px; flex-shrink: 0; font-size: 11px; }
+  .cand-fv { flex: 1; min-width: 0; }
+  .pull-btn {
+    border: 1px solid var(--border); background: var(--bg-panel); color: var(--accent);
+    border-radius: 4px; padding: 1px 6px; font-size: 11px; font-weight: 700; flex-shrink: 0;
+  }
+  .pull-btn:hover { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+
+  /* Art Grid */
+  .art-grid {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px;
+  }
+  .art-tile {
+    background: var(--bg-surface); border: 2px solid var(--border); border-radius: 9px;
+    overflow: hidden; cursor: pointer; position: relative; transition: var(--transition);
+  }
+  .art-tile:hover { border-color: var(--border-strong); }
+  .art-tile.selected { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+  .art-tile-img-wrap { position: relative; aspect-ratio: 1 / 1; background: var(--bg-input); }
+  .art-tile-img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .art-expand {
+    position: absolute; top: 6px; right: 6px; width: 24px; height: 24px;
+    border-radius: 5px; border: 1px solid rgba(255,255,255,0.2);
+    background: rgba(0,0,0,0.62); color: #fff; font-size: 12px;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .art-expand:hover { background: var(--accent); color: var(--accent-text); }
+  .art-check {
+    position: absolute; top: 6px; left: 6px; background: var(--accent); color: var(--accent-text);
+    font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 99px;
+  }
+  .art-meta { padding: 6px 7px; font-size: 11px; display: flex; flex-direction: column; gap: 1px; }
+  .art-dims { font-family: var(--font-mono); font-weight: 600; font-size: 11px; }
+  .art-sub { color: var(--text-muted); font-size: 10.5px; display: flex; justify-content: space-between; }
+
+  /* Lyrics Sub-modes */
+  .submode-bar {
+    display: flex; background: var(--bg-surface); border: 1px solid var(--border);
+    border-radius: 7px; padding: 2px; gap: 2px; flex-shrink: 0;
+  }
+  .submode-btn {
+    flex: 1; border: none; background: transparent; color: var(--text-muted);
+    padding: 4px 6px; border-radius: 5px; font-size: 11.5px; font-weight: 600;
+  }
+  .submode-btn.active { background: var(--bg-panel); color: var(--accent); box-shadow: 0 1px 3px rgba(0,0,0,0.2); }
+
+  .lyric-card {
+    background: var(--bg-surface); border: 1px solid var(--border); border-radius: 8px;
+    padding: 8px 9px; cursor: pointer; display: flex; flex-direction: column; gap: 4px;
+    transition: var(--transition);
+  }
+  .lyric-card:hover { border-color: var(--border-strong); }
+  .lyric-card.selected { border-color: var(--accent); background: var(--accent-soft); }
+  .lyric-snippet {
+    font-size: 11px; color: var(--text-muted); display: -webkit-box;
+    -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  }
+
+  /* Live Highlighted Lyrics Preview */
+  .lyrics-live-box {
+    background: var(--bg-input); border: 1px solid var(--border); border-radius: 8px;
+    height: 195px; overflow-y: auto; padding: 10px 8px; position: relative;
+    display: flex; flex-direction: column; gap: 3px; scroll-behavior: smooth;
+  }
+  .sync-live-box { height: 240px; }
+  .lyric-line {
+    padding: 4px 8px; border-radius: 6px; font-size: 12px; transition: all 140ms ease;
+    display: flex; align-items: baseline; gap: 7px; cursor: pointer;
+    border-left: 3px solid transparent;
+  }
+  .lyric-line:hover { background: var(--bg-hover); }
+  .lyric-line.past { opacity: 0.48; }
+  .lyric-line.active {
+    background: var(--accent-soft); color: var(--accent); font-weight: 700;
+    font-size: 13px; border-left-color: var(--accent); opacity: 1;
+  }
+  .lyric-line.target { outline: 1px dashed var(--warn); }
+  .lyric-ts { font-family: var(--font-mono); font-size: 10.5px; color: var(--text-dim); flex-shrink: 0; }
+  .lyric-line.active .lyric-ts { color: var(--accent); }
+
+  .back-to-line {
+    position: sticky; bottom: 4px; align-self: center; z-index: 5;
+    background: var(--accent); color: var(--accent-text); border: none;
+    border-radius: 99px; padding: 4px 10px; font-size: 11px; font-weight: 700;
+    box-shadow: var(--shadow-pop);
+  }
+
+  .lyrics-textarea {
+    width: 100%; min-height: 220px; resize: vertical;
+    background: var(--bg-input); border: 1px solid var(--border); border-radius: 8px;
+    padding: 8px 10px; font-family: var(--font-mono); font-size: 11.5px; line-height: 1.5;
+    color: var(--text); outline: none;
+  }
+  .lyrics-textarea:focus { border-color: var(--accent); }
+
+  .sync-dock {
+    background: var(--bg-surface); border: 1px solid var(--border); border-radius: 9px;
+    padding: 10px; display: flex; flex-direction: column; gap: 8px;
+  }
+  .sync-slider { width: 100%; accent-color: var(--accent); cursor: pointer; }
+  .sync-ticks { display: flex; justify-content: space-between; font-family: var(--font-mono); font-size: 10px; color: var(--text-dim); }
+
+  .notice {
+    padding: 7px 9px; border-radius: 7px; font-size: 11.5px;
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  }
+  .notice-info { background: var(--info-soft); color: var(--info); border: 1px solid rgba(56,189,248,0.3); }
+  .notice-warn { background: var(--warn-soft); color: var(--warn); border: 1px solid rgba(245,158,11,0.35); }
+  .notice-accent { background: var(--accent-soft); color: var(--accent); border: 1px solid var(--accent-border); }
+
+  /* ==================== ANDROID PHONE FRAME ==================== */
+  .phone-frame {
+    width: 390px;
+    height: 844px;
+    max-height: 100%;
+    background: var(--bg-app);
+    border-radius: 38px;
+    border: 8px solid #1e2430;
+    box-shadow: var(--shadow-win);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    position: relative;
+  }
+  [data-theme="light"] .phone-frame { border-color: #2b3445; }
+  .android-status {
+    height: 28px; padding: 0 18px; background: var(--bg-panel);
+    display: flex; align-items: center; justify-content: space-between;
+    font-size: 11px; font-weight: 600; color: var(--text-muted); flex-shrink: 0;
+  }
+  .android-body {
+    flex: 1; display: flex; flex-direction: column; min-height: 0; position: relative; overflow: hidden;
+  }
+  .android-topbar {
+    height: 48px; padding: 0 10px; background: var(--bg-panel);
+    border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-shrink: 0;
+  }
+  .android-nav {
+    height: 18px; background: var(--bg-panel); display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+  }
+  .android-nav-pill { width: 110px; height: 4px; border-radius: 99px; background: var(--border-strong); }
+
+  /* Android Peeking Bottom Sheet */
+  .android-sheet {
+    position: absolute; left: 0; right: 0; bottom: 0; z-index: 25;
+    background: var(--bg-panel);
+    border-top: 1px solid var(--border-strong);
+    border-radius: 16px 16px 0 0;
+    box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.45);
+    display: flex; flex-direction: column;
+    transition: height 220ms cubic-bezier(.2,.8,.2,1);
+    overflow: hidden;
+  }
+  .android-sheet.collapsed { height: 46px; }
+  .android-sheet.half { height: 54%; }
+  .android-sheet.full { height: 90%; }
+  .sheet-handle-area {
+    padding: 5px 10px 0; cursor: ns-resize; display: flex; flex-direction: column; align-items: center;
+    user-select: none; flex-shrink: 0;
+  }
+  .sheet-handle { width: 38px; height: 4px; border-radius: 99px; background: var(--border-strong); margin-bottom: 3px; }
+  .android-editor-shell { padding-bottom: 46px; }
+  .android-editor-pad { padding-bottom: 16px !important; }
+
+  /* ==================== MODALS & OVERLAYS ==================== */
+  .modal-backdrop {
+    position: fixed; inset: 0; background: rgba(0, 0, 0, 0.62);
+    display: flex; align-items: center; justify-content: center;
+    z-index: 100; padding: 16px; backdrop-filter: blur(2px);
+  }
+  .modal {
+    background: var(--bg-panel); border: 1px solid var(--border-strong);
+    border-radius: 12px; box-shadow: var(--shadow-win);
+    width: 100%; max-width: 540px; max-height: 86vh;
+    display: flex; flex-direction: column; overflow: hidden;
+  }
+  .modal-lg { max-width: 720px; }
+  .modal-head {
+    padding: 12px 16px; border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between; font-weight: 700; font-size: 14px;
+  }
+  .modal-body { padding: 14px 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
+  .modal-foot {
+    padding: 10px 16px; border-top: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: flex-end; gap: 8px;
+  }
+
+  /* Command Palette */
+  .cmd-modal {
+    max-width: 480px; margin-bottom: 14vh;
+  }
+  .cmd-input {
+    width: 100%; border: none; border-bottom: 1px solid var(--border);
+    background: var(--bg-input); padding: 12px 14px; font-size: 14px; outline: none;
+  }
+  .cmd-list { max-height: 320px; overflow-y: auto; padding: 6px; }
+  .cmd-item {
+    padding: 8px 10px; border-radius: 7px; display: flex; align-items: center; justify-content: space-between;
+    cursor: pointer; font-size: 12.5px;
+  }
+  .cmd-item:hover, .cmd-item.active { background: var(--accent-soft); color: var(--accent); }
+
+  /* Lightbox */
+  .lightbox-img {
+    width: 100%; max-width: 380px; aspect-ratio: 1 / 1; object-fit: contain;
+    border-radius: 10px; border: 1px solid var(--border); align-self: center;
+    background: var(--bg-input);
+  }
+
+  /* Toast */
+  .toast-wrap {
+    position: fixed; bottom: 20px; right: 20px; z-index: 200;
+    display: flex; flex-direction: column; gap: 8px; pointer-events: none;
+  }
+  .toast {
+    background: var(--bg-panel); border: 1px solid var(--accent-border);
+    border-left: 4px solid var(--accent);
+    color: var(--text); padding: 10px 14px; border-radius: 8px;
+    box-shadow: var(--shadow-pop); font-size: 12.5px; min-width: 240px; max-width: 380px;
+    pointer-events: auto;
+  }
+
+  /* Settings table */
+  .prov-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 8px 10px; background: var(--bg-surface); border: 1px solid var(--border); border-radius: 8px;
+  }
+</style>
+</head>
+<body>
+
+<div class="proto-chrome">
+  <div class="proto-brand">
+    <span>Prototype B — Workbench (Inline Inspector)</span>
+    <span class="proto-badge">Zero-Modal Pro Tool</span>
+  </div>
+  <div class="seg-group" role="tablist" aria-label="Platform switch">
+    <button class="seg-btn active" id="btn-plat-desktop" onclick="App.setPlatform('desktop')">🖥 Desktop (Windows)</button>
+    <button class="seg-btn" id="btn-plat-android" onclick="App.setPlatform('android')">📱 Android</button>
+  </div>
+  <div class="chrome-actions">
+    <button class="btn btn-sm" onclick="App.openCmdPalette()" title="Command Palette (Ctrl+K)">⌘K Palette</button>
+    <button class="btn btn-sm" id="btn-theme" onclick="App.toggleTheme()">🌙 Dark</button>
+    <button class="btn btn-sm btn-primary" onclick="App.openHelp()" title="Shortcuts & Tour">? Help</button>
+  </div>
+</div>
+
+<div id="stage"></div>
+<div id="modal-root"></div>
+<div class="toast-wrap" id="toast-root"></div>
+
+<script>
+(function () {
+  'use strict';
+  const M = window.Mock;
+  const player = M.createPlayer();
+
+  // ==================== GLOBAL PERSISTENT STATE ====================
+  const state = {
+    platform: 'desktop',
+    theme: 'light',
+    androidScreen: 'editor', // 'library' | 'editor'
+    androidSheet: 'collapsed', // 'collapsed' | 'half' | 'full'
+    androidKeyboardOpen: false,
+
+    libFilter: { q: '', format: 'All', lyrics: 'All', sort: 'Date Added (newest)' },
+    selectedId: null,
+    draft: null,
+    detailsOpen: false,
+    creditsExpanded: true,
+    destPickerOpen: false,
+
+    sources: null, // per-selected-track inspector state
+    sync: { baseLines: [], foldedOffsetMs: 0, offsetMs: 0, targetLineIdx: 0, autoScrollPaused: false },
+    lyricsPreviewPaused: false,
+    lyricsEditPreview: false,
+
+    providers: M.clone(M.providers),
+    destinations: M.clone(M.destinations),
+    rules: M.clone(M.rules),
+    separator: '/',
+
+    modal: null, // { type: 'help'|'cmd'|'settings'|'lightbox'|'confirmMove'|'confirmDiscard'|'missingFields'|'pasteUrl', ... }
+    cmdQ: '',
+    cmdIdx: 0,
+    settingsTab: 'sources',
+    lightbox: { list: [], index: 0 },
+    acField: null,
+    acIdx: 0,
+  };
+
+  let runToken = 0; // cancellation token for async lookups per track
+
+  function esc(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  function currentTrack() {
+    return M.byId(state.selectedId) || M.queryLibrary(state.libFilter)[0] || M.library[0];
+  }
+
+  function initSourcesState(t) {
+    return {
+      activeTab: 'match',
+      match: {
+        status: 'idle', stage: '', pct: 0, method: null, items: [],
+        manualOpen: false, manualQ: { title: t.tags.title || '', artist: t.tags.artists || '', album: t.tags.album || '' },
+        manualLoading: false, manualItems: null,
+      },
+      art: { status: 'idle', items: [] },
+      lyrics: {
+        status: 'idle', stage: '', items: [], filter: 'All', subMode: 'results',
+        manualOpen: false, manualQ: { title: t.tags.title || '', artist: t.tags.artists || '', album: t.tags.album || '' },
+        selectedId: null, creditsDismissed: false,
+      },
+    };
+  }
+
+  function initSyncFromText(text) {
+    const parsed = M.parseLRC(text || '');
+    const firstTimed = parsed.lines.findIndex((l) => l.t != null);
+    state.sync = {
+      baseLines: parsed.lines,
+      foldedOffsetMs: parsed.foldedOffsetMs || 0,
+      offsetMs: 0,
+      targetLineIdx: firstTimed >= 0 ? firstTimed : 0,
+      autoScrollPaused: false,
+    };
+  }
+
+  function loadTrack(id, opts) {
+    opts = opts || {};
+    const t = M.byId(id);
+    if (!t) return;
+    runToken++;
+    state.selectedId = t.id;
+    state.draft = {
+      tags: M.clone(t.tags),
+      art: 'keep', // 'keep' | 'remove' | candidateObj
+      lyricsText: t.lyricsText || '',
+      lyricsLang: t.lang || 'eng',
+      destId: 'inplace',
+    };
+    state.detailsOpen = false;
+    state.destPickerOpen = false;
+    state.sources = initSourcesState(t);
+    state.lyricsPreviewPaused = false;
+    state.lyricsEditPreview = false;
+    initSyncFromText(state.draft.lyricsText);
+    player.load(t.duration);
+    if (state.platform === 'android' && opts.openEditor) {
+      state.androidScreen = 'editor';
+      state.androidSheet = 'collapsed';
+    }
+    renderAll();
+  }
+
+  function isDirty() {
+    const t = currentTrack();
+    if (!t || !state.draft) return false;
+    if (M.changedFields(t.origTags, state.draft.tags).length > 0) return true;
+    if (state.draft.art !== 'keep') return true;
+    if ((state.draft.lyricsText || '') !== (t.lyricsText || '')) return true;
+    if ((state.draft.lyricsLang || 'eng') !== (t.lang || 'eng')) return true;
+    if (state.draft.destId !== 'inplace') return true;
+    return false;
+  }
+
+  function guardUnsaved(onProceed) {
+    if (!isDirty()) { onProceed(); return; }
+    state.modal = { type: 'confirmDiscard', onConfirm: onProceed };
+    renderModal();
+  }
+
+  function toast(msg, duration) {
+    const root = document.getElementById('toast-root');
+    const el = document.createElement('div');
+    el.className = 'toast';
+    el.innerHTML = msg;
+    root.appendChild(el);
+    setTimeout(() => { el.style.opacity = '0'; el.style.transition = 'opacity 200ms'; setTimeout(() => el.remove(), 220); }, duration || 2800);
+  }
+
+  function getArtPreviewInfo(t) {
+    const a = state.draft.art;
+    if (a === 'remove') return { uri: M.fallbackArtURI(t.seed), label: 'Art will be removed', sub: 'No cover art on save', badge: 'Removed', changed: true, resize: null };
+    if (a && a !== 'keep') {
+      const eff = a.resize ? { ...a, ...a.resize } : a;
+      return {
+        uri: a.uri,
+        label: `${eff.w}×${eff.h} • ${M.fmtKB(eff.kb)} ${eff.fmt}`,
+        sub: `New from ${a.source}`,
+        badge: 'Changed',
+        changed: true,
+        resize: a.resize || null,
+      };
+    }
+    if (t.art) {
+      return {
+        uri: M.thumbURI(t, 200),
+        label: `${t.art.w}×${t.art.h} • ${M.fmtKB(t.art.kb)} ${t.art.fmt}`,
+        sub: `Embedded (${t.art.source})`,
+        badge: 'Embedded',
+        changed: false,
+        resize: null,
+      };
+    }
+    return { uri: M.fallbackArtURI(t.seed), label: 'No embedded art', sub: 'Click Search or Find Art', badge: 'None', changed: false, resize: null };
+  }
+
+  // ==================== PIPELINE ACTIONS ====================
+  async function runFullSearch() {
+    const t = currentTrack();
+    if (!t) return;
+    const myTok = ++runToken;
+    const src = state.sources;
+    src.activeTab = 'match';
+    src.match.status = 'running';
+    src.match.stage = 'Starting identification…';
+    src.match.pct = 5;
+    src.match.items = [];
+    if (state.platform === 'android' && state.androidSheet === 'collapsed') {
+      state.androidSheet = 'half';
+    }
+    renderSources();
+    updateAndroidSheetClass();
+
+    const acoustProv = state.providers.find((p) => p.name === 'AcoustID');
+    const acoustIdKey = !!(acoustProv && acoustProv.enabled && acoustProv.status.includes('Connected'));
+
+    const res = await M.identify(t, {
+      acoustIdKey,
+      onStage: (text, pct) => {
+        if (myTok !== runToken) return;
+        src.match.stage = text;
+        src.match.pct = pct;
+        renderSources();
+      },
+    });
+    if (myTok !== runToken) return;
+    src.match.status = 'done';
+    src.match.method = res.method;
+    src.match.items = res.matches;
+    renderSources();
+
+    // Auto-fire Art and Lyrics in parallel using top match (or current draft)
+    const queryTags = res.matches[0] ? res.matches[0].tags : state.draft.tags;
+    runFindArt(queryTags, myTok);
+    runSearchLyrics(queryTags, false, myTok);
+  }
+
+  async function runFindArt(queryTags, tok) {
+    const t = currentTrack();
+    if (!t) return;
+    const myTok = tok || runToken;
+    const src = state.sources;
+    src.art.status = 'running';
+    src.art.items = [];
+    renderSources();
+
+    const enabledNames = new Set(state.providers.filter((p) => p.enabled).map((p) => p.name.toLowerCase()));
+    await M.findArt(t, queryTags || state.draft.tags, {
+      onResult: (item, allSoFar) => {
+        if (myTok !== runToken) return;
+        // Filter by enabled providers (loose match for iTunes Search API / Deezer API)
+        const filtered = allSoFar.filter((a) => {
+          const s = a.source.toLowerCase();
+          for (const en of enabledNames) { if (en.includes(s) || s.includes(en.split(' ')[0])) return true; }
+          return false;
+        });
+        src.art.items = filtered;
+        renderSources();
+      },
+    });
+    if (myTok !== runToken) return;
+    src.art.status = 'done';
+    renderSources();
+  }
+
+  async function runSearchLyrics(queryTags, refresh, tok) {
+    const t = currentTrack();
+    if (!t) return;
+    const myTok = tok || runToken;
+    const src = state.sources;
+    src.lyrics.status = 'running';
+    src.lyrics.stage = 'Querying lyrics providers…';
+    src.lyrics.items = [];
+    renderSources();
+
+    const finalList = await M.searchLyrics(t, queryTags || state.draft.tags, {
+      refresh: !!refresh,
+      onStage: (msg) => {
+        if (myTok !== runToken) return;
+        src.lyrics.stage = msg;
+        renderSources();
+      },
+      onResult: (item, allSoFar) => {
+        if (myTok !== runToken) return;
+        src.lyrics.items = allSoFar;
+        // Auto-preselect top synced (never partial!)
+        if (!src.lyrics.selectedId) {
+          const best = allSoFar.find((c) => c.type === 'synced' && !c.partial) || allSoFar.find((c) => !c.partial);
+          if (best) selectLyricsCandidate(best, true);
+        }
+        renderSources();
+      },
+    });
+    if (myTok !== runToken) return;
+    src.lyrics.status = 'done';
+    src.lyrics.items = finalList;
+    if (!src.lyrics.selectedId) {
+      const best = finalList.find((c) => c.type === 'synced' && !c.partial) || finalList.find((c) => !c.partial);
+      if (best) selectLyricsCandidate(best, true);
+    }
+    renderSources();
+  }
+
+  function selectLyricsCandidate(cand, silent) {
+    if (!cand) return;
+    state.sources.lyrics.selectedId = cand.id;
+    state.sources.lyrics.creditsDismissed = false;
+    state.draft.lyricsText = cand.text;
+    state.draft.lyricsLang = cand.lang || 'eng';
+    initSyncFromText(cand.text);
+    state.lyricsPreviewPaused = false;
+    updateEditorDynamicUI();
+    if (!silent) renderSources();
+  }
+
+  function applyMatchAll(cand) {
+    if (!cand) return;
+    M.FIELDS.forEach((f) => {
+      if (cand.tags[f.key] !== undefined && cand.tags[f.key] !== '') {
+        state.draft.tags[f.key] = cand.tags[f.key];
+      }
+    });
+    syncInputsFromDraft();
+    updateEditorDynamicUI();
+    toast(`Applied all fields from <strong>${esc(cand.source)}</strong>`);
+  }
+
+  function pullMatchField(cand, key) {
+    if (!cand || cand.tags[key] === undefined) return;
+    state.draft.tags[key] = cand.tags[key];
+    syncInputsFromDraft();
+    updateEditorDynamicUI();
+    const fl = M.FIELDS.find((f) => f.key === key);
+    toast(`Pulled <strong>${esc(fl ? fl.label : key)}</strong> into editor`, 1800);
+  }
+
+  function applyCreditsFromLyrics(cand) {
+    if (!cand || !cand.credits) return;
+    let applied = [];
+    if (!state.draft.tags.lyricist && cand.credits.lyricist) {
+      state.draft.tags.lyricist = cand.credits.lyricist;
+      applied.push('Lyricist');
+    }
+    if (!state.draft.tags.composer && cand.credits.composer) {
+      state.draft.tags.composer = cand.credits.composer;
+      applied.push('Composer');
+    }
+    state.sources.lyrics.creditsDismissed = true;
+    syncInputsFromDraft();
+    updateEditorDynamicUI();
+    renderSources();
+    if (applied.length) toast(`Filled ${applied.join(' & ')} from ${esc(cand.source)}`);
+  }
+
+  // ==================== SAVE FLOW ====================
+  function initiateSave() {
+    const t = currentTrack();
+    if (!t || !isDirty()) return;
+    const built = M.buildFilename(state.draft.tags, t.ext);
+    if (!built) {
+      state.modal = { type: 'missingFields' };
+      renderModal();
+      return;
+    }
+    if (state.draft.destId !== 'inplace') {
+      state.modal = { type: 'confirmMove' };
+      renderModal();
+      return;
+    }
+    executeSave();
+  }
+
+  async function executeSave() {
+    const t = currentTrack();
+    if (!t) return;
+    state.modal = null;
+    renderModal();
+    player.pause(); // release handle per safe-write protocol
+    toast('Safe write: Copying to temp → Verifying tags & audio…', 1200);
+
+    // If sync offset is non-zero, fold it into lyricsText before saving
+    let finalLyrics = state.draft.lyricsText;
+    if (state.sync.offsetMs !== 0 && state.sync.baseLines.some((l) => l.t != null)) {
+      finalLyrics = M.toLRC(M.applyOffset(state.sync.baseLines, state.sync.offsetMs));
+      state.draft.lyricsText = finalLyrics;
+    }
+
+    const res = await M.saveTrack(t, {
+      tags: state.draft.tags,
+      art: state.draft.art,
+      lyricsText: finalLyrics,
+      destId: state.draft.destId,
+    }, state.platform);
+    t.lang = state.draft.lyricsLang || 'eng';
+
+    // Reset draft to newly saved state
+    state.draft.tags = M.clone(t.tags);
+    state.draft.art = 'keep';
+    state.draft.lyricsText = t.lyricsText || '';
+    state.draft.destId = 'inplace';
+    initSyncFromText(t.lyricsText || '');
+
+    toast(`Saved <strong>${esc(t.fileName)}</strong>${res.moved ? ' (Moved)' : res.renamed ? ' (Renamed)' : ''}`);
+    renderAll();
+  }
+
+  // ==================== SURGICAL DOM UPDATES (NO FOCUS LOSS!) ====================
+  function syncInputsFromDraft() {
+    M.FIELDS.forEach((f) => {
+      const inp = document.getElementById('field-' + f.key);
+      if (inp && inp.value !== (state.draft.tags[f.key] || '')) {
+        inp.value = state.draft.tags[f.key] || '';
+      }
+    });
+  }
+
+  function updateEditorDynamicUI() {
+    const t = currentTrack();
+    if (!t || !state.draft) return;
+
+    // Update per-field changed borders & revert buttons
+    const changed = new Set(M.changedFields(t.origTags, state.draft.tags));
+    M.FIELDS.forEach((f) => {
+      const wrap = document.getElementById('fwrap-' + f.key);
+      if (wrap) wrap.classList.toggle('changed', changed.has(f.key));
+    });
+
+    // Update Artists parsed preview
+    const pp = document.getElementById('parsed-artists-preview');
+    if (pp) pp.innerHTML = `Will save as: <strong>${esc(M.parsedPreview(state.draft.tags.artists))}</strong>`;
+
+    // Update Art & Lyrics summary strips
+    const artStrip = document.getElementById('editor-art-strip');
+    if (artStrip) artStrip.outerHTML = renderArtStripHTML(t);
+    const lyrStrip = document.getElementById('editor-lyrics-strip');
+    if (lyrStrip) lyrStrip.outerHTML = renderLyricsStripHTML(t);
+
+    // Update header thumbnail & unsaved badge
+    const headArt = document.getElementById('editor-head-art');
+    if (headArt) headArt.src = getArtPreviewInfo(t).uri;
+    const dirtyBadge = document.getElementById('editor-dirty-badge');
+    if (dirtyBadge) dirtyBadge.classList.toggle('hidden', !isDirty());
+
+    // Update Save Bar
+    const saveBar = document.getElementById('save-bar');
+    if (saveBar) saveBar.innerHTML = renderSaveBarInnerHTML(t);
+  }
+
+  // ==================== HTML RENDERERS ====================
+  function renderLibraryHTML() {
+    const tracks = M.queryLibrary(state.libFilter);
+    const f = state.libFilter;
+    const isAndroid = state.platform === 'android';
+    return `
+      <div class="lib-top">
+        <div class="search-row">
+          <input id="lib-search-input" class="input input-sm" type="text" placeholder="Search title, artist, album, file… (Ctrl+F)"
+            value="${esc(f.q)}" oninput="App.onLibSearch(this.value)" />
+          <button class="btn btn-sm btn-icon" onclick="App.refreshLibrary()" title="Refresh library (F5)">↻</button>
+          ${isAndroid ? `<button class="btn btn-sm btn-icon" onclick="App.openSettings()" title="Settings">⚙</button>` : ''}
+        </div>
+        <div class="filter-row">
+          ${['All', 'MP3', 'FLAC'].map((fmt) => `<button class="chip ${f.format === fmt ? 'active' : ''}" onclick="App.setLibFilter('format','${fmt}')">${fmt}</button>`).join('')}
+          <span class="dim" style="margin:0 2px;">|</span>
+          ${['All', 'With Lyrics', 'No Lyrics'].map((ly) => `<button class="chip ${f.lyrics === ly ? 'active' : ''}" onclick="App.setLibFilter('lyrics','${ly}')">${ly}</button>`).join('')}
+        </div>
+        <div class="sort-row">
+          <span class="muted">${tracks.length} of ${M.library.length} tracks</span>
+          <select class="select" onchange="App.setLibFilter('sort', this.value)" aria-label="Sort tracks">
+            ${Object.keys(M.SORTS).map((s) => `<option value="${esc(s)}" ${f.sort === s ? 'selected' : ''}>${esc(s)}</option>`).join('')}
+          </select>
+        </div>
+      </div>
+      <div class="lib-list" id="lib-list-items">
+        ${renderLibItemsHTML(tracks)}
+      </div>
+    `;
+  }
+
+  function renderLibItemsHTML(tracks) {
+    if (!tracks.length) {
+      return `<div class="muted" style="padding:24px;text-align:center;">No tracks match current filters.</div>`;
+    }
+    return tracks.map((t) => {
+      const sel = t.id === state.selectedId;
+      const pills = M.pills(t);
+      return `
+        <div class="track-row ${sel ? 'selected' : ''}" onclick="App.selectTrack('${t.id}')">
+          <img class="track-thumb" src="${M.thumbURI(t, 80)}" alt="" />
+          <div class="track-info">
+            <div class="track-title-line">
+              <span class="track-title truncate">${esc(M.displayTitle(t))}${sel && isDirty() ? ' •' : ''}</span>
+              <span class="mono dim" style="font-size:10.5px;flex-shrink:0;">${M.fmtTime(t.duration)}</span>
+            </div>
+            <div class="track-sub">
+              <span class="truncate">${esc(M.displayArtists(t))}</span>
+              <span class="pill pill-neutral" style="font-size:9.5px;text-transform:uppercase;">${t.ext}</span>
+            </div>
+            <div class="pill-row">
+              ${pills.map((p) => `<span class="pill pill-${p.kind}">${esc(p.label)}</span>`).join('')}
+            </div>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  function renderMiniPlayerHTML(t) {
+    return `
+      <div class="mini-player" id="mini-player">
+        <button class="btn btn-xs" onclick="App.skip(-5)" title="Back 5s">-5s</button>
+        <button class="btn btn-xs btn-primary" id="mp-play-btn" onclick="App.togglePlay()" style="min-width:56px;" title="Play/Pause (Space)">
+          ${player.playing ? '⏸ Pause' : '▶ Play'}
+        </button>
+        <button class="btn btn-xs" onclick="App.skip(5)" title="Forward 5s">+5s</button>
+        <input type="range" class="scrubber" id="mp-scrubber" min="0" max="${t.duration}" step="0.1" value="${player.t.toFixed(1)}"
+          oninput="App.seek(parseFloat(this.value))" aria-label="Audio scrubber" />
+        <span class="player-time" id="mp-time">${M.fmtTime(player.t)} / ${M.fmtTime(t.duration)}</span>
+      </div>
+    `;
+  }
+
+  function renderDetailsCardHTML(t) {
+    if (!state.detailsOpen) return '';
+    const artInfo = getArtPreviewInfo(t);
+    return `
+      <div class="details-card">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <strong style="font-size:12.5px;">File Details & Audio Specs</strong>
+          <button class="btn btn-xs btn-ghost" onclick="App.toggleDetails()">✕ Close</button>
+        </div>
+        <div style="display:flex;gap:10px;align-items:center;">
+          <img src="${artInfo.uri}" style="width:54px;height:54px;border-radius:7px;border:1px solid var(--border);cursor:pointer;" onclick="App.openCurrentArtLightbox()" alt="" />
+          <div style="min-width:0;flex:1;">
+            <div class="truncate" style="font-weight:600;">${esc(t.fileName)}</div>
+            <div class="mono muted truncate" style="font-size:10.5px;">${esc(M.fullPath(t, state.platform))}</div>
+            <div class="pill-row">
+              <span class="pill pill-neutral">${t.ext.toUpperCase()}</span>
+              <span class="pill pill-neutral">${t.sizeMB} MB</span>
+              <span class="pill pill-info">${esc(t.tagStd)}</span>
+            </div>
+          </div>
+        </div>
+        <div class="details-grid">
+          <div class="details-kv"><span class="details-k">Bitrate</span><span class="details-v mono">${esc(t.bitrate)}</span></div>
+          <div class="details-kv"><span class="details-k">Sample Rate</span><span class="details-v mono">${esc(t.sampleRate)}</span></div>
+          <div class="details-kv"><span class="details-k">Bit Depth</span><span class="details-v mono">${esc(t.bitDepth)}</span></div>
+          <div class="details-kv"><span class="details-k">Channels</span><span class="details-v">${esc(t.channels)}</span></div>
+          <div class="details-kv"><span class="details-k">Duration</span><span class="details-v mono">${M.fmtTime(t.duration)}</span></div>
+          <div class="details-kv"><span class="details-k">Codec</span><span class="details-v mono">${esc(t.codec)}</span></div>
+          <div class="details-kv"><span class="details-k">Date Added</span><span class="details-v mono">${esc(t.dateAdded)}</span></div>
+          <div class="details-kv"><span class="details-k">Modified</span><span class="details-v mono">${esc(t.modified)}</span></div>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderFieldHTML(f, t) {
+    const val = state.draft.tags[f.key] || '';
+    const isChanged = (t.origTags[f.key] || '') !== val;
+    const isFull = f.key === 'title' || f.key === 'artists' || f.key === 'album' || f.key === 'comments';
+    const hasAC = f.key === 'artists' || f.key === 'albumArtist' || f.key === 'genre';
+    return `
+      <div class="field-wrap ${isFull ? 'full' : ''} ${isChanged ? 'changed' : ''}" id="fwrap-${f.key}">
+        <div class="field-label-row">
+          <span>${esc(f.label)}<span class="dot"></span></span>
+          <button class="field-revert" type="button" onclick="App.revertField('${f.key}')" title="Revert to embedded value">↺ Revert</button>
+        </div>
+        <input id="field-${f.key}" class="input input-sm" type="text" value="${esc(val)}"
+          placeholder="${f.multi ? 'Separate multiple with / , or ;' : ''}"
+          oninput="App.onFieldInput('${f.key}', this.value)"
+          onfocus="App.onFieldFocus('${f.key}')"
+          onblur="App.onFieldBlur('${f.key}')"
+          onkeydown="App.onFieldKeydown(event, '${f.key}')"
+          autocomplete="off" />
+        ${hasAC ? `<div class="ac-menu hidden" id="ac-${f.key}"></div>` : ''}
+        ${f.key === 'artists' ? `<div class="parsed-preview" id="parsed-artists-preview">Will save as: <strong>${esc(M.parsedPreview(val))}</strong></div>` : ''}
+      </div>
+    `;
+  }
+
+  function renderArtStripHTML(t) {
+    const info = getArtPreviewInfo(t);
+    return `
+      <div class="summary-strip ${info.changed ? 'changed' : ''}" id="editor-art-strip">
+        <div class="strip-left">
+          <img class="strip-thumb" src="${info.uri}" onclick="App.openCurrentArtLightbox()" title="Click to inspect" alt="" />
+          <div style="min-width:0;">
+            <div style="display:flex;align-items:center;gap:6px;">
+              <strong style="font-size:12px;">Album Art</strong>
+              <span class="pill ${info.changed ? 'pill-ok' : 'pill-neutral'}">${esc(info.badge)}</span>
+            </div>
+            <div class="mono muted truncate" style="font-size:11px;">${esc(info.label)}</div>
+            <div class="dim truncate" style="font-size:10.5px;">${esc(info.sub)}</div>
+            ${info.resize ? `<div style="font-size:10.5px;color:var(--warn);margin-top:2px;">⚠ Auto-resized to ${info.resize.w}×${info.resize.h} (~${info.resize.kb} KB) to stay under 2 MB</div>` : ''}
+          </div>
+        </div>
+        <div class="strip-actions">
+          <button class="btn btn-xs" onclick="App.openSourcesTab('art')">Pick Art</button>
+          ${state.sources.art.status === 'idle' ? `<button class="btn btn-xs btn-primary" onclick="App.triggerFindArt()">🔍 Find Art</button>` : ''}
+        </div>
+      </div>
+    `;
+  }
+
+  function renderLyricsStripHTML(t) {
+    const txt = state.draft.lyricsText || '';
+    const parsed = M.parseLRC(txt);
+    const has = txt.trim().length > 0;
+    const changed = txt !== (t.lyricsText || '') || state.draft.lyricsLang !== (t.lang || 'eng') || state.sync.offsetMs !== 0;
+    const kindBadge = !has ? `<span class="pill pill-neutral">None</span>`
+      : parsed.synced ? `<span class="pill pill-ok">Synced ♪</span>` : `<span class="pill pill-info">Regular</span>`;
+    const staleNote = changed && t.lyrics ? ' • Replaces 1 existing lyric tag' : '';
+    return `
+      <div class="summary-strip ${changed ? 'changed' : ''}" id="editor-lyrics-strip">
+        <div class="strip-left">
+          <div style="width:42px;height:42px;border-radius:6px;background:var(--bg-surface);border:1px solid var(--border);display:flex;align-items:center;justify-content:center;font-size:18px;flex-shrink:0;">
+            ${parsed.synced ? '♪' : '¶'}
+          </div>
+          <div style="min-width:0;">
+            <div style="display:flex;align-items:center;gap:6px;">
+              <strong style="font-size:12px;">Lyrics</strong>
+              ${kindBadge}
+              ${has ? `<span class="mono dim" style="font-size:10.5px;">[${esc(state.draft.lyricsLang)}]</span>` : ''}
+            </div>
+            <div class="muted truncate" style="font-size:11px;">
+              ${has ? `${parsed.lines.length} lines${state.sync.offsetMs ? ` • Offset ${state.sync.offsetMs > 0 ? '+' : ''}${state.sync.offsetMs} ms` : ''}${staleNote}` : 'No embedded lyrics'}
+            </div>
+          </div>
+        </div>
+        <div class="strip-actions">
+          <button class="btn btn-xs" onclick="App.openLyricsMode('results')">Results</button>
+          <button class="btn btn-xs" onclick="App.openLyricsMode('edit')">Edit</button>
+          ${parsed.synced ? `<button class="btn btn-xs btn-active" onclick="App.openLyricsMode('sync')">Sync</button>` : ''}
+        </div>
+      </div>
+    `;
+  }
+
+  function renderSaveBarInnerHTML(t) {
+    const built = M.buildFilename(state.draft.tags, t.ext);
+    const curPath = M.fullPath(t, state.platform);
+    const tgtPath = M.targetPath(t, state.draft.tags, state.draft.destId, state.platform);
+    const pathChanged = curPath !== tgtPath;
+    const dirty = isDirty();
+    const matchedRules = M.matchRules(state.draft.tags);
+    const destObj = state.destinations.find((d) => d.id === state.draft.destId) || state.destinations[0];
+
+    let pillText = '📁 In-place ▾';
+    let pillCls = '';
+    if (destObj.id !== 'inplace') {
+      pillText = `📁 Move → ${destObj.label} ▾`;
+      pillCls = 'moved';
+    } else if (matchedRules.length === 1) {
+      pillText = `📁 In-place (✨ Suggest: ${matchedRules[0].label}) ▾`;
+      pillCls = 'suggest';
+    } else if (matchedRules.length > 1) {
+      pillText = `📁 In-place (✨ ${matchedRules.length} matching folders) ▾`;
+      pillCls = 'suggest';
+    }
+
+    return `
+      ${state.destPickerOpen ? renderDestPopoverHTML(matchedRules) : ''}
+      ${!built ? `<div class="notice notice-warn" style="padding:4px 8px;font-size:11px;">⚠ Missing Title or Artists — required for clean filename</div>` : ''}
+      <div class="save-paths">
+        <div class="path-line"><span class="path-lbl">Current:</span><span class="path-val truncate" title="${esc(curPath)}">${esc(curPath)}</span></div>
+        <div class="path-line"><span class="path-lbl">Save to:</span><span class="path-val truncate ${pathChanged ? 'changed' : ''}" title="${esc(tgtPath)}">${esc(tgtPath)}</span></div>
+      </div>
+      <div class="save-row">
+        <button class="dest-pill ${pillCls}" type="button" onclick="App.toggleDestPicker()" title="Choose save destination">${esc(pillText)}</button>
+        <button class="btn ${dirty ? 'btn-primary' : ''}" id="btn-save" onclick="App.save()" ${dirty ? '' : 'disabled'} title="Save changes (Ctrl+S)">
+          💾 Save${state.draft.destId !== 'inplace' ? ' & Move' : ''}
+        </button>
+      </div>
+    `;
+  }
+
+  function renderDestPopoverHTML(matchedRules) {
+    const matchIds = new Set(matchedRules.map((d) => d.id));
+    return `
+      <div class="dest-popover">
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:4px 8px 6px;border-bottom:1px solid var(--border);margin-bottom:4px;">
+          <strong style="font-size:11.5px;">Save Destination</strong>
+          <button class="btn btn-xs btn-ghost" onclick="App.toggleDestPicker()">✕</button>
+        </div>
+        ${state.destinations.map((d) => {
+          const isMatch = matchIds.has(d.id);
+          const isSel = state.draft.destId === d.id;
+          const p = d.path ? d.path[state.platform] : 'Keep in current folder (default)';
+          return `
+            <button class="dest-opt ${isSel ? 'selected' : ''}" onclick="App.setDest('${d.id}')">
+              <div style="display:flex;align-items:center;justify-content:space-between;font-size:12px;font-weight:600;">
+                <span>${d.id === 'inplace' ? '📁 In-place' : '📂 ' + esc(d.label)} ${isMatch ? '<span class="pill pill-ok">✨ Rule Match</span>' : ''}</span>
+                ${isSel ? '<span style="color:var(--accent);">✓</span>' : ''}
+              </div>
+              <span class="mono dim truncate" style="font-size:10px;">${esc(p)}</span>
+            </button>
+          `;
+        }).join('')}
+      </div>
+    `;
+  }
+
+  function renderEditorColumnHTML(t) {
+    const essential = M.FIELDS.filter((f) => f.group === 'essential');
+    const credits = M.FIELDS.filter((f) => f.group === 'credits');
+    const artInfo = getArtPreviewInfo(t);
+    const isAndroid = state.platform === 'android';
+
+    return `
+      ${!isAndroid ? renderMiniPlayerHTML(t) : ''}
+      ${!isAndroid ? `
+        <div class="editor-header">
+          <div class="editor-head-left">
+            <img id="editor-head-art" class="editor-art-mini" src="${artInfo.uri}" onclick="App.openCurrentArtLightbox()" alt="" />
+            <div style="min-width:0;">
+              <div style="display:flex;align-items:center;gap:6px;">
+                <strong class="truncate" style="font-size:13.5px;">${esc(M.displayTitle(t))}</strong>
+                <span id="editor-dirty-badge" class="pill pill-warn ${isDirty() ? '' : 'hidden'}">Unsaved</span>
+              </div>
+              <div class="mono dim truncate" style="font-size:11px;">${esc(t.fileName)}</div>
+            </div>
+          </div>
+          <div class="editor-head-actions">
+            <button class="btn btn-primary btn-sm" onclick="App.runSearch()">🔍 Search</button>
+            <button class="btn btn-sm ${state.detailsOpen ? 'btn-active' : ''}" onclick="App.toggleDetails()">File Details</button>
+            <button class="btn btn-sm btn-icon" onclick="App.openSettings()" title="Settings & Sources">⚙</button>
+          </div>
+        </div>
+      ` : ''}
+      <div class="editor-scroll ${isAndroid ? 'android-editor-pad' : ''}" id="editor-scroll">
+        ${renderDetailsCardHTML(t)}
+        <div>
+          <div class="section-head"><span>Essential Metadata</span></div>
+          <div class="fields-grid">
+            ${essential.map((f) => renderFieldHTML(f, t)).join('')}
+          </div>
+        </div>
+        <div>
+          <div class="section-head">
+            <button class="section-toggle" type="button" onclick="App.toggleCredits()">
+              <span>${state.creditsExpanded ? '▾' : '▸'} Credits &amp; More</span>
+            </button>
+          </div>
+          <div class="fields-grid ${state.creditsExpanded ? '' : 'hidden'}" id="credits-grid">
+            ${credits.map((f) => renderFieldHTML(f, t)).join('')}
+          </div>
+        </div>
+        ${renderArtStripHTML(t)}
+        ${renderLyricsStripHTML(t)}
+      </div>
+      ${isAndroid ? renderMiniPlayerHTML(t) : ''}
+      <div class="save-bar ${isAndroid && state.androidKeyboardOpen ? 'hidden' : ''}" id="save-bar">
+        ${renderSaveBarInnerHTML(t)}
+      </div>
+    `;
+  }
+
+  // ==================== SOURCES INSPECTOR RENDERERS ====================
+  function renderSourcesTabsHTML() {
+    const src = state.sources;
+    const mCount = (src.match.manualItems || src.match.items).length;
+    const aCount = src.art.items.length;
+    const lCount = src.lyrics.items.length;
+    return `
+      <div class="sources-tabs">
+        <button class="src-tab ${src.activeTab === 'match' ? 'active' : ''}" onclick="App.openSourcesTab('match')">
+          Match ${mCount ? `<span class="tab-badge">${mCount}</span>` : src.match.status === 'running' ? '<span class="tab-badge">…</span>' : ''}
+        </button>
+        <button class="src-tab ${src.activeTab === 'art' ? 'active' : ''}" onclick="App.openSourcesTab('art')">
+          Art ${aCount ? `<span class="tab-badge">${aCount}</span>` : src.art.status === 'running' ? '<span class="tab-badge">…</span>' : ''}
+        </button>
+        <button class="src-tab ${src.activeTab === 'lyrics' ? 'active' : ''}" onclick="App.openSourcesTab('lyrics')">
+          Lyrics ${lCount ? `<span class="tab-badge">${lCount}</span>` : src.lyrics.status === 'running' ? '<span class="tab-badge">…</span>' : ''}
+        </button>
+      </div>
+    `;
+  }
+
+  function renderMatchTabHTML(t) {
+    const m = state.sources.match;
+    const list = m.manualItems !== null ? m.manualItems : m.items;
+    return `
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
+        <div style="display:flex;align-items:center;gap:6px;">
+          <button class="btn btn-sm btn-primary" onclick="App.runSearch()">🔍 ${m.status === 'done' ? 'Re-Identify' : 'Search Track'}</button>
+          <button class="btn btn-sm ${m.manualOpen ? 'btn-active' : ''}" onclick="App.toggleManualMatch()">Manual Search</button>
+        </div>
+        <button class="btn btn-xs" id="audition-btn" onclick="App.togglePlay()" title="Audition track while comparing">
+          ${player.playing ? '⏸' : '▶'} <span class="mono" id="audition-time">${M.fmtTime(player.t)}</span>
+        </button>
+      </div>
+
+      ${m.manualOpen ? `
+        <div class="cand-card" style="gap:6px;">
+          <strong style="font-size:11.5px;">Manual Search (MusicBrainz)</strong>
+          <input class="input input-sm" id="man-m-title" placeholder="Title" value="${esc(m.manualQ.title)}" oninput="App.onManualMatchInput('title', this.value)" />
+          <input class="input input-sm" id="man-m-artist" placeholder="Artist" value="${esc(m.manualQ.artist)}" oninput="App.onManualMatchInput('artist', this.value)" />
+          <input class="input input-sm" id="man-m-album" placeholder="Album" value="${esc(m.manualQ.album)}" oninput="App.onManualMatchInput('album', this.value)" />
+          <div style="display:flex;justify-content:flex-end;gap:6px;">
+            ${m.manualItems !== null ? `<button class="btn btn-xs btn-ghost" onclick="App.clearManualMatch()">Show Auto Results</button>` : ''}
+            <button class="btn btn-xs btn-primary" onclick="App.submitManualMatch()">${m.manualLoading ? 'Searching…' : 'Query Online'}</button>
+          </div>
+        </div>
+      ` : ''}
+
+      ${m.status === 'running' ? `
+        <div class="stage-box">
+          <div style="display:flex;justify-content:space-between;">
+            <span>${esc(m.stage)}</span>
+            <span class="mono muted">${m.pct}%</span>
+          </div>
+          <div class="prog-bar"><div class="prog-fill" style="width:${m.pct}%"></div></div>
+        </div>
+      ` : ''}
+
+      ${m.status === 'idle' && !list.length ? `
+        <div class="stage-box" style="text-align:center;padding:22px 14px;gap:8px;">
+          <div style="font-size:22px;">🎯</div>
+          <strong>Inline Sources Inspector</strong>
+          <div class="muted" style="font-size:11.5px;">Click <strong>Search</strong> to fingerprint the first 120s via AcoustID, identify releases, and stream Art &amp; Lyrics in parallel.</div>
+          <div class="dim" style="font-size:11px;">Tip: Pull individual fields with <kbd>→</kbd> or apply top match with <kbd>Ctrl+Enter</kbd>.</div>
+        </div>
+      ` : ''}
+
+      ${m.status === 'done' && m.method === 'tags' && m.manualItems === null ? `
+        <div class="notice notice-warn">
+          <span>Fingerprint missed or off — matched via existing tags / filename.</span>
+        </div>
+      ` : ''}
+
+      ${list.map((c, idx) => {
+        const diff = c.duration - t.duration;
+        const durWarn = Math.abs(diff) > 10;
+        const pullKeys = ['title', 'artists', 'album', 'albumArtist', 'year', 'track', 'genre', 'lyricist', 'composer'];
+        return `
+          <div class="cand-card ${idx === 0 ? 'top' : ''}">
+            <div class="cand-head">
+              <div style="min-width:0;">
+                <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
+                  <span class="pill ${c.confidence >= 85 ? 'pill-ok' : 'pill-warn'}">${c.confidence}%</span>
+                  <span class="pill pill-neutral">${esc(c.releaseType)}</span>
+                  <span class="mono ${durWarn ? 'pill pill-warn' : 'muted'}" style="font-size:10.5px;">
+                    ${M.fmtTime(c.duration)}${durWarn ? ` (⚠ ${diff > 0 ? '+' : ''}${diff}s)` : ''}
+                  </span>
+                </div>
+                <div style="font-weight:700;font-size:12.5px;margin-top:3px;">${esc(c.tags.title)}</div>
+                <div class="muted" style="font-size:11px;">${esc(c.tags.artists)} • ${esc(c.tags.album)} (${esc(c.tags.year)})</div>
+                <div class="dim" style="font-size:10px;">${esc(c.source)}</div>
+              </div>
+              <button class="btn btn-xs btn-primary" onclick="App.applyMatch(${idx})">Apply All</button>
+            </div>
+            <div class="cand-fields">
+              ${pullKeys.filter((k) => c.tags[k]).map((k) => {
+                const fl = M.FIELDS.find((x) => x.key === k);
+                return `
+                  <div class="cand-field-row">
+                    <span class="cand-fk">${esc(fl.label)}</span>
+                    <span class="cand-fv truncate" title="${esc(c.tags[k])}">${esc(c.tags[k])}</span>
+                    <button class="pull-btn" onclick="App.pullField(${idx}, '${k}')" title="Pull ${esc(fl.label)} into editor">→</button>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+        `;
+      }).join('')}
+    `;
+  }
+
+  function renderArtTabHTML(t) {
+    const a = state.sources.art;
+    const selArt = state.draft.art;
+    return `
+      <div style="display:flex;flex-wrap:wrap;gap:5px;">
+        <button class="btn btn-xs btn-primary" onclick="App.triggerFindArt()">🔍 ${a.status === 'done' ? 'Refresh Art' : 'Find Art'}</button>
+        <button class="btn btn-xs" onclick="App.openPasteUrl()">🔗 Paste URL</button>
+        <button class="btn btn-xs" onclick="App.pasteArt('image')">📋 Paste Image</button>
+        <button class="btn btn-xs" onclick="App.pasteArt('local')">📂 Local File</button>
+      </div>
+      <div style="display:flex;gap:5px;">
+        <button class="btn btn-xs ${selArt === 'keep' ? 'btn-active' : ''}" onclick="App.setArt('keep')">Keep Existing</button>
+        <button class="btn btn-xs ${selArt === 'remove' ? 'btn-danger' : ''}" onclick="App.setArt('remove')">Remove Art</button>
+      </div>
+
+      ${selArt && typeof selArt === 'object' && selArt.resize ? `
+        <div class="notice notice-warn">
+          <span>Auto-resized to ${selArt.resize.w}×${selArt.resize.h} (~${selArt.resize.kb} KB) to stay under 2 MB</span>
+        </div>
+      ` : ''}
+
+      ${a.status === 'running' ? `
+        <div class="stage-box"><span>Streaming album art from Cover Art Archive, iTunes, Deezer, Discogs…</span></div>
+      ` : ''}
+
+      ${a.items.length === 0 && a.status === 'idle' ? `
+        <div class="stage-box" style="text-align:center;padding:20px 12px;gap:6px;">
+          <div style="font-size:20px;">🖼</div>
+          <strong>On-Demand Album Art</strong>
+          <div class="muted" style="font-size:11.5px;">Art is never auto-fetched on track selection. Click <strong>Find Art</strong> or run <strong>Search</strong>.</div>
+        </div>
+      ` : `
+        <div class="art-grid">
+          ${a.items.map((item, idx) => {
+            const isSel = selArt && typeof selArt === 'object' && selArt.id === item.id;
+            return `
+              <div class="art-tile ${isSel ? 'selected' : ''}" onclick="App.selectArtById('${item.id}')" ondblclick="App.openLightbox(${idx})">
+                <div class="art-tile-img-wrap">
+                  <img class="art-tile-img" src="${item.uri}" alt="${esc(item.source)}" />
+                  ${isSel ? `<span class="art-check">✓ Selected</span>` : ''}
+                  <button class="art-expand" type="button" onclick="event.stopPropagation(); App.openLightbox(${idx})" title="Full-screen lightbox">⤢</button>
+                </div>
+                <div class="art-meta">
+                  <span class="art-dims">${item.w}×${item.h}</span>
+                  <div class="art-sub">
+                    <span class="mono">${M.fmtKB(item.kb)} • ${item.fmt}</span>
+                    <span class="truncate" style="max-width:74px;">${esc(item.source)}</span>
+                  </div>
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `}
+    `;
+  }
+
+  function renderLyricsTabHTML(t) {
+    const l = state.sources.lyrics;
+    const sub = l.subMode;
+    return `
+      <div class="submode-bar">
+        <button class="submode-btn ${sub === 'results' ? 'active' : ''}" onclick="App.setLyricsSubMode('results')">Results</button>
+        <button class="submode-btn ${sub === 'edit' ? 'active' : ''}" onclick="App.setLyricsSubMode('edit')">Edit</button>
+        <button class="submode-btn ${sub === 'sync' ? 'active' : ''}" onclick="App.setLyricsSubMode('sync')">Sync</button>
+      </div>
+      ${sub === 'results' ? renderLyricsResultsHTML(t) : sub === 'edit' ? renderLyricsEditHTML(t) : renderLyricsSyncHTML(t)}
+    `;
+  }
+
+  function renderLyricsResultsHTML(t) {
+    const l = state.sources.lyrics;
+    const filtered = l.items.filter((c) => {
+      if (l.filter === 'Synced') return c.type === 'synced';
+      if (l.filter === 'Regular') return c.type !== 'synced';
+      return true;
+    });
+    const selCand = l.items.find((c) => c.id === l.selectedId);
+    const showCreditsBanner = selCand && selCand.credits && !l.creditsDismissed &&
+      ((!state.draft.tags.lyricist && selCand.credits.lyricist) || (!state.draft.tags.composer && selCand.credits.composer));
+
+    const parsed = M.parseLRC(state.draft.lyricsText || '');
+    const activeIdx = parsed.synced ? M.activeIndex(parsed.lines, player.t) : -1;
+
+    return `
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:5px;flex-wrap:wrap;">
+        <div style="display:flex;gap:4px;">
+          <button class="btn btn-xs btn-primary" onclick="App.triggerSearchLyrics(false)">🔍 Search</button>
+          <button class="btn btn-xs" onclick="App.triggerSearchLyrics(true)" title="Bypass 7-day cache">↻ Refresh</button>
+          <button class="btn btn-xs ${l.manualOpen ? 'btn-active' : ''}" onclick="App.toggleManualLyrics()">Re-search</button>
+        </div>
+        <div style="display:flex;align-items:center;gap:4px;">
+          <span class="dim" style="font-size:10.5px;">Lang:</span>
+          <input class="input input-sm mono" style="width:48px;padding:2px 5px;font-size:11px;" value="${esc(state.draft.lyricsLang)}"
+            maxlength="3" oninput="App.onLyricsLangInput(this.value)" title="ISO 639-2 language code (e.g. eng, pan, hin)" />
+        </div>
+      </div>
+
+      ${l.manualOpen ? `
+        <div class="cand-card" style="gap:5px;">
+          <input class="input input-sm" placeholder="Title" value="${esc(l.manualQ.title)}" oninput="App.onManualLyricsInput('title', this.value)" />
+          <input class="input input-sm" placeholder="Artist" value="${esc(l.manualQ.artist)}" oninput="App.onManualLyricsInput('artist', this.value)" />
+          <input class="input input-sm" placeholder="Album" value="${esc(l.manualQ.album)}" oninput="App.onManualLyricsInput('album', this.value)" />
+          <div style="display:flex;justify-content:flex-end;">
+            <button class="btn btn-xs btn-primary" onclick="App.submitManualLyrics()">Search Lyrics</button>
+          </div>
+        </div>
+      ` : ''}
+
+      <div class="filter-row" style="justify-content:space-between;">
+        <div style="display:flex;gap:4px;">
+          ${['All', 'Synced', 'Regular'].map((fl) => `<button class="chip ${l.filter === fl ? 'active' : ''}" onclick="App.setLyricsFilter('${fl}')">${fl}</button>`).join('')}
+        </div>
+        <button class="btn btn-xs btn-ghost" onclick="App.keepExistingLyrics()">Keep Existing</button>
+      </div>
+
+      ${l.stage ? `<div class="dim" style="font-size:11px;">${esc(l.stage)}</div>` : ''}
+
+      ${showCreditsBanner ? `
+        <div class="notice notice-accent">
+          <div style="font-size:11px;">
+            <strong>Credits found (${esc(selCand.source)}):</strong>
+            ${!state.draft.tags.lyricist && selCand.credits.lyricist ? `Lyricist: ${esc(selCand.credits.lyricist)} ` : ''}
+            ${!state.draft.tags.composer && selCand.credits.composer ? `• Composer: ${esc(selCand.credits.composer)}` : ''}
+          </div>
+          <button class="btn btn-xs btn-primary" onclick="App.applyLyricsCredits()">Fill Empty</button>
+        </div>
+      ` : ''}
+
+      <div style="display:flex;flex-direction:column;gap:6px;">
+        ${filtered.length === 0 && l.status === 'idle' ? `
+          <div class="stage-box" style="text-align:center;padding:14px;">
+            <span class="muted">Click <strong>Search</strong> to query LRCLIB, Musixmatch &amp; Megalobiz.</span>
+          </div>
+        ` : filtered.map((c) => {
+          const diff = c.duration - t.duration;
+          const band = M.durationBand(diff);
+          const bandCls = band === 'green' ? 'pill-ok' : band === 'amber' ? 'pill-warn' : 'pill-err';
+          const isSel = l.selectedId === c.id;
+          return `
+            <div class="lyric-card ${isSel ? 'selected' : ''}" onclick="App.pickLyrics('${c.id}')">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
+                <div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;">
+                  <span class="pill ${c.type === 'synced' ? 'pill-ok' : 'pill-info'}">${c.type === 'synced' ? 'Time-Synced' : 'Regular'}</span>
+                  <strong style="font-size:11.5px;">${esc(c.source)}</strong>
+                  ${c.partial ? `<span class="pill pill-warn">Partial lyrics</span>` : ''}
+                </div>
+                <span class="pill ${bandCls} mono">
+                  ${M.fmtTime(c.duration)} (${diff >= 0 ? '+' : ''}${diff.toFixed(1)}s)${band === 'red' ? ' timing likely wrong' : ''}
+                </span>
+              </div>
+              ${c.alsoFound && c.alsoFound.length ? `<div class="dim" style="font-size:10.5px;">Also found on: ${esc(c.alsoFound.join(', '))}</div>` : ''}
+              <div class="lyric-snippet">${esc(c.text.replace(/\[\d{1,2}:\d{2}(?:\.\d{1,3})?\]\s*/g, ''))}</div>
+            </div>
+          `;
+        }).join('')}
+      </div>
+
+      ${(state.draft.lyricsText || '').trim() ? `
+        <div style="display:flex;flex-direction:column;gap:4px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <strong style="font-size:11.5px;">Live Preview</strong>
+            ${!parsed.synced ? `<span class="dim" style="font-size:10.5px;">Line highlighting is available for time-synced lyrics only.</span>` : ''}
+          </div>
+          <div class="lyrics-live-box" id="lyrics-results-preview" onwheel="App.pauseLyricsAutoScroll('results')" ontouchmove="App.pauseLyricsAutoScroll('results')">
+            ${parsed.lines.map((ln, i) => `
+              <div class="lyric-line ${parsed.synced ? (i === activeIdx ? 'active' : i < activeIdx ? 'past' : '') : ''}"
+                ${ln.t != null ? `onclick="App.seek(${ln.t})"` : ''}>
+                ${ln.t != null ? `<span class="lyric-ts">${M.fmtLrcTime(ln.t)}</span>` : ''}
+                <span>${esc(ln.text)}</span>
+              </div>
+            `).join('')}
+            ${state.lyricsPreviewPaused && parsed.synced ? `<button class="back-to-line" onclick="App.resumeLyricsAutoScroll('results')">↑ Back to current line</button>` : ''}
+          </div>
+        </div>
+      ` : ''}
+    `;
+  }
+
+  function renderLyricsEditHTML(t) {
+    const parsed = M.parseLRC(state.draft.lyricsText || '');
+    const activeIdx = parsed.synced ? M.activeIndex(parsed.lines, player.t) : -1;
+    return `
+      <div style="display:flex;flex-wrap:wrap;gap:4px;">
+        <button class="btn btn-xs" onclick="App.stampCurrentTime()" title="Insert current playback timestamp">⏱ Stamp Time</button>
+        <button class="btn btn-xs" onclick="App.normalizeLrc()">✨ Normalize LRC</button>
+        <button class="btn btn-xs" onclick="App.stripLrc()">Strip Timestamps</button>
+        <button class="btn btn-xs" onclick="App.copyLyrics()">📋 Copy</button>
+        <button class="btn btn-xs" onclick="App.pasteLyrics()">📥 Paste</button>
+        <button class="btn btn-xs" onclick="App.revertLyrics()">↺ Revert</button>
+        <button class="btn btn-xs ${state.lyricsEditPreview ? 'btn-active' : ''}" onclick="App.toggleEditPreview()">👁 Preview</button>
+      </div>
+      <textarea id="lyrics-editor-ta" class="lyrics-textarea" placeholder="Paste or type lyrics (LRC [mm:ss.xx] or plain text)…"
+        oninput="App.onLyricsTextInput(this.value)">${esc(state.draft.lyricsText || '')}</textarea>
+      ${state.lyricsEditPreview ? `
+        <div class="lyrics-live-box" id="lyrics-edit-preview">
+          ${parsed.lines.length ? parsed.lines.map((ln, i) => `
+            <div class="lyric-line ${parsed.synced ? (i === activeIdx ? 'active' : i < activeIdx ? 'past' : '') : ''}" ${ln.t != null ? `onclick="App.seek(${ln.t})"` : ''}>
+              ${ln.t != null ? `<span class="lyric-ts">${M.fmtLrcTime(ln.t)}</span>` : ''}
+              <span>${esc(ln.text)}</span>
+            </div>
+          `).join('') : '<span class="muted">No lines to preview.</span>'}
+        </div>
+      ` : ''}
+    `;
+  }
+
+  function renderLyricsSyncHTML(t) {
+    const hasSynced = state.sync.baseLines.some((l) => l.t != null);
+    if (!hasSynced) {
+      return `
+        <div class="stage-box" style="text-align:center;padding:20px 12px;gap:8px;">
+          <strong>No Time-Synced Lyrics</strong>
+          <div class="muted" style="font-size:11.5px;">Select a Time-Synced result in <strong>Results</strong> or add LRC timestamps in <strong>Edit</strong> first.</div>
+          <div><button class="btn btn-xs btn-primary" onclick="App.setLyricsSubMode('results')">Go to Results</button></div>
+        </div>
+      `;
+    }
+    const shifted = M.applyOffset(state.sync.baseLines, state.sync.offsetMs);
+    const activeIdx = M.activeIndex(shifted, player.t);
+    const off = state.sync.offsetMs;
+    const clampedSlider = Math.max(-3000, Math.min(3000, Math.round(off / 500) * 500));
+
+    return `
+      ${state.sync.foldedOffsetMs !== 0 ? `
+        <div class="notice notice-info">
+          <span>Applied existing file offset: <strong>${state.sync.foldedOffsetMs > 0 ? '+' : ''}${state.sync.foldedOffsetMs} ms</strong></span>
+        </div>
+      ` : ''}
+
+      <div class="dim" style="font-size:11px;">Tap any line to seek &amp; target for <strong>Now!</strong> alignment.</div>
+
+      <div class="lyrics-live-box sync-live-box" id="lyrics-sync-preview" onwheel="App.pauseLyricsAutoScroll('sync')" ontouchmove="App.pauseLyricsAutoScroll('sync')">
+        ${shifted.map((ln, i) => `
+          <div class="lyric-line ${i === activeIdx ? 'active' : i < activeIdx ? 'past' : ''} ${i === state.sync.targetLineIdx ? 'target' : ''}"
+            onclick="App.tapSyncLine(${i})">
+            <span class="lyric-ts">${ln.t != null ? M.fmtLrcTime(ln.t) : '--:--.--'}</span>
+            <span>${esc(ln.text)}</span>
+          </div>
+        `).join('')}
+        ${state.sync.autoScrollPaused ? `<button class="back-to-line" onclick="App.resumeLyricsAutoScroll('sync')">↑ Back to current line</button>` : ''}
+      </div>
+
+      <div class="sync-dock">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+          <div style="display:flex;gap:4px;">
+            <button class="btn btn-xs" onclick="App.skip(-5)">-5s</button>
+            <button class="btn btn-xs btn-primary" id="sync-play-btn" onclick="App.togglePlay()">${player.playing ? '⏸' : '▶'}</button>
+            <button class="btn btn-xs" onclick="App.skip(5)">+5s</button>
+          </div>
+          <button class="btn btn-sm btn-primary" onclick="App.tapNowAlign()" title="Align target line to current playback time & rewind 2s">
+            ⚡ Now! (Line ${state.sync.targetLineIdx + 1})
+          </button>
+        </div>
+
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+          <button class="btn btn-xs" onclick="App.nudgeOffset(-100)">-100ms</button>
+          <div style="display:flex;align-items:center;gap:4px;">
+            <input id="sync-ms-input" class="input input-sm mono" style="width:76px;text-align:center;" type="number" step="10"
+              value="${off}" oninput="App.onSyncMsInput(this.value)" />
+            <span class="mono dim" style="font-size:11px;">ms</span>
+          </div>
+          <button class="btn btn-xs" onclick="App.nudgeOffset(100)">+100ms</button>
+          <button class="btn btn-xs btn-ghost" onclick="App.setSyncOffset(0)">Reset</button>
+        </div>
+
+        <div>
+          <div style="display:flex;justify-content:space-between;font-size:10.5px;color:var(--text-muted);margin-bottom:2px;">
+            <span>Earlier (-)</span>
+            <strong class="mono" id="sync-offset-readout" style="color:var(--accent);">${off >= 0 ? '+' : ''}${(off / 1000).toFixed(2)}s</strong>
+            <span>Later (+)</span>
+          </div>
+          <input id="sync-slider" class="sync-slider" type="range" min="-3000" max="3000" step="500" value="${clampedSlider}"
+            oninput="App.setSyncOffset(parseInt(this.value, 10))" />
+          <div class="sync-ticks"><span>-3.0s</span><span>-1.5s</span><span>0s</span><span>+1.5s</span><span>+3.0s</span></div>
+        </div>
+
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;padding-top:4px;border-top:1px solid var(--border);">
+          <span class="dim" style="font-size:10.5px;">Live preview — nothing written yet</span>
+          <button class="btn btn-xs btn-primary" onclick="App.applySyncToDraft()">Apply to Draft</button>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderSourcesBodyHTML(t) {
+    const tab = state.sources.activeTab;
+    if (tab === 'match') return renderMatchTabHTML(t);
+    if (tab === 'art') return renderArtTabHTML(t);
+    return renderLyricsTabHTML(t);
+  }
+
+  // ==================== FULL SHELL RENDERING ====================
+  function renderDesktopHTML(t) {
+    return `
+      <div class="win-frame" id="win-frame">
+        <div class="win-titlebar">
+          <div class="win-title-left">
+            <div class="win-logo">IS</div>
+            <span>InfiniteSky — Workbench</span>
+          </div>
+          <div class="win-title-mid" onclick="App.openCmdPalette()">
+            <span>Run command or jump to action…</span>
+            <kbd>Ctrl+K</kbd>
+          </div>
+          <div class="win-controls">
+            <button class="win-ctrl" title="Minimize">—</button>
+            <button class="win-ctrl" title="Maximize">□</button>
+            <button class="win-ctrl close" title="Close" onclick="App.tryCloseWindow()">✕</button>
+          </div>
+        </div>
+        <div class="desktop-body">
+          <aside class="col-lib" id="col-lib">${renderLibraryHTML()}</aside>
+          <main class="col-editor" id="col-editor">${renderEditorColumnHTML(t)}</main>
+          <aside class="col-sources" id="col-sources">
+            <div id="sources-tabs-wrap">${renderSourcesTabsHTML()}</div>
+            <div class="sources-body" id="sources-body">${renderSourcesBodyHTML(t)}</div>
+          </aside>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderAndroidHTML(t) {
+    const isLib = state.androidScreen === 'library';
+    return `
+      <div class="phone-frame" id="phone-frame">
+        <div class="android-status">
+          <span>9:41</span>
+          <span>5G ▮▮▮ 🔋 88%</span>
+        </div>
+        <div class="android-body">
+          ${isLib ? `
+            <div class="android-topbar">
+              <strong style="font-size:14px;">InfiniteSky Library</strong>
+              <button class="btn btn-xs" onclick="App.openCmdPalette()">⌘K</button>
+            </div>
+            <div style="flex:1;display:flex;flex-direction:column;min-height:0;" id="col-lib">
+              ${renderLibraryHTML()}
+            </div>
+          ` : `
+            <div class="android-topbar">
+              <div style="display:flex;align-items:center;gap:6px;min-width:0;">
+                <button class="btn btn-sm btn-ghost btn-icon" onclick="App.androidBack()" title="Back to Library">←</button>
+                <div style="min-width:0;">
+                  <div class="truncate" style="font-weight:700;font-size:13px;">${esc(M.displayTitle(t))}</div>
+                  <div class="mono dim truncate" style="font-size:10px;">${esc(t.fileName)}</div>
+                </div>
+              </div>
+              <div style="display:flex;align-items:center;gap:4px;flex-shrink:0;">
+                <button class="btn btn-xs btn-primary" onclick="App.runSearch()">🔍 Search</button>
+                <button class="btn btn-xs btn-icon ${state.detailsOpen ? 'btn-active' : ''}" onclick="App.toggleDetails()" title="File Details">ℹ</button>
+                <button class="btn btn-xs btn-icon" onclick="App.openSettings()" title="Settings">⚙</button>
+              </div>
+            </div>
+            <div class="col-editor android-editor-shell" id="col-editor" style="flex:1;min-height:0;">
+              ${renderEditorColumnHTML(t)}
+            </div>
+            <div class="android-sheet ${state.androidSheet}" id="android-sheet">
+              <div class="sheet-handle-area" onclick="App.cycleAndroidSheet()" title="Tap to expand/collapse Sources sheet">
+                <div class="sheet-handle"></div>
+              </div>
+              <div id="sources-tabs-wrap">${renderSourcesTabsHTML()}</div>
+              <div class="sources-body" id="sources-body">${renderSourcesBodyHTML(t)}</div>
+            </div>
+          `}
+        </div>
+        <div class="android-nav"><div class="android-nav-pill"></div></div>
+      </div>
+    `;
+  }
+
+  function renderAll() {
+    const t = currentTrack();
+    if (!t) return;
+    if (!state.draft) loadTrack(t.id);
+    const stage = document.getElementById('stage');
+    stage.innerHTML = state.platform === 'desktop' ? renderDesktopHTML(t) : renderAndroidHTML(t);
+    document.getElementById('btn-plat-desktop').classList.toggle('active', state.platform === 'desktop');
+    document.getElementById('btn-plat-android').classList.toggle('active', state.platform === 'android');
+    scaleDesktopFrame();
+    renderModal();
+  }
+
+  function renderSources() {
+    const t = currentTrack();
+    const tabsWrap = document.getElementById('sources-tabs-wrap');
+    const body = document.getElementById('sources-body');
+    if (tabsWrap) tabsWrap.innerHTML = renderSourcesTabsHTML();
+    if (body) body.innerHTML = renderSourcesBodyHTML(t);
+  }
+
+  function updateAndroidSheetClass() {
+    const sh = document.getElementById('android-sheet');
+    if (sh) {
+      sh.classList.remove('collapsed', 'half', 'full');
+      sh.classList.add(state.androidSheet);
+    }
+  }
+
+  function scaleDesktopFrame() {
+    const frame = document.getElementById('win-frame');
+    if (!frame) return;
+    const stage = document.getElementById('stage');
+    const availW = stage.clientWidth - 28;
+    const availH = stage.clientHeight - 28;
+    const scale = Math.min(1, availW / 1280, availH / 800);
+    frame.style.transform = scale < 1 ? `scale(${scale.toFixed(4)})` : 'none';
+  }
+  window.addEventListener('resize', scaleDesktopFrame);
+
+  // ==================== PLAYER SYNC TICK ====================
+  player.on(() => {
+    const t = currentTrack();
+    if (!t) return;
+    const sc = document.getElementById('mp-scrubber');
+    if (sc && document.activeElement !== sc) sc.value = player.t.toFixed(1);
+    const tm = document.getElementById('mp-time');
+    if (tm) tm.textContent = `${M.fmtTime(player.t)} / ${M.fmtTime(t.duration)}`;
+    const pb = document.getElementById('mp-play-btn');
+    if (pb) pb.textContent = player.playing ? '⏸ Pause' : '▶ Play';
+    const ab = document.getElementById('audition-btn');
+    if (ab) ab.innerHTML = `${player.playing ? '⏸' : '▶'} <span class="mono">${M.fmtTime(player.t)}</span>`;
+    const spb = document.getElementById('sync-play-btn');
+    if (spb) spb.textContent = player.playing ? '⏸' : '▶';
+
+    // Update live lyrics highlights without tearing down inputs!
+    updateLiveLyricsHighlight('lyrics-results-preview', M.parseLRC(state.draft.lyricsText || '').lines, state.lyricsPreviewPaused);
+    updateLiveLyricsHighlight('lyrics-edit-preview', M.parseLRC(state.draft.lyricsText || '').lines, false);
+    if (state.sources && state.sources.activeTab === 'lyrics' && state.sources.lyrics.subMode === 'sync') {
+      const shifted = M.applyOffset(state.sync.baseLines, state.sync.offsetMs);
+      updateLiveLyricsHighlight('lyrics-sync-preview', shifted, state.sync.autoScrollPaused);
+    }
+  });
+
+  function updateLiveLyricsHighlight(containerId, lines, paused) {
+    const box = document.getElementById(containerId);
+    if (!box || !lines.length || !lines.some((l) => l.t != null)) return;
+    const activeIdx = M.activeIndex(lines, player.t);
+    const rows = box.querySelectorAll('.lyric-line');
+    rows.forEach((row, i) => {
+      row.classList.toggle('active', i === activeIdx);
+      row.classList.toggle('past', activeIdx >= 0 && i < activeIdx);
+    });
+    if (!paused && activeIdx >= 0 && rows[activeIdx]) {
+      const target = rows[activeIdx];
+      const top = target.offsetTop - box.clientHeight / 2 + target.clientHeight / 2;
+      box.scrollTop = Math.max(0, top);
+    }
+  }
+
+  // ==================== MODALS ====================
+  function getCmdActions() {
+    const t = currentTrack();
+    return [
+      { id: 'search', label: '🔍 Search & Identify Track (Fingerprint + Art + Lyrics)', kbd: '', fn: () => App.runSearch() },
+      { id: 'art', label: '🖼 Find Album Art', kbd: 'Ctrl+2', fn: () => App.triggerFindArt() },
+      { id: 'lyrics', label: '♪ Search Lyrics', kbd: 'Ctrl+3', fn: () => App.triggerSearchLyrics(false) },
+      { id: 'sync', label: '⏱ Open Lyrics Sync Tool', kbd: '', fn: () => App.openLyricsMode('sync') },
+      { id: 'manual', label: '🔎 Manual Metadata Search', kbd: '', fn: () => { App.openSourcesTab('match'); state.sources.match.manualOpen = true; renderSources(); } },
+      { id: 'save', label: `💾 Save Changes (${t ? t.fileName : ''})`, kbd: 'Ctrl+S', fn: () => App.save() },
+      { id: 'next', label: '↓ Next Track in Library', kbd: 'Alt+↓', fn: () => App.stepTrack(1) },
+      { id: 'prev', label: '↑ Previous Track in Library', kbd: 'Alt+↑', fn: () => App.stepTrack(-1) },
+      { id: 'details', label: 'ℹ Toggle File Details & Audio Specs', kbd: '', fn: () => App.toggleDetails() },
+      { id: 'theme', label: '🌗 Toggle Dark / Light Theme', kbd: '', fn: () => App.toggleTheme() },
+      { id: 'platform', label: '📱 Switch Desktop / Android View', kbd: '', fn: () => App.setPlatform(state.platform === 'desktop' ? 'android' : 'desktop') },
+      { id: 'settings', label: '⚙ Open Settings & Sources', kbd: '', fn: () => App.openSettings() },
+      { id: 'help', label: '? Keyboard Shortcuts & Happy-Path Tour', kbd: '', fn: () => App.openHelp() },
+    ];
+  }
+
+  function renderModal() {
+    const root = document.getElementById('modal-root');
+    if (!state.modal) { root.innerHTML = ''; return; }
+    const m = state.modal;
+    const t = currentTrack();
+
+    if (m.type === 'cmd') {
+      const q = state.cmdQ.toLowerCase();
+      const items = getCmdActions().filter((a) => a.label.toLowerCase().includes(q));
+      if (state.cmdIdx >= items.length) state.cmdIdx = 0;
+      root.innerHTML = `
+        <div class="modal-backdrop" onclick="if(event.target===this) App.closeModal()">
+          <div class="modal cmd-modal">
+            <input id="cmd-input" class="cmd-input" placeholder="Type a command…" value="${esc(state.cmdQ)}"
+              oninput="App.onCmdInput(this.value)" onkeydown="App.onCmdKeydown(event)" autofocus />
+            <div class="cmd-list" id="cmd-list">
+              ${renderCmdItemsHTML(items)}
+            </div>
+          </div>
+        </div>
+      `;
+      setTimeout(() => { const el = document.getElementById('cmd-input'); if (el) el.focus(); }, 0);
+      return;
+    }
+
+    if (m.type === 'lightbox') {
+      const list = state.lightbox.list;
+      const item = list[state.lightbox.index];
+      if (!item) { state.modal = null; root.innerHTML = ''; return; }
+      root.innerHTML = `
+        <div class="modal-backdrop" onclick="if(event.target===this) App.closeModal()">
+          <div class="modal modal-lg">
+            <div class="modal-head">
+              <span>Album Art Preview (${state.lightbox.index + 1} / ${list.length})</span>
+              <button class="btn btn-xs btn-ghost" onclick="App.closeModal()">✕ Esc</button>
+            </div>
+            <div class="modal-body" style="align-items:center;">
+              <div style="display:flex;align-items:center;gap:12px;width:100%;justify-content:center;">
+                <button class="btn btn-sm" onclick="App.stepLightbox(-1)" ${list.length <= 1 ? 'disabled' : ''}>◀</button>
+                <img class="lightbox-img" src="${item.uri}" alt="" />
+                <button class="btn btn-sm" onclick="App.stepLightbox(1)" ${list.length <= 1 ? 'disabled' : ''}>▶</button>
+              </div>
+              <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:center;">
+                <span class="pill pill-info">${esc(item.source)}</span>
+                <span class="pill pill-neutral mono">${item.w} × ${item.h} px</span>
+                <span class="pill pill-neutral mono">${M.fmtKB(item.kb)} • ${item.fmt}</span>
+              </div>
+              ${item.resize ? `<div class="notice notice-warn">Auto-resized to ${item.resize.w}×${item.resize.h} (~${item.resize.kb} KB) to stay under 2 MB</div>` : ''}
+            </div>
+            <div class="modal-foot">
+              <button class="btn" onclick="App.closeModal()">Close</button>
+              ${item.selectable !== false ? `<button class="btn btn-primary" onclick="App.selectFromLightbox()">Select This Cover</button>` : ''}
+            </div>
+          </div>
+        </div>
+      `;
+      return;
+    }
+
+    if (m.type === 'confirmMove') {
+      const curPath = M.fullPath(t, state.platform);
+      const tgtPath = M.targetPath(t, state.draft.tags, state.draft.destId, state.platform);
+      root.innerHTML = `
+        <div class="modal-backdrop" onclick="if(event.target===this) App.closeModal()">
+          <div class="modal">
+            <div class="modal-head"><span>Confirm File Move</span><button class="btn btn-xs btn-ghost" onclick="App.closeModal()">✕</button></div>
+            <div class="modal-body">
+              <div>You selected a different destination folder. Confirm moving and saving this file:</div>
+              <div class="save-paths">
+                <div class="path-line"><span class="path-lbl">Current:</span><span class="path-val">${esc(curPath)}</span></div>
+                <div class="path-line"><span class="path-lbl">Move to:</span><span class="path-val changed">${esc(tgtPath)}</span></div>
+              </div>
+              <div class="dim" style="font-size:11.5px;">Uses 4-step Safe Write protocol (copy → write &amp; verify → move &amp; verify → delete original).</div>
+            </div>
+            <div class="modal-foot">
+              <button class="btn" onclick="App.closeModal()">Cancel</button>
+              <button class="btn btn-primary" onclick="App.confirmSaveNow()">Move &amp; Save</button>
+            </div>
+          </div>
+        </div>
+      `;
+      return;
+    }
+
+    if (m.type === 'missingFields') {
+      root.innerHTML = `
+        <div class="modal-backdrop" onclick="if(event.target===this) App.closeModal()">
+          <div class="modal">
+            <div class="modal-head"><span>Missing Title or Artists</span><button class="btn btn-xs btn-ghost" onclick="App.closeModal()">✕</button></div>
+            <div class="modal-body">
+              <div><strong>Title</strong> and <strong>Artists</strong> are required to generate the standard filename (<code>&lt;Title&gt; - &lt;Artists&gt;.${t.ext}</code>).</div>
+              <div class="muted">You can go back and fill them in, or save embedded tags without renaming the file.</div>
+            </div>
+            <div class="modal-foot">
+              <button class="btn" onclick="App.closeModal()">Go Back &amp; Edit</button>
+              <button class="btn btn-primary" onclick="App.confirmSaveNow()">Save Without Renaming</button>
+            </div>
+          </div>
+        </div>
+      `;
+      return;
+    }
+
+    if (m.type === 'confirmDiscard') {
+      root.innerHTML = `
+        <div class="modal-backdrop" onclick="if(event.target===this) App.closeModal()">
+          <div class="modal">
+            <div class="modal-head"><span>Discard unsaved changes?</span><button class="btn btn-xs btn-ghost" onclick="App.closeModal()">✕</button></div>
+            <div class="modal-body">
+              <div>You have unsaved edits to <strong>${esc(t.fileName)}</strong>. Leaving now will discard them.</div>
+            </div>
+            <div class="modal-foot">
+              <button class="btn" onclick="App.closeModal()">Keep Editing</button>
+              <button class="btn btn-danger" onclick="App.confirmDiscardNow()">Discard Changes</button>
+            </div>
+          </div>
+        </div>
+      `;
+      return;
+    }
+
+    if (m.type === 'pasteUrl') {
+      root.innerHTML = `
+        <div class="modal-backdrop" onclick="if(event.target===this) App.closeModal()">
+          <div class="modal">
+            <div class="modal-head"><span>Paste Album Art URL</span><button class="btn btn-xs btn-ghost" onclick="App.closeModal()">✕</button></div>
+            <div class="modal-body">
+              <div class="muted" style="font-size:12px;">Pre-filled from clipboard. Downloads up to 25 MB and auto-resizes to ≤ 2 MB / 1200 px if needed.</div>
+              <input id="paste-url-inp" class="input mono" value="https://cdn.example.org/covers/highres-1600.jpg" />
+            </div>
+            <div class="modal-foot">
+              <button class="btn" onclick="App.closeModal()">Cancel</button>
+              <button class="btn btn-primary" onclick="App.pasteArt('url'); App.closeModal()">Fetch &amp; Select</button>
+            </div>
+          </div>
+        </div>
+      `;
+      return;
+    }
+
+    if (m.type === 'settings') {
+      root.innerHTML = `
+        <div class="modal-backdrop" onclick="if(event.target===this) App.closeModal()">
+          <div class="modal modal-lg">
+            <div class="modal-head">
+              <span>Settings &amp; Sources</span>
+              <button class="btn btn-xs btn-ghost" onclick="App.closeModal()">✕</button>
+            </div>
+            <div class="modal-body">
+              <div class="seg-group" style="align-self:flex-start;">
+                <button class="seg-btn ${state.settingsTab === 'sources' ? 'active' : ''}" onclick="App.setSettingsTab('sources')">Sources &amp; API Keys</button>
+                <button class="seg-btn ${state.settingsTab === 'folders' ? 'active' : ''}" onclick="App.setSettingsTab('folders')">Destinations &amp; Smart Rules</button>
+              </div>
+              ${state.settingsTab === 'sources' ? `
+                <div class="dim" style="font-size:11.5px;">Disable AcoustID to test tag-based fallback mode. Keys are stored in OS Credential Manager / Keystore.</div>
+                <div style="display:flex;flex-direction:column;gap:6px;">
+                  ${state.providers.map((p, idx) => `
+                    <div class="prov-row">
+                      <div>
+                        <div style="display:flex;align-items:center;gap:6px;">
+                          <strong>${esc(p.name)}</strong>
+                          <span class="pill pill-neutral">${esc(p.cat)}</span>
+                          <span class="dim" style="font-size:11px;">${esc(p.tier)}</span>
+                        </div>
+                        <div style="font-size:11px;margin-top:2px;color:${p.status.includes('✓') ? 'var(--ok)' : p.status.includes('required') ? 'var(--warn)' : 'var(--text-muted)'};">${esc(p.status)}</div>
+                      </div>
+                      <div style="display:flex;align-items:center;gap:6px;">
+                        ${p.tier.includes('key') && !p.tier.includes('no key') ? `<button class="btn btn-xs" onclick="App.testProvider(${idx})">Test Key</button>` : ''}
+                        <label style="display:flex;align-items:center;gap:4px;font-size:11.5px;cursor:pointer;">
+                          <input type="checkbox" ${p.enabled ? 'checked' : ''} onchange="App.toggleProvider(${idx})" /> Enabled
+                        </label>
+                      </div>
+                    </div>
+                  `).join('')}
+                </div>
+              ` : `
+                <div style="display:flex;flex-direction:column;gap:10px;">
+                  <div>
+                    <strong style="font-size:12px;">Preconfigured Destinations</strong>
+                    <div style="display:flex;flex-direction:column;gap:4px;margin-top:6px;">
+                      ${state.destinations.filter((d) => d.id !== 'inplace').map((d) => `
+                        <div class="prov-row">
+                          <div><strong>${esc(d.label)}</strong><div class="mono dim" style="font-size:10.5px;">${esc(d.path[state.platform])}</div></div>
+                          <span class="pill pill-ok">Can read ✓ / Can write ✓</span>
+                        </div>
+                      `).join('')}
+                    </div>
+                  </div>
+                  <div>
+                    <strong style="font-size:12px;">Smart Folder Rules (case-insensitive contains)</strong>
+                    <div style="display:flex;flex-direction:column;gap:4px;margin-top:6px;">
+                      ${state.rules.map((r) => {
+                        const dest = state.destinations.find((d) => d.id === r.dest);
+                        return `
+                          <div class="prov-row" style="padding:6px 10px;">
+                            <span>If <strong>${esc(r.field)}</strong> contains <code>${esc(r.contains)}</code> → suggest <strong>${esc(dest ? dest.label : r.dest)}</strong></span>
+                          </div>
+                        `;
+                      }).join('')}
+                    </div>
+                  </div>
+                </div>
+              `}
+            </div>
+            <div class="modal-foot"><button class="btn btn-primary" onclick="App.closeModal()">Done</button></div>
+          </div>
+        </div>
+      `;
+      return;
+    }
+
+    if (m.type === 'help') {
+      root.innerHTML = `
+        <div class="modal-backdrop" onclick="if(event.target===this) App.closeModal()">
+          <div class="modal modal-lg">
+            <div class="modal-head">
+              <span>Prototype B — Workbench (Inline Inspector) Tour</span>
+              <button class="btn btn-xs btn-ghost" onclick="App.closeModal()">✕</button>
+            </div>
+            <div class="modal-body">
+              <div style="font-size:12.5px;">
+                <strong>Philosophy:</strong> Everything on one screen, zero modal hops, keyboard-first pro tool. The editor stays mounted while online Matches, Album Art, and Lyrics stream into the inline Sources panel (Desktop) or peeking bottom sheet (Android).
+              </div>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+                <div class="cand-card">
+                  <strong>🖥 Desktop Happy Path (4 interactions)</strong>
+                  <ol style="margin:0;padding-left:18px;font-size:11.5px;color:var(--text-muted);display:flex;flex-direction:column;gap:3px;">
+                    <li>Click track in left library (e.g. <code>track_07.mp3</code>)</li>
+                    <li>Click <strong>🔍 Search</strong> (identifies + auto-streams Art &amp; Lyrics)</li>
+                    <li>Click <strong>Apply All</strong> (or <kbd>Ctrl+Enter</kbd>) &amp; click an Art tile</li>
+                    <li>Click <strong>💾 Save</strong> (or <kbd>Ctrl+S</kbd>)</li>
+                  </ol>
+                </div>
+                <div class="cand-card">
+                  <strong>📱 Android Happy Path (5 interactions)</strong>
+                  <ol style="margin:0;padding-left:18px;font-size:11.5px;color:var(--text-muted);display:flex;flex-direction:column;gap:3px;">
+                    <li>Tap track in Library → opens Editor</li>
+                    <li>Tap <strong>🔍 Search</strong> → peeking Sources sheet opens</li>
+                    <li>Tap <strong>Apply All</strong> on top match</li>
+                    <li>Switch to <strong>Art</strong> tab &amp; tap cover tile</li>
+                    <li>Collapse sheet &amp; tap <strong>💾 Save</strong></li>
+                  </ol>
+                </div>
+              </div>
+              <div class="cand-card">
+                <strong>Keyboard Shortcuts</strong>
+                <div class="details-grid" style="margin-top:4px;">
+                  <div class="details-kv"><span>Command Palette</span><kbd>Ctrl+K</kbd></div>
+                  <div class="details-kv"><span>Focus Library Search</span><kbd>Ctrl+F</kbd></div>
+                  <div class="details-kv"><span>Save Track</span><kbd>Ctrl+S</kbd></div>
+                  <div class="details-kv"><span>Play / Pause</span><kbd>Space</kbd></div>
+                  <div class="details-kv"><span>Switch Sources Tabs</span><span><kbd>Ctrl+1</kbd> <kbd>2</kbd> <kbd>3</kbd></span></div>
+                  <div class="details-kv"><span>Apply Top Match</span><kbd>Ctrl+Enter</kbd></div>
+                  <div class="details-kv"><span>Prev / Next Track</span><span><kbd>Alt+↑</kbd> <kbd>Alt+↓</kbd></span></div>
+                  <div class="details-kv"><span>Refresh / Close</span><span><kbd>F5</kbd> / <kbd>Esc</kbd></span></div>
+                </div>
+              </div>
+              <div class="dim" style="font-size:11.5px;">
+                <strong>Try these test tracks:</strong> <code>t1</code> (missing tags + full pipeline), <code>t2</code> (query normalization), <code>t3</code> (2 matching Smart Folder Rules), <code>t4</code> (folded <code>[offset:+300]</code> &amp; Punjabi synced lyrics), <code>t7</code> (fingerprint miss → tag fallback).
+              </div>
+            </div>
+            <div class="modal-foot"><button class="btn btn-primary" onclick="App.closeModal()">Got it</button></div>
+          </div>
+        </div>
+      `;
+    }
+  }
+
+  function renderCmdItemsHTML(items) {
+    if (!items.length) return `<div class="muted" style="padding:14px;text-align:center;">No matching commands.</div>`;
+    return items.map((a, i) => `
+      <div class="cmd-item ${i === state.cmdIdx ? 'active' : ''}" onclick="App.execCmd('${a.id}')">
+        <span>${a.label}</span>
+        ${a.kbd ? `<kbd>${a.kbd}</kbd>` : ''}
+      </div>
+    `).join('');
+  }
+
+  // ==================== AUTOCOMPLETE ====================
+  function updateAutocomplete(key) {
+    const menu = document.getElementById('ac-' + key);
+    if (!menu) return;
+    const val = state.draft.tags[key] || '';
+    const kind = key === 'genre' ? 'genre' : 'artist';
+    const res = M.suggest(val, kind);
+    if (!res.items.length) {
+      menu.classList.add('hidden');
+      menu.innerHTML = '';
+      return;
+    }
+    state.acField = key;
+    if (state.acIdx >= res.items.length) state.acIdx = 0;
+    menu.classList.remove('hidden');
+    menu.innerHTML = res.items.map((item, i) => `
+      <div class="ac-item ${i === state.acIdx ? 'active' : ''}" onmousedown="event.preventDefault(); App.pickAutocomplete('${key}', '${esc(item).replace(/'/g, "\\'")}')">
+        <span>${esc(item)}</span>
+        <span class="dim" style="font-size:10px;">${kind}</span>
+      </div>
+    `).join('');
+  }
+
+  function hideAutocomplete(key) {
+    const menu = document.getElementById('ac-' + key);
+    if (menu) menu.classList.add('hidden');
+    if (state.acField === key) state.acField = null;
+  }
+
+  // ==================== PUBLIC CONTROLLER ====================
+  window.App = {
+    setPlatform(p) {
+      if (state.platform === p) return;
+      state.platform = p;
+      state.androidKeyboardOpen = false;
+      renderAll();
+    },
+    toggleTheme() {
+      state.theme = state.theme === 'dark' ? 'light' : 'dark';
+      document.documentElement.setAttribute('data-theme', state.theme);
+      document.getElementById('btn-theme').textContent = state.theme === 'dark' ? '☀ Light' : '🌙 Dark';
+    },
+    openHelp() { state.modal = { type: 'help' }; renderModal(); },
+    openSettings() { state.modal = { type: 'settings' }; renderModal(); },
+    setSettingsTab(t) { state.settingsTab = t; renderModal(); },
+    openCmdPalette() { state.cmdQ = ''; state.cmdIdx = 0; state.modal = { type: 'cmd' }; renderModal(); },
+    closeModal() { state.modal = null; renderModal(); },
+
+    onCmdInput(val) {
+      state.cmdQ = val;
+      state.cmdIdx = 0;
+      const items = getCmdActions().filter((a) => a.label.toLowerCase().includes(val.toLowerCase()));
+      const listEl = document.getElementById('cmd-list');
+      if (listEl) listEl.innerHTML = renderCmdItemsHTML(items);
+    },
+    onCmdKeydown(e) {
+      const items = getCmdActions().filter((a) => a.label.toLowerCase().includes(state.cmdQ.toLowerCase()));
+      if (e.key === 'ArrowDown') { e.preventDefault(); state.cmdIdx = (state.cmdIdx + 1) % Math.max(1, items.length); document.getElementById('cmd-list').innerHTML = renderCmdItemsHTML(items); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); state.cmdIdx = (state.cmdIdx - 1 + Math.max(1, items.length)) % Math.max(1, items.length); document.getElementById('cmd-list').innerHTML = renderCmdItemsHTML(items); }
+      else if (e.key === 'Enter' && items[state.cmdIdx]) { e.preventDefault(); App.execCmd(items[state.cmdIdx].id); }
+    },
+    execCmd(id) {
+      const act = getCmdActions().find((a) => a.id === id);
+      state.modal = null;
+      renderModal();
+      if (act) act.fn();
+    },
+
+    // Library
+    onLibSearch(val) {
+      state.libFilter.q = val;
+      const list = document.getElementById('lib-list-items');
+      if (list) list.innerHTML = renderLibItemsHTML(M.queryLibrary(state.libFilter));
+    },
+    setLibFilter(key, val) {
+      state.libFilter[key] = val;
+      const col = document.getElementById('col-lib');
+      if (col) col.innerHTML = renderLibraryHTML();
+    },
+    refreshLibrary() {
+      toast('Incremental folder scan complete — 8 tracks up to date', 1800);
+      const col = document.getElementById('col-lib');
+      if (col) col.innerHTML = renderLibraryHTML();
+    },
+    selectTrack(id) {
+      if (id === state.selectedId) {
+        if (state.platform === 'android' && state.androidScreen === 'library') {
+          state.androidScreen = 'editor';
+          renderAll();
+        }
+        return;
+      }
+      guardUnsaved(() => loadTrack(id, { openEditor: true }));
+    },
+    stepTrack(delta) {
+      const list = M.queryLibrary(state.libFilter);
+      if (!list.length) return;
+      const idx = list.findIndex((x) => x.id === state.selectedId);
+      const next = list[(idx + delta + list.length) % list.length];
+      if (next) App.selectTrack(next.id);
+    },
+    androidBack() {
+      guardUnsaved(() => {
+        state.androidScreen = 'library';
+        state.androidKeyboardOpen = false;
+        renderAll();
+      });
+    },
+    tryCloseWindow() {
+      guardUnsaved(() => toast('No unsaved changes — window ready to close', 1800));
+    },
+    confirmDiscardNow() {
+      const fn = state.modal && state.modal.onConfirm;
+      state.modal = null;
+      renderModal();
+      if (fn) fn();
+    },
+
+    // Editor inputs (NEVER re-render inputs on keystroke!)
+    onFieldInput(key, val) {
+      state.draft.tags[key] = val;
+      if (key === 'artists' || key === 'albumArtist' || key === 'genre') {
+        state.acIdx = 0;
+        updateAutocomplete(key);
+      }
+      updateEditorDynamicUI();
+    },
+    onFieldFocus(key) {
+      if (key === 'artists' || key === 'albumArtist' || key === 'genre') updateAutocomplete(key);
+      if (state.platform === 'android') {
+        state.androidKeyboardOpen = true;
+        const sb = document.getElementById('save-bar');
+        if (sb) sb.classList.add('hidden');
+      }
+    },
+    onFieldBlur(key) {
+      setTimeout(() => hideAutocomplete(key), 120);
+      if (state.platform === 'android') {
+        setTimeout(() => {
+          const active = document.activeElement;
+          const stillTyping = active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA') && active.closest('#col-editor');
+          if (!stillTyping) {
+            state.androidKeyboardOpen = false;
+            const sb = document.getElementById('save-bar');
+            if (sb) sb.classList.remove('hidden');
+          }
+        }, 120);
+      }
+    },
+    onFieldKeydown(e, key) {
+      if (state.acField !== key) return;
+      const kind = key === 'genre' ? 'genre' : 'artist';
+      const res = M.suggest(state.draft.tags[key] || '', kind);
+      if (!res.items.length) return;
+      if (e.key === 'ArrowDown') { e.preventDefault(); state.acIdx = (state.acIdx + 1) % res.items.length; updateAutocomplete(key); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); state.acIdx = (state.acIdx - 1 + res.items.length) % res.items.length; updateAutocomplete(key); }
+      else if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); App.pickAutocomplete(key, res.items[state.acIdx]); }
+      else if (e.key === 'Escape') { hideAutocomplete(key); }
+    },
+    pickAutocomplete(key, item) {
+      const kind = key === 'genre' ? 'genre' : 'artist';
+      const res = M.suggest(state.draft.tags[key] || '', kind);
+      state.draft.tags[key] = res.complete(item);
+      const inp = document.getElementById('field-' + key);
+      if (inp) { inp.value = state.draft.tags[key]; inp.focus(); }
+      hideAutocomplete(key);
+      updateEditorDynamicUI();
+    },
+    revertField(key) {
+      const t = currentTrack();
+      state.draft.tags[key] = t.origTags[key] || '';
+      const inp = document.getElementById('field-' + key);
+      if (inp) inp.value = state.draft.tags[key];
+      updateEditorDynamicUI();
+    },
+    toggleCredits() {
+      state.creditsExpanded = !state.creditsExpanded;
+      renderAll();
+    },
+    toggleDetails() {
+      state.detailsOpen = !state.detailsOpen;
+      renderAll();
+    },
+
+    // Save & Destination
+    toggleDestPicker() {
+      state.destPickerOpen = !state.destPickerOpen;
+      const sb = document.getElementById('save-bar');
+      if (sb) sb.innerHTML = renderSaveBarInnerHTML(currentTrack());
+    },
+    setDest(id) {
+      state.draft.destId = id;
+      state.destPickerOpen = false;
+      updateEditorDynamicUI();
+    },
+    save() { initiateSave(); },
+    confirmSaveNow() { executeSave(); },
+
+    // Player
+    togglePlay() { player.toggle(); },
+    skip(sec) { player.skip(sec); },
+    seek(sec) { player.seek(sec); },
+
+    // Sources Inspector
+    openSourcesTab(tab) {
+      state.sources.activeTab = tab;
+      if (state.platform === 'android' && state.androidSheet === 'collapsed') {
+        state.androidSheet = 'half';
+        updateAndroidSheetClass();
+      }
+      renderSources();
+    },
+    cycleAndroidSheet() {
+      const order = ['collapsed', 'half', 'full'];
+      state.androidSheet = order[(order.indexOf(state.androidSheet) + 1) % order.length];
+      updateAndroidSheetClass();
+    },
+    runSearch() { runFullSearch(); },
+    applyMatch(idx) {
+      const m = state.sources.match;
+      const list = m.manualItems !== null ? m.manualItems : m.items;
+      applyMatchAll(list[idx]);
+    },
+    pullField(idx, key) {
+      const m = state.sources.match;
+      const list = m.manualItems !== null ? m.manualItems : m.items;
+      pullMatchField(list[idx], key);
+    },
+    toggleManualMatch() {
+      state.sources.match.manualOpen = !state.sources.match.manualOpen;
+      renderSources();
+    },
+    onManualMatchInput(k, v) { state.sources.match.manualQ[k] = v; },
+    async submitManualMatch() {
+      state.sources.match.manualLoading = true;
+      renderSources();
+      const hits = await M.manualSearch(state.sources.match.manualQ);
+      state.sources.match.manualLoading = false;
+      state.sources.match.manualItems = hits;
+      renderSources();
+    },
+    clearManualMatch() {
+      state.sources.match.manualItems = null;
+      renderSources();
+    },
+
+    // Art
+    triggerFindArt() {
+      state.sources.activeTab = 'art';
+      if (state.platform === 'android' && state.androidSheet === 'collapsed') {
+        state.androidSheet = 'half';
+        updateAndroidSheetClass();
+      }
+      runFindArt(state.draft.tags);
+    },
+    selectArtById(id) {
+      const found = state.sources.art.items.find((x) => x.id === id);
+      if (!found) return;
+      state.draft.art = found;
+      updateEditorDynamicUI();
+      renderSources();
+    },
+    setArt(mode) {
+      state.draft.art = mode;
+      updateEditorDynamicUI();
+      renderSources();
+    },
+    openPasteUrl() { state.modal = { type: 'pasteUrl' }; renderModal(); },
+    pasteArt(kind) {
+      const t = currentTrack();
+      const item = M.pastedArt(t, kind);
+      state.sources.art.items = [item, ...state.sources.art.items.filter((x) => x.id !== item.id)];
+      state.draft.art = item;
+      updateEditorDynamicUI();
+      renderSources();
+      toast(`Selected art from <strong>${esc(item.source)}</strong>`);
+    },
+    openLightbox(idx) {
+      state.lightbox = { list: state.sources.art.items, index: idx };
+      state.modal = { type: 'lightbox' };
+      renderModal();
+    },
+    openCurrentArtLightbox() {
+      const t = currentTrack();
+      const info = getArtPreviewInfo(t);
+      const item = (state.draft.art && typeof state.draft.art === 'object')
+        ? state.draft.art
+        : t.art ? { ...t.art, uri: M.thumbURI(t, 600), selectable: false }
+        : null;
+      if (!item) { toast('No album art to inspect — click Find Art'); return; }
+      state.lightbox = { list: [item], index: 0 };
+      state.modal = { type: 'lightbox' };
+      renderModal();
+    },
+    stepLightbox(d) {
+      const n = state.lightbox.list.length;
+      state.lightbox.index = (state.lightbox.index + d + n) % n;
+      renderModal();
+    },
+    selectFromLightbox() {
+      const item = state.lightbox.list[state.lightbox.index];
+      if (item) {
+        state.draft.art = item;
+        updateEditorDynamicUI();
+        renderSources();
+      }
+      state.modal = null;
+      renderModal();
+    },
+
+    // Lyrics
+    openLyricsMode(sub) {
+      state.sources.activeTab = 'lyrics';
+      state.sources.lyrics.subMode = sub;
+      if (sub === 'sync') initSyncFromText(state.draft.lyricsText);
+      if (state.platform === 'android' && state.androidSheet === 'collapsed') {
+        state.androidSheet = 'half';
+        updateAndroidSheetClass();
+      }
+      renderSources();
+    },
+    setLyricsSubMode(sub) {
+      state.sources.lyrics.subMode = sub;
+      if (sub === 'sync') initSyncFromText(state.draft.lyricsText);
+      renderSources();
+    },
+    triggerSearchLyrics(refresh) {
+      state.sources.activeTab = 'lyrics';
+      state.sources.lyrics.subMode = 'results';
+      runSearchLyrics(state.draft.tags, refresh);
+    },
+    setLyricsFilter(fl) { state.sources.lyrics.filter = fl; renderSources(); },
+    toggleManualLyrics() { state.sources.lyrics.manualOpen = !state.sources.lyrics.manualOpen; renderSources(); },
+    onManualLyricsInput(k, v) { state.sources.lyrics.manualQ[k] = v; },
+    submitManualLyrics() {
+      runSearchLyrics({ title: state.sources.lyrics.manualQ.title, artists: state.sources.lyrics.manualQ.artist, album: state.sources.lyrics.manualQ.album }, true);
+    },
+    pickLyrics(id) {
+      const cand = state.sources.lyrics.items.find((c) => c.id === id);
+      selectLyricsCandidate(cand, false);
+    },
+    keepExistingLyrics() {
+      const t = currentTrack();
+      state.sources.lyrics.selectedId = null;
+      state.draft.lyricsText = t.lyricsText || '';
+      state.draft.lyricsLang = t.lang || 'eng';
+      initSyncFromText(state.draft.lyricsText);
+      updateEditorDynamicUI();
+      renderSources();
+      toast('Restored existing embedded lyrics');
+    },
+    applyLyricsCredits() {
+      const cand = state.sources.lyrics.items.find((c) => c.id === state.sources.lyrics.selectedId);
+      applyCreditsFromLyrics(cand);
+    },
+    onLyricsLangInput(val) {
+      state.draft.lyricsLang = val.toLowerCase();
+      updateEditorDynamicUI();
+    },
+    pauseLyricsAutoScroll(which) {
+      if (which === 'sync') {
+        if (!state.sync.autoScrollPaused) { state.sync.autoScrollPaused = true; renderSources(); }
+      } else {
+        if (!state.lyricsPreviewPaused) { state.lyricsPreviewPaused = true; renderSources(); }
+      }
+    },
+    resumeLyricsAutoScroll(which) {
+      if (which === 'sync') state.sync.autoScrollPaused = false;
+      else state.lyricsPreviewPaused = false;
+      renderSources();
+    },
+
+    // Lyrics Edit
+    onLyricsTextInput(val) {
+      state.draft.lyricsText = val;
+      initSyncFromText(val);
+      updateEditorDynamicUI();
+    },
+    stampCurrentTime() {
+      const ta = document.getElementById('lyrics-editor-ta');
+      const stamp = `[${M.fmtLrcTime(player.t)}] `;
+      if (!ta) return;
+      const start = ta.selectionStart || 0;
+      const before = ta.value.slice(0, start);
+      const lineStart = before.lastIndexOf('\n') + 1;
+      const newVal = ta.value.slice(0, lineStart) + stamp + ta.value.slice(lineStart);
+      ta.value = newVal;
+      state.draft.lyricsText = newVal;
+      initSyncFromText(newVal);
+      updateEditorDynamicUI();
+      ta.focus();
+    },
+    normalizeLrc() {
+      state.draft.lyricsText = M.normalizeLRC(state.draft.lyricsText);
+      initSyncFromText(state.draft.lyricsText);
+      updateEditorDynamicUI();
+      renderSources();
+      toast('Normalized LRC timestamps & folded [offset:] header');
+    },
+    stripLrc() {
+      state.draft.lyricsText = M.stripTimestamps(state.draft.lyricsText);
+      initSyncFromText(state.draft.lyricsText);
+      updateEditorDynamicUI();
+      renderSources();
+      toast('Stripped all LRC timestamps');
+    },
+    copyLyrics() {
+      if (navigator.clipboard) navigator.clipboard.writeText(state.draft.lyricsText || '').catch(() => {});
+      toast('Copied lyrics to clipboard', 1600);
+    },
+    pasteLyrics() {
+      const sample = `[00:12.00] Pasted sample lyric line\n[00:17.50] Ready for editing or syncing`;
+      state.draft.lyricsText = sample;
+      initSyncFromText(sample);
+      updateEditorDynamicUI();
+      renderSources();
+      toast('Pasted lyrics from clipboard');
+    },
+    revertLyrics() { App.keepExistingLyrics(); },
+    toggleEditPreview() { state.lyricsEditPreview = !state.lyricsEditPreview; renderSources(); },
+
+    // Lyrics Sync
+    tapSyncLine(idx) {
+      state.sync.targetLineIdx = idx;
+      const shifted = M.applyOffset(state.sync.baseLines, state.sync.offsetMs);
+      if (shifted[idx] && shifted[idx].t != null) {
+        player.seek(shifted[idx].t);
+      }
+      renderSources();
+    },
+    setSyncOffset(ms) {
+      state.sync.offsetMs = Number.isFinite(ms) ? ms : 0;
+      updateEditorDynamicUI();
+      renderSources();
+    },
+    onSyncMsInput(val) {
+      const n = parseInt(val, 10);
+      if (!Number.isFinite(n)) return;
+      state.sync.offsetMs = n;
+      const ro = document.getElementById('sync-offset-readout');
+      if (ro) ro.textContent = `${n >= 0 ? '+' : ''}${(n / 1000).toFixed(2)}s`;
+      const sl = document.getElementById('sync-slider');
+      if (sl) sl.value = Math.max(-3000, Math.min(3000, Math.round(n / 500) * 500));
+      const box = document.getElementById('lyrics-sync-preview');
+      if (box) {
+        const shifted = M.applyOffset(state.sync.baseLines, n);
+        const tsEls = box.querySelectorAll('.lyric-ts');
+        shifted.forEach((ln, i) => { if (tsEls[i]) tsEls[i].textContent = ln.t != null ? M.fmtLrcTime(ln.t) : '--:--.--'; });
+      }
+      updateEditorDynamicUI();
+    },
+    nudgeOffset(delta) {
+      App.setSyncOffset(state.sync.offsetMs + delta);
+    },
+    tapNowAlign() {
+      const target = state.sync.baseLines[state.sync.targetLineIdx];
+      if (!target || target.t == null) return;
+      const rawMs = (player.t - target.t) * 1000;
+      const rounded = Math.round(rawMs / 10) * 10;
+      state.sync.offsetMs = rounded;
+      player.seek(Math.max(0, player.t - 2));
+      player.play();
+      updateEditorDynamicUI();
+      renderSources();
+      toast(`Aligned to <strong>${rounded >= 0 ? '+' : ''}${rounded} ms</strong> — rewound 2s to verify`, 2000);
+    },
+    applySyncToDraft() {
+      const shifted = M.applyOffset(state.sync.baseLines, state.sync.offsetMs);
+      state.draft.lyricsText = M.toLRC(shifted);
+      initSyncFromText(state.draft.lyricsText);
+      updateEditorDynamicUI();
+      renderSources();
+      toast('Applied sync offset to draft — press Save to write to file');
+    },
+
+    // Providers
+    toggleProvider(idx) {
+      state.providers[idx].enabled = !state.providers[idx].enabled;
+      renderModal();
+    },
+    testProvider(idx) {
+      state.providers[idx].status = 'Connected ✓';
+      renderModal();
+      toast(`Verified <strong>${esc(state.providers[idx].name)}</strong> API key`);
+    },
+  };
+
+  // ==================== GLOBAL KEYBOARD SHORTCUTS ====================
+  window.addEventListener('keydown', (e) => {
+    const tag = (document.activeElement && document.activeElement.tagName || '').toLowerCase();
+    const isTyping = tag === 'input' || tag === 'textarea' || tag === 'select';
+
+    if (e.key === 'Escape') {
+      if (state.modal) { App.closeModal(); e.preventDefault(); return; }
+      if (state.destPickerOpen) { App.toggleDestPicker(); e.preventDefault(); return; }
+    }
+    if (state.modal && state.modal.type === 'lightbox') {
+      if (e.key === 'ArrowLeft') { App.stepLightbox(-1); e.preventDefault(); }
+      if (e.key === 'ArrowRight') { App.stepLightbox(1); e.preventDefault(); }
+      return;
+    }
+
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      if (state.modal && state.modal.type === 'cmd') App.closeModal();
+      else App.openCmdPalette();
+      return;
+    }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') {
+      e.preventDefault();
+      const inp = document.getElementById('lib-search-input');
+      if (inp) { inp.focus(); inp.select(); }
+      return;
+    }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+      e.preventDefault();
+      App.save();
+      return;
+    }
+    if ((e.ctrlKey || e.metaKey) && e.key === '1') { e.preventDefault(); App.openSourcesTab('match'); return; }
+    if ((e.ctrlKey || e.metaKey) && e.key === '2') { e.preventDefault(); App.openSourcesTab('art'); return; }
+    if ((e.ctrlKey || e.metaKey) && e.key === '3') { e.preventDefault(); App.openSourcesTab('lyrics'); return; }
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+      const m = state.sources && state.sources.match;
+      const list = m ? (m.manualItems !== null ? m.manualItems : m.items) : [];
+      if (list.length) { e.preventDefault(); App.applyMatch(0); }
+      return;
+    }
+    if (e.altKey && e.key === 'ArrowDown') { e.preventDefault(); App.stepTrack(1); return; }
+    if (e.altKey && e.key === 'ArrowUp') { e.preventDefault(); App.stepTrack(-1); return; }
+    if (e.key === 'F5') { e.preventDefault(); App.refreshLibrary(); return; }
+    if (e.code === 'Space' && !isTyping && !state.modal) {
+      e.preventDefault();
+      player.toggle();
+    }
+  });
+
+  // Boot with first track in default sort (t1: track_07.mp3)
+  const first = M.queryLibrary(state.libFilter)[0];
+  loadTrack(first ? first.id : M.library[0].id);
+})();
+</script>
+</body>
+</html>
