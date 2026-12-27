@@ -41,7 +41,7 @@ Canonical machine-readable tokens live in [`docs/design_tokens.json`](design_tok
 | Muted Text | `color.*.text.muted` | `#93a3b8` | `#475569` | Labels, secondary info, inactive tabs |
 | Primary Accent | `color.*.accent.primary` | `#14b8a6` | `#0d9488` | `Search`, active `Save`, active tab, changed-field left bar, active lyric line |
 | Accent Soft Fill | `color.*.accent.soft` | `rgba(20,184,166,0.14)` | `rgba(13,148,136,0.11)` | Active chip, active lyric row, focus glow |
-| Success | `color.*.status.ok` | `#22c55e` | `#16a34a` | `Art ✓`, `≤ 2 s` lyric band, `Connected ✓` |
+| Success | `color.*.status.ok` | `#22c55e` | `#16a34a` | `✓ Pass` quality badge, `≤ 2 s` lyric band, `Connected ✓` |
 | Warning | `color.*.status.warn` | `#f59e0b` | `#d97706` | `Needs Tags`, `2–5 s` lyric band, `> 5 s` match duration mismatch, read-only banner |
 | Error / Danger | `color.*.status.err` | `#ef4444` | `#dc2626` | `> 5 s` lyric band (*"timing likely wrong"*), invalid key, Remove |
 | Info | `color.*.status.info` | `#38bdf8` | `#0284c7` | Regular `Lyrics` pill, informational notices |
@@ -61,21 +61,21 @@ Canonical machine-readable tokens live in [`docs/design_tokens.json`](design_tok
 
 ```text
 +---------------------------------------------------------------------------------------------------+
-| [IS] InfiniteSky   [ ⌘ Command Palette...  Ctrl+K ]                            [Theme] [⚙] [— □ ✕]|
+| [∞] InfiniteSky      [ ⌘ Command Palette...  Ctrl+K ]                  [↻][📊][+Folder][Theme][⚙]   |
 +----------------------+-----------------------------------------+----------------------------------+
-| LIBRARY (290 px)     | ALWAYS-VISIBLE EDITOR (flex-1)          | SOURCES INSPECTOR (390 px)       |
+| LIBRARY (390 px)     | ALWAYS-VISIBLE EDITOR (flex-1)          | SOURCES INSPECTOR (390 px)       |
 | [Search... (Ctrl+F)] | [▶][-5s][+5s] 01:14 ━━●━━━━━ 04:08      | [Match (3)] [Art (5)] [Lyrics(5)]|
 | [All][MP3][FLAC]     |-----------------------------------------|----------------------------------|
 | [All][Needs Tags]    | [ART] Track Title     [🔍 Search] [ℹ]   | (Streams live per active tab)    |
 | [No Art][No Lyrics]  |       file_name.mp3                     |                                  |
-|----------------------|-----------------------------------------| • Match tab:                     |
-| [40px] track_07.mp3  | ESSENTIAL FIELDS                        |   Staged progress -> Candidates  |
-|   [Needs Tags]       |  Title         [________________]  [↺]  |   with [Apply All] + per-field → |
-| [40px] Golden Hour   |  Artists       [________________]  [↺]  |   + inline Manual Search         |
-|   [Art ✓]            |   Will save as: [A] • [B]               |                                  |
-| [40px] Paper Sat...  |  Album / Year / Genre (auto-suggest)    | • Art tab:                       |
-|   [Art ✓] [Lyrics]   |                                         |   Streaming tile grid (W×H, KB)  |
-| ...                  | CREDITS & MORE (expanded by default)    |   + Lightbox + Paste URL/Image   |
+| [✕ Fail][⚠ Warn][✓ P]|                                         | • Match tab:                     |
+|----------------------| ESSENTIAL FIELDS                        |   Staged progress -> Candidates  |
+| [40px] track_07.mp3  |  Title         [________________]  [↺]  |   with [Apply All] + per-field → |
+|  [✕ 16.2k][Needs Tag]|  Artists       [________________]  [↺]  |   + inline Manual Search         |
+| [40px] Golden Hour   |   Will save as: [A] • [B]               |                                  |
+|  [✓ 21.8k]           |  Album / Year / Genre (auto-suggest)    | • Art tab:                       |
+| [40px] Paper Sat...  |                                         |   Streaming tile grid (W×H, KB)  |
+|  [✓ 20.4k] [Lyrics]  | CREDITS & MORE (expanded by default)    |   + Lightbox + Paste URL/Image   |
 |                      |  Album Artist, Track, Lyricist,         |                                  |
 |                      |  Composer, Comments                     | • Lyrics tab:                    |
 |                      |                                         |   Sub-modes: [Results|Edit|Sync] |
@@ -90,11 +90,12 @@ Canonical machine-readable tokens live in [`docs/design_tokens.json`](design_tok
 ```
 
 - **Column Proportions:**
-  - **Left (`col-lib`):** Fixed `290 px` width (`flex-shrink: 0`).
+  - **Left (`col-lib`):** Fixed `390 px` width (`flex-shrink: 0`, matching Android's `390 px` file list width for consistent tile density across platforms).
   - **Center (`col-editor`):** Fluid `flex: 1` (minimum `420 px`; internal form content stays readable up to ~`780 px`).
   - **Right (`col-src`):** Fixed `390 px` width (`flex-shrink: 0`).
-- **Narrow Desktop Fallback (`< 1024 px`):** Collapse the Sources Inspector into an overlay drawer toggled by `Search` or `Ctrl+1/2/3`.
-- **Windows Native Menu Bar & Drag-and-Drop:** Desktop includes a native `File` / `Edit` menu bar (`Add Source Folder`, `Rescan Folders Ctrl+R`, `Save Changes Ctrl+S`, `Sources & API Keys`, `Settings & Folders`, `Find in Library Ctrl+F`, `Play/Pause Audio Ctrl+P`) and supports dragging any local `.mp3`/`.flac` file onto the window (including files outside configured source folders, inserted transiently at the top of the list, guarded by the unsaved-changes prompt).
+- **Narrow Desktop Fallback (`< 1200 px`):** Collapse the Sources Inspector into an overlay drawer toggled by `Search` or `Ctrl+1/2/3` (Library pane adjusts to `360 px` when closed and `320 px` when open alongside `360 px` Sources so the Editor always stays roomy).
+- **Windows Native Menu Bar & Drag-and-Drop:** Desktop hides the redundant MAUI Shell navigation bar (`Shell.NavBarIsVisible="False"`, `Title=""`, window title `"InfiniteSky"`) so the custom Workbench header bar sits cleanly beneath the native `File` / `Edit` menu bar (`Add Source Folder`, `Rescan Folders Ctrl+R`, `Save Changes Ctrl+S`, `Sources & API Keys`, `Settings & Folders`, `Find in Library Ctrl+F`, `Play/Pause Audio Ctrl+P`). Supports dragging any local `.mp3`/`.flac` file onto the window (including files outside configured source folders, inserted transiently at the top of the list, guarded by the unsaved-changes prompt).
+- **App Icon & Brand Mark:** Uses the **Infinity Soundwave** emblem (teal-to-sky-cyan `∞` ribbon fused with centered vertical equalizer bars on a deep midnight-slate `#0F172A` gradient canvas) across Windows/Android `MauiIcon` (`appicon.svg` + `appiconfg.svg`), `MauiSplashScreen` (`splash.svg`), and the Workbench top-left `Brand` duotone badge.
 
 ### 3.2 Android Mobile — 2-Screen + Peeking Bottom Sheet (`390 × 844` Reference)
 
@@ -102,17 +103,18 @@ Canonical machine-readable tokens live in [`docs/design_tokens.json`](design_tok
 SCREEN 1: LIBRARY                         SCREEN 2: EDITOR + PEEKING SOURCES SHEET
 +----------------------------------+      +----------------------------------+
 | InfiniteSky      [↻] [⌘K] [⚙]   |      | ←  track_07.mp3   [🔍 Search] [ℹ]|
-| [ 🔍 Search title, artist... ]   |      +----------------------------------+
+| [ 🔍 Search title, artist... ][📊] |      +----------------------------------+
 | [📁 All ▾][↕ Newest ▾][MP3][FLAC]|      | ESSENTIAL FIELDS                 |
-|  ←→ [Needs Tags][No Art][No Lyr] |      | | Title    [______________] [↺]  |
+|  ←→ [Needs Tags][No Art][✕ Fail] |      | | Title    [______________] [↺]  |
 |----------------------------------|      | | Artists  [______________] [↺]  |
-| [42px] track_07.mp3              |      |   Will save as: [A] • [B]        |
-|        MP3 • 320 kbps            |      |   Album / Year / Genre           |
-|        [Needs Tags]              |      | CREDITS & MORE (expanded)        |
-|----------------------------------|      | [Art Strip] [Lyrics Strip]       |
-| [42px] Golden Hour...            |      +----------------------------------+
-|        FLAC • 984 kbps           |      | [▶] [-5s][+5s] 01:14 ━━●━━ 04:08 | (Docked Player)
-|        [Art ✓]                   |      +----------------------------------+
+| [44px] track_07.mp3    [✕ 16.2k] |      |   Will save as: [A] • [B]        |
+|        MP3 • 320 kbps            |      |   Album  [____________________]  |
+|        [Needs Tags]              |      |   Year [____] | Genre [________] |
+|----------------------------------|      | CREDITS & MORE (expanded)        |
+| [44px] Golden Hour...  [✓ 21.8k] |      | [Art Strip] [Lyrics Strip]       |
+|        FLAC • 984 kbps           |      +----------------------------------+
+|        [Synced ♪]                |      | [▶] [-5s][+5s] 01:14 ━━●━━ 04:08 | (Docked Player)
+|                                  |      +----------------------------------+
 |                                  |      | Save to: .../Title - Artist.mp3  | (Sticky Save Bar;
 |                                  |      | [📁 In-place v]          [Save]  |  auto-hides on IME)
 |                                  |      +==================================+
@@ -160,16 +162,21 @@ flowchart LR
 - **Compact Single-Row Scrollable Filter Strip (Android):** On Android phones, combine Source (`📁 All ▾`), Sort (`↕ Date Added ▾`), Format (`All`/`MP3`/`FLAC`), and Library Health (`Needs Tags`/`No Art`/`No Lyrics`/`Unsynced Lyrics`) pills into a single horizontally scrollable row so 2–3 additional tracks appear above the fold.
 - **Sort Menu:** Default `Date Added (newest)`. Full options: `Date Added (newest)`, `Date Added (oldest)`, `File Name (A–Z)`, `Title`, `Artist`, `Date Modified`.
 - **Access-Lost Banner:** When a granted folder becomes unavailable, display an inline banner with `Re-grant / Relocate`, `Retry`, and `Remove` actions while keeping its tracks visible (greyed out). On Android, returning from system settings (`Window.Resumed`) automatically re-checks and rescans recovered folders.
-- **Track Row Anatomy:**
-  - Left: `40 × 40 px` (Desktop) / `42 × 42 px` (Android) rounded `6 px` cached artwork thumbnail, or gradient `♪` fallback.
-  - Right: Primary display title (1-line truncate), secondary artist/format/bitrate line, and compact `10–11 px` completeness pills: **`Art ✓`** (`ok`), **`Synced ♪`** (`accent`/`ok`) or **`Lyrics`** (`info`), **`Needs Tags`** (`warn`). On Android, an optional `⋮` overflow menu may expose quick actions (`View Details`, `Edit`, `Search`).
+- **Track Row Anatomy (Polished Card Shell + Variation 7 + Style 3 Format+Bitrate Pill):**
+  - Card Shell: `12 px` outer padding (Android) / `10 px` (Desktop), `10 px` internal card padding, `12 px` corner radius, and `8 px` vertical gap between cards (`Margin="0,4"`). Flagged **`Fail`** tracks (fake FLAC / upscaled MP3, `IsQualityFail == true`) display a **`4 px` left-edge vertical red bar** clipped cleanly to the card's rounded left corners (no stripe on `Pass`, `Warn`, or `Unknown`).
+  - Left: `46 × 46 px` (Desktop) / `48 × 48 px` (Android) rounded cached artwork thumbnail (`9 px` radius), or gradient `?` fallback when album art is missing.
+  - Right:
+    - **Row 1 (Full Width):** Bold filename (1-line truncate) spanning 100% of the tile width (on Android, spanning over the Search button below it).
+    - **Row 2:** Compact combined **Style 3 micro-pill** — 5-bar lossless waveform + **`FLAC 1042 kbps`** (violet light / soft sky-cyan `#BAE6FD` dark) or 3-bar compressed waveform + **`MP3 320 kbps`** (slate light / crisp frost `#E2E8F0` dark) — inline beside `Artists` (`11.5 px`).
+    - **Row 3:** Compact monospaced cutoff frequency badge (`✓ 21.8k` / `⚠ 18.1k` / `✕ 16.2k`) placed alongside `10 px` completeness pills: **`Synced ♪`** (`accent`) or **`Lyrics`** (`info`), and **`Needs Tags`** (`warn`). No `Art ✓` pill is shown since embedded art is already visible on the thumbnail.
+    - **Android Action:** Compact `32 × 30 px` quick-search (`🔍`) button tucked to the right of Rows 2–3 beneath Row 1 (no `⋮` button; swipe-left reveals Delete).
 - **Refresh (`F5` / `↻`):** Immediately releases any open playback handle and force-reloads the currently selected track from disk into SQLite, the library row, and the Editor (prompting first if unsaved edits exist), cancels any in-progress startup scan, runs a fast incremental delta scan across configured source folders, and surfaces a non-blocking status toast.
 
 ### 4.2 Always-Visible Editor
 - **Sticky Audio Mini-Player:** Pinned at the top of the Editor on Desktop (and docked above the Save bar on Android). Controls: **`-5s`**, **`Play / Pause`** (`Space` when not typing), **`+5s`**, interactive seek scrubber, and monospace `elapsed / total` readout.
 - **Track Header Bar:** Current artwork thumbnail (clickable to open Lightbox), track title & filename, primary **`🔍 Search`** CTA (accent fill), **`ℹ Details`** toggle (expands inline FR-7 File Info & Audio Tech Specs), and **`⚙`** Settings/Sources trigger.
 - **Form Fields (All 10 `FR-3` Fields):**
-  - **Essential Group (always visible):** `Title`, `Artists`, `Album`, `Year`, `Genre`.
+  - **Essential Group (always visible):** `Title`, `Artists`, `Album`, and a single 2-column **`Year` + `Genre`** row on both Desktop (`130 px` Year | `*` Genre) and Android (`Auto` with compact `76 dp` 4-digit `YYYY` Year input + optional `↺` revert | `*` Genre, with full-width Year validation error and Genre autocomplete dropdown rendered beneath the row to save vertical space on phone screens).
   - **Credits & More (expanded by default, collapsible):** `Album Artist`, `Track`, `Lyricist`, `Composer`, `Comments`.
   - **Changed-Field Treatment:** Modified fields show a **`3 px` left accent bar** (`--accent`), a subtle accent dot, and an inline **`↺`** per-field revert button.
   - **Artists Parsed Preview:** Immediately below `Artists`, show read-only `Will save as: [Artist 1] • [Artist 2]` (preserving protected slash-containing tokens like `AC/DC`, `Pop/Rock`, `Hip-Hop/Rap`, `R&B/Soul`).
@@ -262,7 +269,7 @@ Each tab displays a live monospace count badge (e.g., `Match 3`, `Art 5`, `Lyric
 
 ### Rebuild Acceptance Checklist
 Any future implementation (`.NET MAUI`, Electron, Flutter, Web, etc.) conforms to this design spec when:
-- [ ] Desktop renders the 3-column Workbench (`290 px` Library | `flex-1` Editor | `390 px` Sources) with `Ctrl+K` Command Palette and all shortcuts in Section 4.5.
+- [ ] Desktop renders the 3-column Workbench (`390 px` Library | `flex-1` Editor | `390 px` Sources) with `Ctrl+K` Command Palette and all shortcuts in Section 4.5.
 - [ ] Android renders Library → Full-Screen Editor with the 3-detent peeking bottom `Sources` sheet (`46 px` / `54%` / `90%`) and hides the sticky Save bar while the soft keyboard is open.
 - [ ] Dark and light themes consume the exact semantic tokens from [`docs/design_tokens.json`](design_tokens.json).
 - [ ] Selecting a track never triggers online art/metadata network calls; clicking `Search` runs the staged lookup and auto-streams Art + Lyrics only when Match #1 meets the high-confidence gate (`≥ 85%` and `≤ 5 s`), or when the user clicks `Apply All` / `Find Art` / `Search Lyrics`.

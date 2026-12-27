@@ -35,35 +35,37 @@ flowchart LR
 +------------------------------------------+
 |  Music Organizer            [+ Folder] ⚙ |
 +------------------------------------------+
-| [ 🔍 Search filename, title, artist... ] |
+| [ 🔍 Search filename, title... ] [📊]      |
 +------------------------------------------+
 | [📁 All ▾][↕ Date Added ▾][All][MP3][FLAC]|
-|   ←→ [Needs Tags][No Art][No Lyrics][Unsynced] |
+|   ←→ [Needs Tags][No Art][✕ Fail][⚠ Warn][✓ Pass] |
 +------------------------------------------+
 | ⚠ Access lost: /SDCard/Unsorted          |
 |   [ Re-grant ]  [ Retry ]  [ Remove ]    |
 +------------------------------------------+
 | 142 files found                          |
 |                                          |
-| +------+  track_01_unknown.flac          |
-| |  ♪   |  FLAC • 984 kbps • Added today  |
-| +------+  /Music/Downloads [ 🔍 ] [ ⋮ ]  |
-|------------------------------------------|
-| +------+  Bohemian Rhapsody - Queen.mp3  |
-| | ART  |  Queen • A Night at the Opera   |
-| +------+  MP3 • 320 kbps • [ 🔍 ] [ ⋮ ]  |
-|------------------------------------------|
-| +------+  under_pressure_rip.flac        |
-| | ART  |  Queen, David Bowie             |
-| +------+  FLAC • 1024 kbps [ 🔍 ] [ ⋮ ]  |
+|┃+------+  track_01_unknown_long_filename.flac |
+|┃|  ?   |  [≋ FLAC 984 kbps] Unknown      [🔍] |
+|┃+------+  [✕ 16.2k] [Needs Tags]              |
+|-----------------------------------------------|
+| +------+  Bohemian Rhapsody - Queen.mp3       |
+| | ART  |  [≡ MP3 320 kbps] Queen         [🔍] |
+| +------+  [✓ 20.1k] [Synced ♪]                |
+|-----------------------------------------------|
+| +------+  under_pressure_remastered.flac      |
+| | ART  |  [≋ FLAC 1024 kbps] Queen       [🔍] |
+| +------+  [✓ 21.8k] [Lyrics]                  |
 +------------------------------------------+
 ```
 - **Sort menu:** Defaults to **Date Added (Newest first)** so newly added files appear at the top. Other options: `Date Added (Oldest)`, `File Name (A–Z)`, `Title`, `Artist`, `Date Modified`. Renaming/moving via the app preserves original Date Added.
 - **Tap a row:** On **Android**, opens the **Always-Visible Editor + Peeking Bottom `Sources` Sheet** (`EditMetadataPage`) directly (Prototype B 2-screen flow).
-- **Tap `[ 🔍 ]`:** Compact `38×38` magnifying glass quick-search button (saving horizontal row space on mobile) that opens unified online `Search`.
-- **Tap `[ ⋮ ]`:** Quick menu (`Edit`, `Search`, `View Details`).
-- **Track row visuals:** `44×44` rounded cached album art thumbnail (indigo-violet gradient `♪` fallback) + metadata completeness pills (`Art ✓`, `Synced ♪` / `Lyrics`, `Needs Tags`).
-- **Compact Single-Row Scrollable Filter Strip (Android):** Combines Source (`📁 All ▾`), Sort (`↕ Date Added ▾`), Format (`All`, `MP3`, `FLAC`), and Library Health (`Needs Tags`, `No Art`, `No Lyrics`, `Unsynced Lyrics`) pills into one horizontally scrollable row so 2–3 additional tracks appear above the fold on phone screens. Active filters use an accent border + bold accent text.
+- **Tap `[ 🔍 ]`:** Compact `32×30` magnifying glass quick-search button tucked beneath the full-width Row 1 filename (maximizing horizontal space for long filenames on mobile) that opens unified online `Search`. No `⋮` overflow button is shown on Android track cards because Edit (tap card), Search (`[ 🔍 ]`), and Details (`EditMetadataPage` toolbar / quality banner) are already directly accessible.
+- **Delete File (Platform-Specific Trigger + Mandatory Confirmation):**
+  - **Android:** Swipe any track row **right-to-left** to reveal a red `Delete` swipe action (`SwipeView` `Mode="Reveal"`). Tapping `Delete` opens a permanent-delete confirmation dialog (`Delete File Permanently?` showing filename, folder path, size, and quality badge) before deleting on disk and refreshing MediaStore.
+  - **Windows Desktop:** Right-click any Library track row to open a native context menu (`Search Online`, `Show in File Explorer`, `Delete (Move to Recycle Bin)`). Selecting Delete (or triggering it via `Ctrl+K`) opens a confirmation dialog (`Move File to Recycle Bin?`) before moving the file to the Windows Recycle Bin and advancing Editor selection in place.
+- **Track row visuals (Polished Card + Variation 7 + Style 3 Format+Bitrate Pill):** Polished rounded card shell (`12 px` outer padding, `10 px` card padding, `12 px` corner radius, `8 px` card gap) with a **`4 px` left-edge vertical red bar** on **`Fail`** tracks only (fake FLAC / upscaled MP3), `46–48 px` rounded cached album art thumbnail (`9 px` radius; teal-blue gradient `?` fallback when art is missing), full-width Row 1 filename spanning over the Search button, Row 2 combined waveform **`FLAC <N> kbps`** (violet light / soft sky-cyan dark) / **`MP3 <N> kbps`** (slate light / crisp frost dark) micro-pill beside `Artists`, and Row 3 pairing the monospaced cutoff badge (`✓ 21.8k`, `⚠ 18.1k`, `✕ 16.2k`) with metadata completeness pills (`Synced ♪` / `Lyrics`, `Needs Tags`; no `Art ✓` pill since art is visible on the thumbnail).
+- **Compact Single-Row Scrollable Filter Strip (Android):** Combines Source (`📁 All ▾`), Sort (`↕ Date Added ▾`), Format (`All`, `MP3`, `FLAC`), Library Health (`Needs Tags`, `No Art`, `No Lyrics`, `Unsynced Lyrics`), and Audio Quality (`✕ Fail`, `⚠ Warn`, `✓ Pass`) pills into one horizontally scrollable row so 2–3 additional tracks appear above the fold on phone screens, paired with an icon-only **`📊`** Analyze button beside the search bar (and in the Windows top bar). Active filters use an accent/status border + bold label.
 - **Access Lost banner:** Shown only when a granted folder becomes unavailable (revoked Android All Files Access permission or externally deleted/moved folder); its files appear greyed out until restored.
 
 ---
@@ -105,8 +107,11 @@ flowchart LR
 |  Format:       FLAC (Vorbis Comments)    |
 |  Modified:     2026-12-08 16:10          |
 +------------------------------------------+
-| AUDIO TECHNICAL DETAILS                  |
-|  Bit Rate:     984 kbps                  |
+| AUDIO TECHNICAL DETAILS & FORENSIC QUALITY |
+|  Verdict:      [✕ FAIL] Likely ~128k MP3   |
+|  Spectrum:     [ 0–22 kHz Chart | 16.2k ]  |
+|  Reason:       Hard brickwall @ 16.2 kHz   |
+|  Bit Rate:     984 kbps              [📊]  |
 |  Sample Rate:  44.1 kHz   Bit Depth: 16  |
 |  Channels:     Stereo     Duration: 4:08 |
 |  Encoder:      libFLAC 1.4.3             |
@@ -211,9 +216,8 @@ flowchart LR
 |   Will save as: [Queen] • [David Bowie]  |
 |                 (Separators: / , or ;)   |
 | • Album:        [ Hot Space        ] [↺] |
-|   Year:         [ 1982 ]                 |
-| • Genre:        [ Rock             ] [↺] |
-|                 (Auto-suggests cached)   |
+|   Year: [ 1982 ] • Genre: [ Rock   ] [↺] |
+|                    (Auto-suggests)       |
 +------------------------------------------+
 | CREDITS & MORE (3 changed)      [Collapse ▲]|
 | • Album Artist: [ Queen            ] [↺] |
@@ -237,7 +241,7 @@ flowchart LR
 ```
 - **Sticky Bottom Save & Destination Bar:** Always visible at the bottom of the screen with the live resulting filename, a tappable destination pill (`📁 In-place ▾` or `✨ Rock Classics ▾` opening a quick destination bottom sheet), and the **`Save`** button (secondary style, **enabled only when `CanSaveChanges == true`**). While a save is in progress on both **Windows** and **Android**, an inline loading indicator (`ActivityIndicator` + live safe-write stage text) appears in the sticky bar, the button label updates to **`Saving…`**, and Save/Destination controls lock until completion. On Android, **automatically hides while the soft keyboard is open** (and reappears when dismissed) so inputs, autocomplete dropdowns, and `Will save as:` stay unobstructed.
 - **Unsaved Changes Guard:** Pressing Back (`←`) after making edits prompts `Discard unsaved changes?` (`[Keep Editing]` / `[Discard]`).
-- **Essential Fields vs. Collapsible Credits & More:** Keeps the top of the screen focused on core tags (`Title`, `Artists`, `Album`, `Year`, `Genre`); `Credits & More` (`Album Artist`, `Track`, `Lyricist`, `Composer`, `Comments`) starts **expanded by default** and remains collapsible.
+- **Essential Fields vs. Collapsible Credits & More:** Keeps the top of the screen focused on core tags (`Title`, `Artists`, `Album`, and a compact side-by-side **`Year` + `Genre`** row — `76 dp` 4-digit `YYYY` Year input with optional `↺` revert beside `*` flex Genre input, with full-width Year validation error and Genre auto-suggest dropdown below the row — to save vertical space on mobile); `Credits & More` (`Album Artist`, `Track`, `Lyricist`, `Composer`, `Comments`) starts **expanded by default** and remains collapsible.
 - **Album Art Previews & Full-Screen Lightbox (`⤢`):** All album art previews (art tile grid, Editor header/summary previews, File Details hero art, and the swipeable full-screen lightbox) display the **full image in its original aspect ratio** (`AspectFit`, no cropping). Tapping `⤢` or clicking the cover preview opens the full-screen lightbox with full visual clarity, dimensions, file size, source, and `[Select This Cover]`.
 - **Per-field Revert (`↺`):** Any field modified from the file's original tags shows a `↺` button to restore its original value with a single tap.
 - **Parsed Artists Preview:** Read-only preview (`Will save as: [Queen] • [David Bowie]`) right below the Artists input so accidental separator splits are caught before saving.
@@ -359,7 +363,7 @@ flowchart LR
 +------------------------------------------+
 ```
 - **Basic Active Line Highlight & Live Suggested-Offset Preview:** Active line renders bold in the theme accent color with a crisp left accent indicator bar on a subtle rounded background pill inside a centered `≤760 px` reading column; past lines are dimmed; upcoming lines are normal text; auto-scroll keeps the active line centered (pauses on manual scroll with a `Back to current line` chip). When the candidate has a duration difference (`≥ 0.5 s`), an inline Suggested Offset Preview bar lets the user toggle `⚡ Apply ±Ns Preview` / `↺ Reset (0s)` live without saving, commit the shifted lyrics into the draft via `Use (±Ns)`, or pass the previewed offset into `⏱ Adjust Sync`. Header displays track subtitle, line count, duration, language, and a `📋 Copy` action; `-5s / ▶ / +5s` transport and `Space` / `Esc` desktop shortcuts make auditioning effortless.
-- **Shared Sticky Confirmation Bar, Candidate Actions & Touch Targets (Screen 5):** Every candidate card exposes a dedicated bottom action row with touch-friendly `40 dp` buttons: **`Select` / `✓ Selected`** (highlights in accent color when active), **`👁 Preview`** (opens `LyricsPreviewModal`), optional **`⚡ ±Ns Preview`**, and **`⏱ Sync`** (for time-synced results). Search (`🔍 Search`, `↻ Refresh`), filter chips (`All`, `Synced`, `Regular`), transport (`-5s / ▶ / +5s`), Edit utilities, and sticky bottom bar buttons use `36–42 dp` minimum heights for comfortable mobile tapping. A sticky bottom bar across both `Search & Select` and `Edit Text` shows the live selection summary (`Provider • Type • Lines • Lang`) with `Cancel` and `Use Selected Lyrics` for 1-click confirmation.
+- **Shared Sticky Confirmation Bar, Candidate Actions & Touch Targets (Screen 5):** Every candidate card exposes a dedicated bottom action row with touch-friendly `40 dp` buttons: **`Select` / `✓ Selected`** (highlights in accent color when active), **`👁 Preview`** (opens `LyricsPreviewModal`; for time-synced candidates, also applies/selects the candidate in the draft and starts playback automatically), optional **`⚡ Preview ±Ns`** (unchanged unstaged suggested-offset preview), and **`⏱ Sync`** (for time-synced results). On Windows Desktop (`Lyrics → Results`), every time-synced candidate card shows **`▶ Preview`** (applies the lyric to the file draft, starts playback, and switches to the scrolling inline `Sync` view) alongside any optional **`⚡ Preview ±Ns`** button (unchanged unstaged suggested-offset preview). Search (`🔍 Search`, `↻ Refresh`), filter chips (`All`, `Synced`, `Regular`), transport (`-5s / ▶ / +5s`), Edit utilities, and sticky bottom bar buttons use `36–42 dp` minimum heights for comfortable mobile tapping. A sticky bottom bar across both `Search & Select` and `Edit Text` shows the live selection summary (`Provider • Type • Lines • Lang`) with `Cancel` and `Use Selected Lyrics` for 1-click confirmation.
 - **Edit Text Power Utilities:** Includes live line/timestamp metrics, `👁 Live Preview` for edited text, `⏱ Stamp Current Time` (inserts `[mm:ss.xx]` at cursor), `✨ Normalize LRC` (with an inline warning chip when an unfolded `[offset:]` header is detected), `Strip Timestamps`, `📋 Copy`, `📥 Paste`, and `↺ Revert`.
 - **7-Day Cache & Refresh:** Non-empty results are cached locally per track for 7 days; tapping `[↻ Refresh]` bypasses the cache.
 - **Credits Auto-Fill:** If the selected lyrics provider returns writer credits and `Lyricist`/`Composer` are empty on Screen 4, they are suggested automatically (marked `•` with Revert `↺`).
@@ -412,7 +416,7 @@ flowchart LR
 
 - **Responsive Two-Column Desktop Layout (`≥ 860 px`, max width `1400 px`):** Full-width Status Feedback Banner at top (when active), followed by a two-column grid (`1.15*` | `0.85*`, `18 px` column gap):
   - **Left Column (Folders & Smart Rules):** `SOURCE FOLDERS (SCAN FOR MP3 / FLAC)`, `PRECONFIGURED DESTINATION FOLDERS`, and `SMART FOLDER RULES (AUTO-SUGGEST MOVE)`.
-  - **Right Column (General, Sources & About):** `TAGGING & NAMING`, `ONLINE SOURCES & MULTI-DEVICE`, and `ABOUT`.
+  - **Right Column (Appearance, General, Sources & About):** `APPEARANCE` (`System` | `Light` | `Dark` theme selector), `TAGGING & NAMING`, `ONLINE SOURCES & MULTI-DEVICE`, and `ABOUT`.
 - **Compact / Mobile Layout (`< 860 px`):** Automatically stacks the Left Column above the Right Column in a single full-width scrollable column (`14 px` horizontal padding).
 
 ```text
@@ -421,21 +425,24 @@ flowchart LR
 +---------------------------------------------------------------------------------+
 | [ Status Feedback Banner (full width when scanning / reporting status) ]        |
 +-----------------------------------------+---------------------------------------+
-| SOURCE FOLDERS (Scan for MP3 / FLAC)    | TAGGING & NAMING                      |
-|  📁 C:\Music\Downloads            [ ✕ ] |  Tag Separator:          [ /      v ] |
-|     Can read ✓ • Can write ✓            |  MP3 Tag Version:     ID3v2.4 (UTF-8) |
-|  📁 D:\Unsorted Audio             [ ✕ ] |  MP3 Lyrics Frame:               USLT |
-|     Can read ✓ • Read-only ⚠            |  Album Art Max Size: 3 MB (≤1200px w) |
-|  [ + Add Source Folder ] [ ↻ Rescan ]   |  Invalid Filename Chars: [Rep w/_ v ] |
-|                                         |                                       |
-| PRECONFIGURED DESTINATION FOLDERS       | ONLINE SOURCES & MULTI-DEVICE         |
-|  📁 Rock Classics (/Music/Rock) [↑][↓][✕]|  [ 🔑 Sources & API Keys ]            |
-|  📁 Jazz          (/Music/Jazz) [↑][↓][✕]|  [ Export Settings JSON ]             |
-|  [ + Add Destination Folder ]           |  [ Import Settings JSON ]             |
-|                                         |                                       |
-| SMART FOLDER RULES (Auto-Suggest Move)  | ABOUT                                 |
-|  Genre contains Rock → Rock...    [ ✕ ] |  App Version:        v1.0.N (Build N) |
-|  [ + Add Smart Rule ]                   |  Built:            MMM dd, yyyy HH:mm |
+| SOURCE FOLDERS (Scan for MP3 / FLAC)    | APPEARANCE                            |
+|  📁 C:\Music\Downloads            [ ✕ ] |  Theme:  [ System ] [ Light ] [ Dark ]|
+|     Can read ✓ • Can write ✓            |                                       |
+|  📁 D:\Unsorted Audio             [ ✕ ] | TAGGING & NAMING                      |
+|     Can read ✓ • Read-only ⚠            |  Tag Separator:          [ /      v ] |
+|  [ + Add Source Folder ] [ ↻ Rescan ]   |  MP3 Tag Version:     ID3v2.4 (UTF-8) |
+|                                         |  MP3 Lyrics Frame:               USLT |
+| PRECONFIGURED DESTINATION FOLDERS       |  Album Art Max Size: 3 MB (≤1200px w) |
+|  📁 Rock Classics (/Music/Rock) [↑][↓][✕]|  Invalid Filename Chars: [Rep w/_ v ] |
+|  📁 Jazz          (/Music/Jazz) [↑][↓][✕]|                                       |
+|  [ + Add Destination Folder ]           | ONLINE SOURCES & MULTI-DEVICE         |
+|                                         |  [ 🔑 Sources & API Keys ]            |
+| SMART FOLDER RULES (Auto-Suggest Move)  |  [ Export Settings JSON ]             |
+|  Genre contains Rock → Rock...    [ ✕ ] |  [ Import Settings JSON ]             |
+|  [ + Add Smart Rule ]                   |                                       |
+|                                         | ABOUT                                 |
+|                                         |  App Version:        v1.0.N (Build N) |
+|                                         |  Built:            MMM dd, yyyy HH:mm |
 +-----------------------------------------+---------------------------------------+
 ```
 
@@ -532,6 +539,7 @@ flowchart LR
 |             [ Continue → ]               |
 +------------------------------------------+
 ```
+- **Android Folder Selection Sheet (`Select Folder`):** Tapping **`+ Add Local Music Folder`** (Onboarding), **`Add Source Folder`** (Home/Settings), or **`+ Add Destination Folder`** (Settings) on Android opens a **`Select Folder`** action sheet with **`Browse Folders (System Picker)`**, **`Downloads (Quick Add)`** (selects `/storage/emulated/0/Download` directly, bypassing Android 11+ SAF's disabled *"Use this folder"* button on root `Download`), and **`Enter Folder Path Manually…`** (validates that the path exists on disk with retry on typo).
 
 #### Screen 9B: Windows Folder Access & Permission Recovery (Local Disk)
 ```text
@@ -561,27 +569,27 @@ flowchart LR
 ---
 
 ### Screen 10: Windows Desktop Main Window (3-Column Workbench — Prototype B)
-*Goal: High-efficiency, zero-modal 3-column pro workbench (`290 px` Library | `flex-1` Always-Visible Editor | `390 px` Live Sources Inspector) with `Ctrl+K` Command Palette, Dark/Light toggle, drag-and-drop, and full keyboard navigation.*
+*Goal: High-efficiency, zero-modal 3-column pro workbench (`390 px` Library | `flex-1` Always-Visible Editor | `390 px` Live Sources Inspector) with `Ctrl+K` Command Palette, Dark/Light toggle, drag-and-drop, and full keyboard navigation.*
 
 ```text
 +---------------------------------------------------------------------------------------------------+
-| [IS] InfiniteSky   [ ⌘ Command Palette...  Ctrl+K ]    [↻ Refresh][+ Folder][☀ Light][🔑][⚙]     |
+| [∞] InfiniteSky    [ ⌘ Command Palette...  Ctrl+K ]  [↻ Refresh][📊][+ Folder][☀ Light][🔑][⚙]    |
 +----------------------+-----------------------------------------+----------------------------------+
-| LIBRARY (290 px)     | ALWAYS-VISIBLE EDITOR (flex-1)          | SOURCES INSPECTOR (390 px)       |
+| LIBRARY (390 px)     | ALWAYS-VISIBLE EDITOR (flex-1)          | SOURCES INSPECTOR (390 px)       |
 | [Search... (Ctrl+F)] | [▶][-5s][+5s] 01:14 ━━●━━━━━ 04:08      | [Match (3)] [Art (5)] [Lyrics(5)]|
 | [All v][All][MP3][FL]|-----------------------------------------|----------------------------------|
 | [All][Needs Tags]    | [ART] Track Title     [🔍 Search] [ℹ]   | • Match tab (Ctrl+1):            |
 | [No Art][No Lyrics]  |       file_name.mp3      [Unsaved]      |   Staged progress -> Candidates  |
-| [Date Added v] 142   |-----------------------------------------|   [Apply All] + per-field [→]    |
-|----------------------| [Collapsible File Details & Tech Specs] |   + inline Manual Search         |
-| [40px] track_07.mp3  | ESSENTIAL METADATA (≤780 px)            |   + Audition play/pause          |
-|   MP3 • 320k         | | Title         [________________]  [↺] |                                  |
-|   [Needs Tags]       | | Artists       [________________]  [↺] | • Art tab (Ctrl+2):              |
-| [40px] Golden Hour   |   Will save as: [A] • [B]               |   [🔍 Find][🔗 URL][📋][📂 Local] |
-|   FLAC • 984k        | | Album         [________________]  [↺] |   [Keep Existing] [Remove Art]   |
-|   [Art ✓]            | | Year [____]   | Genre [________]  [↺] |   2-col tile grid (W×H, KB, src) |
+| [✕ Fail][⚠ Warn][✓ P]|-----------------------------------------|   [Apply All] + per-field [→]    |
+| [Date Added v] 142   | [Collapsible File Details & Tech Specs] |   + inline Manual Search         |
+|----------------------| ESSENTIAL METADATA (≤780 px)            |   + Audition play/pause          |
+| [40px] track_07.mp3  | | Title         [________________]  [↺] |                                  |
+|  [✕ 16.2k] MP3•320k  | | Artists       [________________]  [↺] | • Art tab (Ctrl+2):              |
+|  [Needs Tags]        |   Will save as: [A] • [B]               |   [🔍 Find][🔗 URL][📋][📂 Local] |
+| [40px] Golden Hour   | | Album         [________________]  [↺] |   [Keep Existing] [Remove Art]   |
+|  [✓ 21.8k] FLAC•984k | | Year [____]   | Genre [________]  [↺] |   2-col tile grid (W×H, KB, src) |
 | [40px] Paper Sat...  |                                         |   + [⤢] Full-screen Lightbox     |
-|   [Art ✓] [Synced ♪] | CREDITS & MORE (Expanded) [Collapse ▲]  |                                  |
+|  [✓ 20.4k] [Synced ♪]| CREDITS & MORE (Expanded) [Collapse ▲]  |                                  |
 |                      |   Album Artist, Track #/Total,          | • Lyrics tab (Ctrl+3):           |
 |                      |   Lyricist, Composer, Comments          |   Sub-modes: [Results|Edit|Sync] |
 |                      |                                         |   - Results: Filter, Lang, Live  |
@@ -594,7 +602,7 @@ flowchart LR
 |                      | [📁 In-place (✨ Suggest) v]  [💾 Save] |                                  |
 +----------------------+-----------------------------------------+----------------------------------+
 ```
-- **Responsive Narrow Fallback (`< 1024 px`):** Automatically collapses Column 2 (`Sources Inspector`) and exposes a **`Sources`** toggle button in the top bar (also auto-opened by `🔍 Search`, `Pick Art`, `Lyrics`, or `Ctrl+1`/`2`/`3`, and dismissed with `Esc`).
+- **Responsive Narrow Fallback (`< 1200 px`):** Automatically collapses Column 2 (`Sources Inspector`) and exposes a **`Sources`** toggle button in the top bar (also auto-opened by `🔍 Search`, `Pick Art`, `Lyrics`, or `Ctrl+1`/`2`/`3`, and dismissed with `Esc`).
 - **Zero-Modal Inline Search Pipeline:** Clicking **`🔍 Search`** runs staged acoustic fingerprinting (`120 s` Chromaprint via `fpcalc.exe` → AcoustID/MusicBrainz, auto-falling back to tag search) directly in the `Match` tab and auto-streams `Art` and `Lyrics` in parallel for the top match — never pushing modal pages on Desktop.
 - **Pull Whole or Cherry-Pick:** Match cards support **`Apply All`** (`Ctrl+Enter` for top match) AND per-field **`→`** buttons (Title, Artists, Album, Album Artist, Year, Track, Genre, Lyricist, Composer). Changed fields show a `3 px` left accent bar + inline **`↺ Revert`** button.
 - **Command Palette (`Ctrl+K`) & Shortcuts:** `Ctrl+K` Command Palette, `Ctrl+F` Library search, `Ctrl+S` Save, `Ctrl+Enter` Apply Top Match, `Ctrl+1/2/3` Switch Sources tabs, `Alt+↓`/`Alt+↑` Next/Prev track, `F5` Refresh (instant active-track reload from disk + incremental folder rescan), `Space`/`Ctrl+P` Play/Pause, `Esc` Close overlay.
@@ -609,7 +617,7 @@ flowchart LR
 3. **Post-Save Navigation & List Selection:** On Desktop, saving updates the Library row in place (including across auto-renames) without scrolling the list back to the top, keeping the saved track selected and visible as long as it still fulfills active search/filter criteria. If the saved file no longer matches active filters, it is removed from the list in place (preserving the current scroll position) and de-selected in the list while continuing to display its updated details in the center Editor panel, with a non-blocking toast. On Android, after saving, navigate back to the **Home** screen with the recently edited file pre-selected and scrolled into view when it still matches active filters, or removed in place without jumping to the top when filtered out.
 4. **Source & Destination Folder Overlap:** Allowed — a preconfigured destination folder can also be configured as a source folder so users can browse and re-edit already organized tracks.
 5. **Unified Lyrics Sync Save Model:** Adjusting or clicking **`Apply Offset`** (inline Workbench `Sync` sub-mode on Desktop & Android) or **`Apply to Editor`** (standalone Sync) stages shifted LRC timestamps directly into the active Editor draft (marking the Editor dirty) without writing to disk separately, so metadata, art, lyrics, rename, and move all commit together in one atomic 4-step Safe Write when the user clicks **`Save`**.
-6. **Consistent Button Hierarchy & Proportions:** Across Desktop and Mobile, **`🔍 Search`** is the primary accent CTA, utility/filter buttons stay calm secondary, **`Save`** enables and highlights in accent color only when `CanSaveChanges == true`, **Credits & More** starts expanded by default, and Desktop uses the 3-column Workbench (`290 px` | `flex-1` ≤`780 px` form | `390 px`).
+6. **Consistent Button Hierarchy & Proportions:** Across Desktop and Mobile, **`🔍 Search`** is the primary accent CTA, utility/filter buttons stay calm secondary, **`Save`** enables and highlights in accent color only when `CanSaveChanges == true`, **Credits & More** starts expanded by default, and Desktop uses the 3-column Workbench (`390 px` | `flex-1` ≤`780 px` form | `390 px`).
 7. **Confidence-Gated & On-Demand Online Album Art & Lyrics Lookup:** Online providers are never queried automatically on plain track selection. Clicking **`🔍 Search`** auto-streams Album Art and Lyrics in parallel for Match #1 **only when** Match #1 passes the high-confidence gate (**confidence ≥ 85%** and **duration delta ≤ 5 s**); otherwise, Art and Lyrics fetch when the user clicks **`Apply All`** on a chosen match or explicitly taps **`🔍 Find Art`** / Lyrics **`🔍 Search`**.
 8. **Zero-Modal Inline Sources Inspector (Desktop + Android):** On Windows Desktop, `DesktopMainPage` hosts `SourcesInspectorViewModel` inline in Column 2 (`Match` | `Art` | `Lyrics` [`Results` | `Edit` | `Sync`]) with per-field `→` pull buttons and `Ctrl+K` Command Palette. On Android, `EditMetadataPage` hosts the same `SourcesInspectorViewModel` inside a persistent **3-detent peeking bottom `Sources` sheet** (`46 px` collapsed / `54%` half / `90%` full) with docked mini-player above the sticky Save bar.
 9. **No Automatic Folder Moves (Confirm Before Move):** Saving always defaults to **In-place**; Smart Folder Rule matches appear only as passive suggestions on the destination pill (`📁 In-place (✨ Suggest: …) ▾`) and never auto-move files. Moving a file to a different destination folder happens only after the user explicitly selects that folder **and** confirms the **`Confirm File Move`** dialog showing full `Current` and `Move to` paths.
