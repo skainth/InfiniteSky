@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.Runtime.InteropServices;
 using InfiniteSky.Core.Interfaces;
 using Windows.ApplicationModel.DataTransfer;
 using Windows.Storage;
@@ -135,6 +137,155 @@ public class WindowsPlatformFolderService : IPlatformFolderService
 
     public Task OpenUrlAsync(string url)
         => Launcher.Default.OpenAsync(url);
+
+    public Task<FileDeleteResult> DeleteFileAsync(string filePath, CancellationToken ct = default)
+    {
+        return Task.Run(() =>
+        {
+            try
+            {
+                if (string.IsNullOrWhiteSpace(filePath))
+                    return new FileDeleteResult { Success = false, ErrorMessage = "Invalid file path." };
+
+                var fullPath = Path.GetFullPath(filePath);
+                if (!File.Exists(fullPath))
+                    return new FileDeleteResult { Success = true, MovedToRecycleBin = false };
+
+                int opResult;
+                bool aborted;
+
+                if (IntPtr.Size == 4)
+                {
+                    var op32 = new SHFILEOPSTRUCT32
+                    {
+                        hwnd = IntPtr.Zero,
+                        wFunc = FO_DELETE,
+                        pFrom = fullPath + "\0\0",
+                        pTo = null,
+                        fFlags = FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_NOERRORUI | FOF_SILENT
+                    };
+                    opResult = SHFileOperation32(ref op32);
+                    aborted = op32.fAnyOperationsAborted != 0;
+                }
+                else
+                {
+                    var op64 = new SHFILEOPSTRUCT64
+                    {
+                        hwnd = IntPtr.Zero,
+                        wFunc = FO_DELETE,
+                        pFrom = fullPath + "\0\0",
+                        pTo = null,
+                        fFlags = FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_NOERRORUI | FOF_SILENT
+                    };
+                    opResult = SHFileOperation64(ref op64);
+                    aborted = op64.fAnyOperationsAborted != 0;
+                }
+
+                if (opResult == 0 && !aborted && !File.Exists(fullPath))
+                {
+                    return new FileDeleteResult { Success = true, MovedToRecycleBin = true };
+                }
+
+                if (aborted)
+                {
+                    return new FileDeleteResult { Success = false, ErrorMessage = "Delete operation was cancelled." };
+                }
+
+                return new FileDeleteResult
+                {
+                    Success = false,
+                    ErrorMessage = $"Windows could not move the file to the Recycle Bin (code 0x{opResult:X}). Make sure the file is not open in another app."
+                };
+            }
+            catch (Exception ex)
+            {
+                return new FileDeleteResult { Success = false, ErrorMessage = ex.Message };
+            }
+        }, ct);
+    }
+
+    public Task RevealInFileExplorerAsync(string filePath)
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(filePath))
+                return Task.CompletedTask;
+
+            var fullPath = Path.GetFullPath(filePath);
+            if (File.Exists(fullPath))
+            {
+                Process.Start(new ProcessStartInfo
+                {
+                    FileName = "explorer.exe",
+                    Arguments = $"/select,\"{fullPath}\"",
+                    UseShellExecute = true
+                });
+            }
+            else
+            {
+                var dir = Path.GetDirectoryName(fullPath);
+                if (!string.IsNullOrWhiteSpace(dir) && Directory.Exists(dir))
+                {
+                    Process.Start(new ProcessStartInfo
+                    {
+                        FileName = "explorer.exe",
+                        Arguments = $"\"{dir}\"",
+                        UseShellExecute = true
+                    });
+                }
+            }
+        }
+        catch
+        {
+            // Ignore shell launch errors.
+        }
+
+        return Task.CompletedTask;
+    }
+
+    private const uint FO_DELETE = 0x0003;
+    private const ushort FOF_SILENT = 0x0004;
+    private const ushort FOF_NOCONFIRMATION = 0x0010;
+    private const ushort FOF_ALLOWUNDO = 0x0040;
+    private const ushort FOF_NOERRORUI = 0x0400;
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode, Pack = 1)]
+    private struct SHFILEOPSTRUCT32
+    {
+        public IntPtr hwnd;
+        public uint wFunc;
+        [MarshalAs(UnmanagedType.LPWStr)]
+        public string pFrom;
+        [MarshalAs(UnmanagedType.LPWStr)]
+        public string? pTo;
+        public ushort fFlags;
+        public int fAnyOperationsAborted;
+        public IntPtr hNameMappings;
+        [MarshalAs(UnmanagedType.LPWStr)]
+        public string? lpszProgressTitle;
+    }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct SHFILEOPSTRUCT64
+    {
+        public IntPtr hwnd;
+        public uint wFunc;
+        [MarshalAs(UnmanagedType.LPWStr)]
+        public string pFrom;
+        [MarshalAs(UnmanagedType.LPWStr)]
+        public string? pTo;
+        public ushort fFlags;
+        public int fAnyOperationsAborted;
+        public IntPtr hNameMappings;
+        [MarshalAs(UnmanagedType.LPWStr)]
+        public string? lpszProgressTitle;
+    }
+
+    [DllImport("shell32.dll", EntryPoint = "SHFileOperationW", CharSet = CharSet.Unicode)]
+    private static extern int SHFileOperation32(ref SHFILEOPSTRUCT32 lpFileOp);
+
+    [DllImport("shell32.dll", EntryPoint = "SHFileOperationW", CharSet = CharSet.Unicode)]
+    private static extern int SHFileOperation64(ref SHFILEOPSTRUCT64 lpFileOp);
 
     private static readonly HashSet<string> SupportedImageExtensions = new(StringComparer.OrdinalIgnoreCase)
     {

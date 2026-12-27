@@ -1,3 +1,4 @@
+using InfiniteSky.App.Services;
 using InfiniteSky.App.Views;
 using InfiniteSky.App.Views.Lyrics;
 using InfiniteSky.Core.Interfaces;
@@ -43,6 +44,7 @@ public partial class AppShell : Shell
         try
         {
             var settings = await _settingsService.LoadAsync();
+            AppThemeHelper.Apply(AppThemeHelper.Resolve(settings.ThemePreference));
             if (!settings.OnboardingCompleted)
             {
                 await GoToAsync("OnboardingPage");

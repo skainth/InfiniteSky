@@ -5,6 +5,7 @@ using InfiniteSky.Core.Interfaces;
 using Windows.Media.Playback;
 using WinMediaSource = Windows.Media.Core.MediaSource;
 #elif ANDROID
+using InfiniteSky.App.Platforms.Android;
 using AndroidAudioAttributes = Android.Media.AudioAttributes;
 using AndroidAudioContentType = Android.Media.AudioContentType;
 using AndroidAudioUsageKind = Android.Media.AudioUsageKind;
@@ -48,6 +49,13 @@ public class MediaElementPlaybackService : IAudioPlaybackService
 
     public event EventHandler<TimeSpan>? PositionChanged;
     public event EventHandler<bool>? PlaybackStateChanged;
+
+    public MediaElementPlaybackService()
+    {
+#if ANDROID
+        AndroidMediaNotificationController.AttachPlaybackService(this);
+#endif
+    }
 
     /// <summary>
     /// Attaches a UI-hosted MediaElement (no-op on Windows and Android, which use native MediaPlayer).
@@ -282,6 +290,10 @@ public class MediaElementPlaybackService : IAudioPlaybackService
                 player.Start();
                 _isPlaying = true;
                 _androidPositionTimer?.Start();
+                if (!string.IsNullOrWhiteSpace(_currentFilePath))
+                {
+                    AndroidMediaNotificationController.NotifyPlaybackStarted(_currentFilePath, _position, _duration);
+                }
                 PlaybackStateChanged?.Invoke(this, true);
             }
         }
@@ -290,6 +302,7 @@ public class MediaElementPlaybackService : IAudioPlaybackService
             _isPlaying = false;
             _androidPendingPlay = false;
             _androidPositionTimer?.Stop();
+            AndroidMediaNotificationController.NotifyPlaybackStoppedOrReleased();
             PlaybackStateChanged?.Invoke(this, false);
         }
     }
@@ -311,6 +324,7 @@ public class MediaElementPlaybackService : IAudioPlaybackService
                 PositionChanged?.Invoke(this, _position);
             }
 
+            AndroidMediaNotificationController.NotifyPlaybackCompleted(_duration);
             PlaybackStateChanged?.Invoke(this, false);
         }
         catch
@@ -332,6 +346,7 @@ public class MediaElementPlaybackService : IAudioPlaybackService
             _androidPendingPlay = false;
             _androidPendingSeek = null;
             _androidPositionTimer?.Stop();
+            AndroidMediaNotificationController.NotifyPlaybackStoppedOrReleased();
             PlaybackStateChanged?.Invoke(this, false);
         }
         catch
@@ -464,23 +479,33 @@ public class MediaElementPlaybackService : IAudioPlaybackService
 
             _currentFilePath = filePath;
             _position = TimeSpan.Zero;
-            _duration = knownDuration.HasValue && knownDuration.Value > TimeSpan.Zero
-                ? knownDuration.Value
-                : ReadTagDurationFallback(filePath);
             _isPlaying = false;
 
-            ReleaseAndroidPlayerInternal();
-            var player = EnsureAndroidPlayer();
-            try
+            var resolvedDuration = await Task.Run(() =>
             {
-                player.SetDataSource(filePath);
-                player.PrepareAsync();
-            }
-            catch
-            {
-                ReleaseAndroidPlayerInternal();
-            }
+                var dur = knownDuration.HasValue && knownDuration.Value > TimeSpan.Zero
+                    ? knownDuration.Value
+                    : ReadTagDurationFallback(filePath);
 
+                ReleaseAndroidPlayerInternal();
+                var player = EnsureAndroidPlayer();
+                try
+                {
+                    player.SetDataSource(filePath);
+                    player.PrepareAsync();
+                }
+                catch
+                {
+                    ReleaseAndroidPlayerInternal();
+                }
+
+                return dur;
+            }, ct).ConfigureAwait(false);
+
+            _duration = resolvedDuration;
+
+            AndroidMediaNotificationController.NotifyTrackLoaded(filePath, _duration);
+            AndroidMediaNotificationController.NotifyPlaybackPaused(_position, _duration);
             PositionChanged?.Invoke(this, _position);
             PlaybackStateChanged?.Invoke(this, false);
 #else
@@ -573,12 +598,14 @@ public class MediaElementPlaybackService : IAudioPlaybackService
                 _androidPlayer.Start();
                 _isPlaying = true;
                 _androidPositionTimer?.Start();
+                AndroidMediaNotificationController.NotifyPlaybackStarted(_currentFilePath, _position, _duration);
                 PlaybackStateChanged?.Invoke(this, true);
             }
             catch
             {
                 _isPlaying = false;
                 _androidPositionTimer?.Stop();
+                AndroidMediaNotificationController.NotifyPlaybackStoppedOrReleased();
                 PlaybackStateChanged?.Invoke(this, false);
             }
         }
@@ -639,6 +666,7 @@ public class MediaElementPlaybackService : IAudioPlaybackService
             }
 
             _isPlaying = false;
+            AndroidMediaNotificationController.NotifyPlaybackPaused(_position, _duration);
             PlaybackStateChanged?.Invoke(this, false);
         }
         finally
@@ -691,6 +719,7 @@ public class MediaElementPlaybackService : IAudioPlaybackService
             {
                 _androidPendingSeek = position;
                 _position = position;
+                AndroidMediaNotificationController.NotifyPositionSeeked(_position, _duration, _isPlaying);
                 PositionChanged?.Invoke(this, _position);
                 return;
             }
@@ -699,6 +728,7 @@ public class MediaElementPlaybackService : IAudioPlaybackService
             {
                 _androidPlayer.SeekTo((int)position.TotalMilliseconds);
                 _position = position;
+                AndroidMediaNotificationController.NotifyPositionSeeked(_position, _duration, _isPlaying);
                 PositionChanged?.Invoke(this, _position);
             }
             catch { }
@@ -751,6 +781,7 @@ public class MediaElementPlaybackService : IAudioPlaybackService
             await Task.Delay(75);
 #elif ANDROID
             ReleaseAndroidPlayerInternal();
+            AndroidMediaNotificationController.NotifyPlaybackStoppedOrReleased();
 
             // Brief yield so Android MediaPlayer releases the file descriptor cleanly before overwrite/move.
             await Task.Delay(50);

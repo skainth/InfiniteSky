@@ -1,3 +1,5 @@
+using InfiniteSky.App.Services;
+
 namespace InfiniteSky.App;
 
 public partial class App : Application
@@ -8,17 +10,16 @@ public partial class App : Application
     {
         InitializeComponent();
         _shell = shell;
-#if WINDOWS
-        // Light-first Workbench default; user can toggle Light/Dark live in the top bar.
-        UserAppTheme = AppTheme.Light;
-#endif
+        // Apply cached theme preference immediately to avoid startup theme flicker
+        // (defaults to Light on Windows and System on Android).
+        AppThemeHelper.Apply(AppThemeHelper.LoadFastStartupPreference(), cacheForStartup: false);
     }
 
     protected override Window CreateWindow(IActivationState? activationState)
     {
         var window = new Window(_shell)
         {
-            Title = "InfiniteSky — Music Organizer"
+            Title = "InfiniteSky"
         };
 #if WINDOWS
         window.Width = 1320;

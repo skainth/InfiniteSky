@@ -7,6 +7,7 @@ using InfiniteSky.App.Views.Lyrics;
 using InfiniteSky.Core.Interfaces;
 using InfiniteSky.Core.Services.Lyrics;
 using InfiniteSky.Core.Services.Providers;
+using InfiniteSky.Core.Services.Quality;
 using InfiniteSky.Core.Services.Scanner;
 using InfiniteSky.Core.Services.Tagging;
 using Microsoft.Extensions.Logging;
@@ -44,10 +45,11 @@ public static class MauiProgram
         services.AddSingleton(_ => new LibraryDatabase(Path.Combine(FileSystem.AppDataDirectory, "infinitesky.db3")));
         services.AddSingleton(_ => new LyricsCacheStore(Path.Combine(FileSystem.AppDataDirectory, "lyrics_cache.db3")));
 
-        // Settings, Scanner & Smart Folder Rules
+        // Settings, Quality Analyzer, Scanner & Smart Folder Rules
         services.AddSingleton<ISecureKeyStore, MauiSecureKeyStore>();
         services.AddSingleton<ISmartFolderRuleEvaluator, SmartFolderRuleEvaluator>();
         services.AddSingleton<ISettingsService, SettingsService>();
+        services.AddSingleton<IAudioQualityAnalyzer, SpectralQualityAnalyzer>();
         services.AddSingleton<ILibraryScanner, LibraryScannerService>();
 
         // Tagging, Image Resize, Filename Sanitizer & Safe Write Protocol
@@ -86,9 +88,11 @@ public static class MauiProgram
 #if ANDROID
         services.AddSingleton<IPlatformFolderService, Platforms.Android.AndroidPlatformFolderService>();
         services.AddSingleton<IFingerprintService, Platforms.Android.AndroidFingerprintService>();
+        services.AddSingleton<IAudioPcmDecoder, Platforms.Android.AndroidAudioPcmDecoder>();
 #elif WINDOWS
         services.AddSingleton<IPlatformFolderService, Platforms.Windows.WindowsPlatformFolderService>();
         services.AddSingleton<IFingerprintService, Platforms.Windows.WindowsFingerprintService>();
+        services.AddSingleton<IAudioPcmDecoder, Platforms.Windows.WindowsAudioPcmDecoder>();
 #endif
     }
 

@@ -58,6 +58,60 @@ public class AndroidPlatformFolderService : IPlatformFolderService
 
     public async Task<string?> PickFolderAsync(CancellationToken ct = default)
     {
+        var page = GetCurrentPage();
+        if (page == null)
+        {
+            return await PickWithSystemFolderPickerAsync(ct);
+        }
+
+        const string browseOption = "Browse Folders (System Picker)";
+        const string downloadsOption = "Downloads (Quick Add)";
+        const string manualPathOption = "Enter Folder Path Manually…";
+
+        var downloadsPath = GetPublicDownloadsPath();
+        var options = new List<string> { browseOption };
+        if (!string.IsNullOrWhiteSpace(downloadsPath) && Directory.Exists(downloadsPath))
+        {
+            options.Add(downloadsOption);
+        }
+        options.Add(manualPathOption);
+
+        string? choice;
+        try
+        {
+            choice = await MainThread.InvokeOnMainThreadAsync(() =>
+                page.DisplayActionSheetAsync("Select Folder", "Cancel", null, options.ToArray()));
+        }
+        catch
+        {
+            return await PickWithSystemFolderPickerAsync(ct);
+        }
+
+        if (string.IsNullOrWhiteSpace(choice) || choice == "Cancel")
+        {
+            return null;
+        }
+
+        if (choice == browseOption)
+        {
+            return await PickWithSystemFolderPickerAsync(ct);
+        }
+
+        if (choice == downloadsOption)
+        {
+            return downloadsPath;
+        }
+
+        if (choice == manualPathOption)
+        {
+            return await PromptManualFolderPathAsync(page, downloadsPath ?? "/storage/emulated/0/");
+        }
+
+        return null;
+    }
+
+    private static async Task<string?> PickWithSystemFolderPickerAsync(CancellationToken ct)
+    {
         try
         {
             var result = await MainThread.InvokeOnMainThreadAsync(() => FolderPicker.Default.PickAsync(ct));
@@ -73,6 +127,93 @@ public class AndroidPlatformFolderService : IPlatformFolderService
 
         return null;
     }
+
+    private static async Task<string?> PromptManualFolderPathAsync(Page page, string initialPath)
+    {
+        var currentInput = initialPath;
+
+        while (true)
+        {
+            string? input;
+            try
+            {
+                input = await MainThread.InvokeOnMainThreadAsync(() =>
+                    page.DisplayPromptAsync(
+                        "Enter Folder Path",
+                        "Enter the full path to a folder on local storage (e.g., /storage/emulated/0/Download):",
+                        accept: "Add",
+                        cancel: "Cancel",
+                        placeholder: "/storage/emulated/0/Download",
+                        initialValue: currentInput));
+            }
+            catch
+            {
+                return null;
+            }
+
+            if (input == null)
+            {
+                return null;
+            }
+
+            var normalized = NormalizeManualPath(input);
+            if (!string.IsNullOrWhiteSpace(normalized) && Directory.Exists(normalized))
+            {
+                return normalized;
+            }
+
+            currentInput = normalized;
+            try
+            {
+                await MainThread.InvokeOnMainThreadAsync(() =>
+                    page.DisplayAlertAsync(
+                        "Folder Not Found",
+                        string.IsNullOrWhiteSpace(normalized)
+                            ? "Please enter a valid folder path."
+                            : $"The folder \"{normalized}\" does not exist on this device. Please check the path and try again.",
+                        "OK"));
+            }
+            catch
+            {
+                return null;
+            }
+        }
+    }
+
+    private static string NormalizeManualPath(string rawPath)
+    {
+        var trimmed = rawPath.Trim().Trim('"', '\'').Trim();
+        if (trimmed.Length > 1)
+        {
+            trimmed = trimmed.TrimEnd('/', '\\');
+        }
+
+        return trimmed;
+    }
+
+    private static string? GetPublicDownloadsPath()
+    {
+        try
+        {
+#pragma warning disable CA1422 // Direct filesystem path is valid when MANAGE_EXTERNAL_STORAGE is granted.
+            var downloadsDir = AndroidEnv.GetExternalStoragePublicDirectory(AndroidEnv.DirectoryDownloads);
+#pragma warning restore CA1422
+            if (downloadsDir != null && !string.IsNullOrWhiteSpace(downloadsDir.AbsolutePath))
+            {
+                return downloadsDir.AbsolutePath;
+            }
+        }
+        catch
+        {
+            // Fall through to standard path.
+        }
+
+        const string standardPath = "/storage/emulated/0/Download";
+        return Directory.Exists(standardPath) ? standardPath : null;
+    }
+
+    private static Page? GetCurrentPage()
+        => Shell.Current?.CurrentPage ?? Application.Current?.Windows.FirstOrDefault()?.Page;
 
     public async Task<string?> PickImageFileAsync(CancellationToken ct = default)
     {
@@ -178,6 +319,39 @@ public class AndroidPlatformFolderService : IPlatformFolderService
 
     public Task OpenUrlAsync(string url)
         => Launcher.Default.OpenAsync(url);
+
+    public async Task<FileDeleteResult> DeleteFileAsync(string filePath, CancellationToken ct = default)
+    {
+        return await Task.Run(async () =>
+        {
+            try
+            {
+                if (string.IsNullOrWhiteSpace(filePath))
+                    return new FileDeleteResult { Success = false, ErrorMessage = "Invalid file path." };
+
+                if (!HasAllFilesAccess())
+                {
+                    return new FileDeleteResult
+                    {
+                        Success = false,
+                        ErrorMessage = "Android All Files Access permission is required to delete files."
+                    };
+                }
+
+                if (File.Exists(filePath))
+                {
+                    File.Delete(filePath);
+                    await NotifyMediaStoreAsync(filePath);
+                }
+
+                return new FileDeleteResult { Success = true, MovedToRecycleBin = false };
+            }
+            catch (Exception ex)
+            {
+                return new FileDeleteResult { Success = false, ErrorMessage = ex.Message };
+            }
+        }, ct);
+    }
 
     public async Task<bool> HasClipboardImageAsync(CancellationToken ct = default)
     {
