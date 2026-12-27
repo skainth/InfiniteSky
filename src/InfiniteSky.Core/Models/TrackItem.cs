@@ -38,6 +38,15 @@ public enum LibraryHealthFilter
 public class TrackItem : INotifyPropertyChanged
 {
     private string? _thumbnailPath;
+    private AudioQualityStatus _qualityStatus = AudioQualityStatus.Unknown;
+    private double _qualityCutoffKhz;
+    private double _qualityNyquistKhz = 22.05;
+    private int _qualityConfidence;
+    private string _qualityProbableSource = string.Empty;
+    private string _qualityReason = string.Empty;
+    private string _qualityTags = string.Empty;
+    private string _qualitySpectrumCsv = string.Empty;
+    private DateTime? _qualityAnalyzedUtc;
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -64,6 +73,71 @@ public class TrackItem : INotifyPropertyChanged
     public string? MusicBrainzRecordingId { get; set; }
     public string? AcoustId { get; set; }
 
+    // Spectral audio quality analysis (persisted in SQLite)
+    public AudioQualityStatus QualityStatus
+    {
+        get => _qualityStatus;
+        set
+        {
+            if (_qualityStatus == value) return;
+            _qualityStatus = value;
+            NotifyQualityChanged();
+        }
+    }
+
+    public double QualityCutoffKhz
+    {
+        get => _qualityCutoffKhz;
+        set
+        {
+            if (Math.Abs(_qualityCutoffKhz - value) < 0.01) return;
+            _qualityCutoffKhz = value;
+            NotifyQualityChanged();
+        }
+    }
+
+    public double QualityNyquistKhz
+    {
+        get => _qualityNyquistKhz;
+        set { _qualityNyquistKhz = value; OnPropertyChanged(nameof(QualityNyquistKhz)); }
+    }
+
+    public int QualityConfidence
+    {
+        get => _qualityConfidence;
+        set { _qualityConfidence = value; OnPropertyChanged(nameof(QualityConfidence)); }
+    }
+
+    public string QualityProbableSource
+    {
+        get => _qualityProbableSource;
+        set { _qualityProbableSource = value; OnPropertyChanged(nameof(QualityProbableSource)); }
+    }
+
+    public string QualityReason
+    {
+        get => _qualityReason;
+        set { _qualityReason = value; OnPropertyChanged(nameof(QualityReason)); }
+    }
+
+    public string QualityTags
+    {
+        get => _qualityTags;
+        set { _qualityTags = value; OnPropertyChanged(nameof(QualityTags)); }
+    }
+
+    public string QualitySpectrumCsv
+    {
+        get => _qualitySpectrumCsv;
+        set { _qualitySpectrumCsv = value; OnPropertyChanged(nameof(QualitySpectrumCsv)); }
+    }
+
+    public DateTime? QualityAnalyzedUtc
+    {
+        get => _qualityAnalyzedUtc;
+        set { _qualityAnalyzedUtc = value; OnPropertyChanged(nameof(QualityAnalyzedUtc)); }
+    }
+
     // Runtime UI state (not persisted)
     public bool IsFolderAccessible { get; set; } = true;
     public bool IsReadOnly { get; set; }
@@ -76,12 +150,90 @@ public class TrackItem : INotifyPropertyChanged
             if (string.Equals(_thumbnailPath, value, StringComparison.Ordinal))
                 return;
             _thumbnailPath = value;
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ThumbnailPath)));
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HasThumbnail)));
+            OnPropertyChanged(nameof(ThumbnailPath));
+            OnPropertyChanged(nameof(HasThumbnail));
         }
     }
 
     public bool HasThumbnail => !string.IsNullOrWhiteSpace(_thumbnailPath);
     public bool NeedsTagging => string.IsNullOrWhiteSpace(Title) || string.IsNullOrWhiteSpace(Artists);
     public bool HasRegularLyricsOnly => HasLyrics && !HasSyncedLyrics;
+    public bool HasQualityResult => QualityStatus != AudioQualityStatus.Unknown;
+
+    public bool IsQualityFail => QualityStatus == AudioQualityStatus.Fail;
+
+    public string QualityBadgeText => QualityStatus switch
+    {
+        AudioQualityStatus.Pass => $"✓ {QualityCutoffKhz:F1}k",
+        AudioQualityStatus.Warn => $"⚠ {QualityCutoffKhz:F1}k",
+        AudioQualityStatus.Fail => $"✕ {QualityCutoffKhz:F1}k",
+        _ => string.Empty
+    };
+
+    public string QualityStatusIcon => QualityStatus switch
+    {
+        AudioQualityStatus.Pass => "✓",
+        AudioQualityStatus.Warn => "⚠",
+        AudioQualityStatus.Fail => "✕",
+        _ => ""
+    };
+
+    public AudioQualityResult? ToQualityResult()
+    {
+        if (QualityStatus == AudioQualityStatus.Unknown)
+            return null;
+
+        return new AudioQualityResult
+        {
+            Status = QualityStatus,
+            CutoffKhz = QualityCutoffKhz,
+            NyquistKhz = QualityNyquistKhz > 0 ? QualityNyquistKhz : 22.05,
+            ConfidencePercent = QualityConfidence,
+            ProbableSource = QualityProbableSource,
+            Reason = QualityReason,
+            DiagnosticTags = AudioQualityResult.ParseTags(QualityTags),
+            SpectrumDb = AudioQualityResult.ParseSpectrumCsv(QualitySpectrumCsv),
+            AnalyzedAtUtc = QualityAnalyzedUtc ?? DateTime.UtcNow
+        };
+    }
+
+    public void ApplyQualityResult(AudioQualityResult? result)
+    {
+        if (result == null)
+        {
+            QualityStatus = AudioQualityStatus.Unknown;
+            QualityCutoffKhz = 0;
+            QualityNyquistKhz = 22.05;
+            QualityConfidence = 0;
+            QualityProbableSource = string.Empty;
+            QualityReason = string.Empty;
+            QualityTags = string.Empty;
+            QualitySpectrumCsv = string.Empty;
+            QualityAnalyzedUtc = null;
+            return;
+        }
+
+        QualityNyquistKhz = result.NyquistKhz;
+        QualityConfidence = result.ConfidencePercent;
+        QualityProbableSource = result.ProbableSource;
+        QualityReason = result.Reason;
+        QualityTags = result.SerializeTags();
+        QualitySpectrumCsv = result.SerializeSpectrumCsv();
+        QualityAnalyzedUtc = result.AnalyzedAtUtc;
+        QualityCutoffKhz = result.CutoffKhz;
+        QualityStatus = result.Status;
+    }
+
+    private void NotifyQualityChanged()
+    {
+        OnPropertyChanged(nameof(QualityStatus));
+        OnPropertyChanged(nameof(QualityCutoffKhz));
+        OnPropertyChanged(nameof(HasQualityResult));
+        OnPropertyChanged(nameof(IsQualityFail));
+        OnPropertyChanged(nameof(QualityBadgeText));
+        OnPropertyChanged(nameof(QualityStatusIcon));
+    }
+
+    private void OnPropertyChanged(string propertyName) =>
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
 }

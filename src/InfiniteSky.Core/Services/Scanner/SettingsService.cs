@@ -134,6 +134,7 @@ public class SettingsService : ISettingsService
         {
             SchemaVersion = ExportSchemaVersion,
             ExportedAtUtc = DateTime.UtcNow,
+            ThemePreference = settings.ThemePreference,
             TagSeparator = settings.TagSeparator,
             InvalidCharStrategy = settings.InvalidCharStrategy,
             LastSortOrder = settings.LastSortOrder,
@@ -208,6 +209,10 @@ public class SettingsService : ISettingsService
         var current = await LoadAsync(ct).ConfigureAwait(false);
 
         // Apply portable preferences while preserving per-device SourceFolders and OnboardingCompleted.
+        if (envelope.ThemePreference.HasValue)
+        {
+            current.ThemePreference = envelope.ThemePreference.Value;
+        }
         current.TagSeparator = NormalizeTagSeparator(envelope.TagSeparator);
         current.InvalidCharStrategy = envelope.InvalidCharStrategy;
         current.LastSortOrder = envelope.LastSortOrder;
@@ -577,6 +582,7 @@ public class SettingsService : ISettingsService
     {
         public int SchemaVersion { get; set; }
         public DateTime ExportedAtUtc { get; set; }
+        public AppThemePreference? ThemePreference { get; set; }
         public string TagSeparator { get; set; } = "/";
         public InvalidCharStrategy InvalidCharStrategy { get; set; } = InvalidCharStrategy.ReplaceWithUnderscore;
         public TrackSortOrder LastSortOrder { get; set; } = TrackSortOrder.DateAddedNewest;

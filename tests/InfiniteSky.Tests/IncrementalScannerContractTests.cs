@@ -530,4 +530,260 @@ public class IncrementalScannerContractTests
         Assert.Equal("English Pop", refreshed.Genre);
         Assert.Equal(originalDateAdded, refreshed.DateAddedUtc);
     }
+
+    [Fact]
+    public async Task PruneMissingTracksAsync_RemovesExternallyDeletedFilesInAccessibleFolders_AndPreservesExisting()
+    {
+        using var temp = new TempTestDirectory("PruneMissingAccessible");
+        string dataDir = temp.Combine("appdata");
+        string musicDir = temp.Combine("music");
+
+        string mp3Path = TestAudioFileGenerator.CreateMinimalMp3(Path.Combine(musicDir, "deleted_outside.mp3"));
+        string flacPath = TestAudioFileGenerator.CreateMinimalFlac(Path.Combine(musicDir, "kept_track.flac"));
+
+        var settingsService = TestServiceFactory.TryCreateSettingsService(dataDir);
+        var scanner = TestServiceFactory.TryCreateLibraryScanner(dataDir, settingsService);
+        if (settingsService == null || scanner == null) return;
+
+        var settings = await settingsService.LoadAsync();
+        settings.SourceFolders.Add(new SourceFolderConfig { Path = musicDir, IsAccessible = true });
+        await settingsService.SaveAsync(settings);
+
+        await scanner.ScanAllFoldersAsync();
+        Assert.Equal(2, (await scanner.QueryTracksAsync()).Count);
+
+        // Simulate external deletion before next app launch
+        File.Delete(mp3Path);
+
+        var pruned = await scanner.PruneMissingTracksAsync();
+        Assert.Single(pruned);
+        Assert.Equal(Path.GetFullPath(mp3Path), Path.GetFullPath(pruned[0].FilePath), ignoreCase: true);
+
+        Assert.Null(await scanner.GetTrackByPathAsync(mp3Path));
+        var remaining = await scanner.QueryTracksAsync();
+        Assert.Single(remaining);
+        Assert.Equal(Path.GetFullPath(flacPath), Path.GetFullPath(remaining[0].FilePath), ignoreCase: true);
+    }
+
+    [Fact]
+    public async Task PruneMissingTracksAsync_PreservesTracksInInaccessibleFolder_PerAccessLostRecovery()
+    {
+        using var temp = new TempTestDirectory("PruneMissingInaccessible");
+        string dataDir = temp.Combine("appdata");
+        string folderA = temp.Combine("folderA");
+        string folderB = temp.Combine("folderB");
+
+        string trackA1 = TestAudioFileGenerator.CreateMinimalMp3(Path.Combine(folderA, "a1_deleted.mp3"));
+        string trackA2 = TestAudioFileGenerator.CreateMinimalFlac(Path.Combine(folderA, "a2_kept.flac"));
+        string trackB1 = TestAudioFileGenerator.CreateMinimalMp3(Path.Combine(folderB, "b1_offline.mp3"));
+
+        var settingsService = TestServiceFactory.TryCreateSettingsService(dataDir);
+        var scanner = TestServiceFactory.TryCreateLibraryScanner(dataDir, settingsService);
+        if (settingsService == null || scanner == null) return;
+
+        var settings = await settingsService.LoadAsync();
+        settings.SourceFolders.Add(new SourceFolderConfig { Path = folderA, IsAccessible = true });
+        settings.SourceFolders.Add(new SourceFolderConfig { Path = folderB, IsAccessible = true });
+        await settingsService.SaveAsync(settings);
+
+        await scanner.ScanAllFoldersAsync();
+        Assert.Equal(3, (await scanner.QueryTracksAsync()).Count);
+
+        // Delete one file in accessible Folder A, and remove entire Folder B (simulating disconnected drive / unmounted storage)
+        File.Delete(trackA1);
+        Directory.Delete(folderB, recursive: true);
+
+        var pruned = await scanner.PruneMissingTracksAsync();
+        Assert.Single(pruned);
+        Assert.Equal(Path.GetFullPath(trackA1), Path.GetFullPath(pruned[0].FilePath), ignoreCase: true);
+
+        // Folder A's kept track AND Folder B's access-lost track must both remain indexed
+        var remaining = await scanner.QueryTracksAsync();
+        Assert.Equal(2, remaining.Count);
+        Assert.Contains(remaining, t => string.Equals(Path.GetFullPath(t.FilePath), Path.GetFullPath(trackA2), StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(remaining, t => string.Equals(Path.GetFullPath(t.FilePath), Path.GetFullPath(trackB1), StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public async Task PruneMissingTracksAsync_AndroidWithoutAllFilesAccess_DoesNotPruneUntilPermissionGranted()
+    {
+        using var temp = new TempTestDirectory("PruneMissingAndroidPerm");
+        string dataDir = temp.Combine("appdata");
+        string musicDir = temp.Combine("music");
+
+        string mp3Path = TestAudioFileGenerator.CreateMinimalMp3(Path.Combine(musicDir, "android_deleted.mp3"));
+        string flacPath = TestAudioFileGenerator.CreateMinimalFlac(Path.Combine(musicDir, "android_kept.flac"));
+
+        var androidPlatform = new FakePlatformFolderService
+        {
+            IsAndroid = true,
+            IsWindows = false,
+            AllFilesAccessGranted = true
+        };
+
+        var settingsService = TestServiceFactory.TryCreateSettingsService(dataDir);
+        var scanner = TestServiceFactory.TryCreateLibraryScanner(dataDir, settingsService, platformFolder: androidPlatform);
+        if (settingsService == null || scanner == null) return;
+
+        var settings = await settingsService.LoadAsync();
+        settings.SourceFolders.Add(new SourceFolderConfig { Path = musicDir, IsAccessible = true });
+        await settingsService.SaveAsync(settings);
+
+        await scanner.ScanAllFoldersAsync();
+        Assert.Equal(2, (await scanner.QueryTracksAsync()).Count);
+
+        // Delete file externally, while Android All Files Access is temporarily revoked
+        File.Delete(mp3Path);
+        androidPlatform.AllFilesAccessGranted = false;
+
+        var prunedWhileRevoked = await scanner.PruneMissingTracksAsync();
+        Assert.Empty(prunedWhileRevoked);
+        Assert.Equal(2, (await scanner.QueryTracksAsync()).Count);
+
+        // Once All Files Access is granted again, launch prune removes the deleted file
+        androidPlatform.AllFilesAccessGranted = true;
+        var prunedAfterGrant = await scanner.PruneMissingTracksAsync();
+        Assert.Single(prunedAfterGrant);
+        Assert.Equal(Path.GetFullPath(mp3Path), Path.GetFullPath(prunedAfterGrant[0].FilePath), ignoreCase: true);
+
+        var remaining = await scanner.QueryTracksAsync();
+        Assert.Single(remaining);
+        Assert.Equal(Path.GetFullPath(flacPath), Path.GetFullPath(remaining[0].FilePath), ignoreCase: true);
+    }
+
+    [Fact]
+    public async Task ScanFolderAsync_WindowsCaseOnlyRename_UpdatesFileNameAndFilePathWithoutModifyingFile()
+    {
+        if (!OperatingSystem.IsWindows())
+            return;
+
+        using var temp = new TempTestDirectory("WindowsCaseOnlyRename");
+        string dataDir = temp.Combine("appdata");
+        string musicDir = temp.Combine("music");
+
+        string lowerPath = TestAudioFileGenerator.CreateMinimalMp3(Path.Combine(musicDir, "my song - artist.mp3"));
+        DateTime originalWriteUtc = File.GetLastWriteTimeUtc(lowerPath);
+
+        var scanner = TestServiceFactory.TryCreateLibraryScanner(dataDir);
+        if (scanner == null) return;
+
+        var folder = new SourceFolderConfig { Path = musicDir, IsAccessible = true };
+        var scan1 = await scanner.ScanFolderAsync(folder);
+        Assert.Equal(1, scan1.AddedFiles);
+
+        var before = Assert.Single(await scanner.QueryTracksAsync());
+        Assert.Equal("my song - artist.mp3", before.FileName);
+
+        // Perform a Windows case-only rename via a temporary name while preserving exact LastWriteTimeUtc
+        string tempPath = Path.Combine(musicDir, "my song - artist.tmp.mp3");
+        string titleCasePath = Path.Combine(musicDir, "My Song - Artist.mp3");
+        File.Move(lowerPath, tempPath);
+        File.Move(tempPath, titleCasePath);
+        File.SetLastWriteTimeUtc(titleCasePath, originalWriteUtc);
+
+        // Incremental scan (forceRescan: false) must detect the exact filename casing change and update SQLite
+        var scan2 = await scanner.ScanFolderAsync(folder, forceRescan: false);
+        Assert.Equal(0, scan2.AddedFiles);
+        Assert.Equal(1, scan2.UpdatedFiles);
+        Assert.Equal(0, scan2.SkippedUnchangedFiles);
+
+        var after = Assert.Single(await scanner.QueryTracksAsync());
+        Assert.Equal("My Song - Artist.mp3", after.FileName);
+        Assert.Equal(Path.GetFullPath(titleCasePath), after.FilePath);
+        Assert.Equal(before.Id, after.Id);
+        Assert.Equal(before.DateAddedUtc, after.DateAddedUtc);
+
+        // Subsequent scan with no changes must skip cleanly
+        var scan3 = await scanner.ScanFolderAsync(folder, forceRescan: false);
+        Assert.Equal(0, scan3.UpdatedFiles);
+        Assert.Equal(1, scan3.SkippedUnchangedFiles);
+    }
+
+    [Fact]
+    public async Task RefreshTrackFromDiskAsync_WindowsStaleCasingPath_ResolvesActualDiskFileName()
+    {
+        if (!OperatingSystem.IsWindows())
+            return;
+
+        using var temp = new TempTestDirectory("WindowsRefreshCasing");
+        string dataDir = temp.Combine("appdata");
+        string musicDir = temp.Combine("music");
+
+        string lowerPath = TestAudioFileGenerator.CreateMinimalMp3(Path.Combine(musicDir, "back in black.mp3"));
+
+        var scanner = TestServiceFactory.TryCreateLibraryScanner(dataDir);
+        if (scanner == null) return;
+
+        var folder = new SourceFolderConfig { Path = musicDir, IsAccessible = true };
+        await scanner.ScanFolderAsync(folder);
+
+        // Case-only rename on disk
+        string tempPath = Path.Combine(musicDir, "back in black.tmp.mp3");
+        string actualPath = Path.Combine(musicDir, "Back In Black.mp3");
+        File.Move(lowerPath, tempPath);
+        File.Move(tempPath, actualPath);
+
+        // Caller passes the stale lowercase path from SQLite / ViewModel
+        var refreshed = await scanner.RefreshTrackFromDiskAsync(lowerPath);
+        Assert.NotNull(refreshed);
+        Assert.Equal("Back In Black.mp3", refreshed!.FileName);
+        Assert.Equal(Path.GetFullPath(actualPath), refreshed.FilePath);
+
+        var queried = Assert.Single(await scanner.QueryTracksAsync());
+        Assert.Equal("Back In Black.mp3", queried.FileName);
+        Assert.Equal(Path.GetFullPath(actualPath), queried.FilePath);
+    }
+
+    [Fact]
+    public async Task AndroidStorage_CaseOnlyRename_UpdatesFileNamePreservingDateAddedAndResolvesOnRefresh()
+    {
+        using var temp = new TempTestDirectory("AndroidCaseOnlyRename");
+        string dataDir = temp.Combine("appdata");
+        string musicDir = temp.Combine("music");
+
+        string lowerPath = TestAudioFileGenerator.CreateMinimalMp3(Path.Combine(musicDir, "hotel california.mp3"));
+        DateTime originalWriteUtc = File.GetLastWriteTimeUtc(lowerPath);
+
+        var androidPlatform = new FakePlatformFolderService
+        {
+            IsAndroid = true,
+            IsWindows = false,
+            AllFilesAccessGranted = true
+        };
+
+        var settingsService = TestServiceFactory.TryCreateSettingsService(dataDir);
+        var scanner = TestServiceFactory.TryCreateLibraryScanner(dataDir, settingsService, platformFolder: androidPlatform);
+        if (settingsService == null || scanner == null) return;
+
+        var folder = new SourceFolderConfig { Path = musicDir, IsAccessible = true };
+        var scan1 = await scanner.ScanFolderAsync(folder);
+        Assert.Equal(1, scan1.AddedFiles);
+
+        var before = Assert.Single(await scanner.QueryTracksAsync());
+        Assert.Equal("hotel california.mp3", before.FileName);
+
+        // Case-only rename on Android shared storage (/storage/emulated/0 is case-insensitive)
+        string tempPath = Path.Combine(musicDir, "hotel california.tmp.mp3");
+        string titleCasePath = Path.Combine(musicDir, "Hotel California.mp3");
+        File.Move(lowerPath, tempPath);
+        File.Move(tempPath, titleCasePath);
+        File.SetLastWriteTimeUtc(titleCasePath, originalWriteUtc);
+
+        var scan2 = await scanner.ScanFolderAsync(folder, forceRescan: false);
+        Assert.Equal(0, scan2.AddedFiles);
+        Assert.Equal(1, scan2.UpdatedFiles);
+        Assert.Equal(0, scan2.RemovedFiles);
+
+        var afterScan = Assert.Single(await scanner.QueryTracksAsync());
+        Assert.Equal("Hotel California.mp3", afterScan.FileName);
+        Assert.Equal(Path.GetFullPath(titleCasePath), afterScan.FilePath);
+        Assert.Equal(before.Id, afterScan.Id);
+        Assert.Equal(before.DateAddedUtc, afterScan.DateAddedUtc);
+
+        // RefreshTrackFromDiskAsync with stale casing also resolves actual on-disk filename on Android
+        var refreshed = await scanner.RefreshTrackFromDiskAsync(lowerPath);
+        Assert.NotNull(refreshed);
+        Assert.Equal("Hotel California.mp3", refreshed!.FileName);
+        Assert.Equal(Path.GetFullPath(titleCasePath), refreshed.FilePath);
+    }
 }

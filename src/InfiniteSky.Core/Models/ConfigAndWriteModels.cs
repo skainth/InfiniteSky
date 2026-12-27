@@ -7,6 +7,13 @@ public enum InvalidCharStrategy
     ReplaceWithHyphen = 2
 }
 
+public enum AppThemePreference
+{
+    System = 0,
+    Light = 1,
+    Dark = 2
+}
+
 public enum SmartRuleField
 {
     Genre = 0,
@@ -79,6 +86,7 @@ public class ProviderConfig
 public class AppSettings
 {
     public bool OnboardingCompleted { get; set; }
+    public AppThemePreference? ThemePreference { get; set; }
     public string TagSeparator { get; set; } = "/"; // "/", ",", or ";"
     public InvalidCharStrategy InvalidCharStrategy { get; set; } = InvalidCharStrategy.ReplaceWithUnderscore;
     public TrackSortOrder LastSortOrder { get; set; } = TrackSortOrder.DateAddedNewest;

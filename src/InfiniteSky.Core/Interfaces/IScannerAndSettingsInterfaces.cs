@@ -5,6 +5,7 @@ namespace InfiniteSky.Core.Interfaces;
 public class ScanProgress
 {
     public int ScannedFiles { get; set; }
+    public int TotalFiles { get; set; }
     public int AddedFiles { get; set; }
     public int UpdatedFiles { get; set; }
     public int SkippedUnchangedFiles { get; set; }
@@ -16,11 +17,14 @@ public interface ILibraryScanner
 {
     Task<ScanProgress> ScanAllFoldersAsync(IProgress<ScanProgress>? progress = null, CancellationToken ct = default, bool forceRescan = false);
     Task<ScanProgress> ScanFolderAsync(SourceFolderConfig folder, IProgress<ScanProgress>? progress = null, CancellationToken ct = default, bool forceRescan = false);
-    Task<List<TrackItem>> QueryTracksAsync(string? searchQuery = null, string? sourceFolderFilter = null, AudioFormat? formatFilter = null, TrackSortOrder sortOrder = TrackSortOrder.DateAddedNewest, LyricsFilter lyricsFilter = LyricsFilter.All, CancellationToken ct = default, LibraryHealthFilter healthFilter = LibraryHealthFilter.All);
+    Task<List<TrackItem>> QueryTracksAsync(string? searchQuery = null, string? sourceFolderFilter = null, AudioFormat? formatFilter = null, TrackSortOrder sortOrder = TrackSortOrder.DateAddedNewest, LyricsFilter lyricsFilter = LyricsFilter.All, CancellationToken ct = default, LibraryHealthFilter healthFilter = LibraryHealthFilter.All, QualityFilter qualityFilter = QualityFilter.All);
     Task<TrackItem?> GetTrackByPathAsync(string filePath, CancellationToken ct = default);
     Task<TrackItem?> RefreshTrackFromDiskAsync(string filePath, CancellationToken ct = default);
+    Task<TrackItem?> AnalyzeTrackQualityAsync(string filePath, bool forceReanalyze = false, CancellationToken ct = default);
+    Task<int> AnalyzeAllTracksQualityAsync(IProgress<ScanProgress>? progress = null, bool forceReanalyze = false, CancellationToken ct = default);
     Task RemoveTrackByPathAsync(string filePath, CancellationToken ct = default);
     Task<int> RemoveTracksForFolderAsync(string sourceFolderPath, CancellationToken ct = default);
+    Task<List<TrackItem>> PruneMissingTracksAsync(CancellationToken ct = default);
     Task UpdateTrackAfterAppWriteAsync(string oldFilePath, string newFilePath, TrackMetadata writtenMetadata, CancellationToken ct = default);
     Task<List<string>> SuggestArtistsAsync(string activeToken, int limit = 15, CancellationToken ct = default);
     Task<List<string>> SuggestGenresAsync(string activeToken, int limit = 15, CancellationToken ct = default);

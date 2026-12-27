@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.RegularExpressions;
 using InfiniteSky.Core.Interfaces;
 using InfiniteSky.Core.Models;
@@ -16,6 +17,13 @@ public class LibraryScannerService : ILibraryScanner
 {
     private const string ArtistCategory = "artist";
     private const string GenreCategory = "genre";
+    private const int ScanBatchFlushSize = 50;
+
+    /// <summary>
+    /// Hard wall-clock timeout per file for spectral quality analysis so a hung native
+    /// decoder or stalled cloud-backed file can never freeze a library scan.
+    /// </summary>
+    public TimeSpan QualityAnalysisFileTimeout { get; set; } = TimeSpan.FromSeconds(15);
 
     private static readonly char[] MultiValueSeparators = ['/', ',', ';'];
     private static readonly Regex LrcTimestampRegex = new(
@@ -26,17 +34,20 @@ public class LibraryScannerService : ILibraryScanner
     private readonly ISettingsService _settingsService;
     private readonly ITagService? _tagService;
     private readonly IPlatformFolderService? _platformFolderService;
+    private readonly IAudioQualityAnalyzer? _qualityAnalyzer;
 
     public LibraryScannerService(
         LibraryDatabase database,
         ISettingsService settingsService,
         ITagService? tagService = null,
-        IPlatformFolderService? platformFolderService = null)
+        IPlatformFolderService? platformFolderService = null,
+        IAudioQualityAnalyzer? qualityAnalyzer = null)
     {
         _database = database ?? throw new ArgumentNullException(nameof(database));
         _settingsService = settingsService ?? throw new ArgumentNullException(nameof(settingsService));
         _tagService = tagService;
         _platformFolderService = platformFolderService;
+        _qualityAnalyzer = qualityAnalyzer;
     }
 
     public async Task<ScanProgress> ScanAllFoldersAsync(
@@ -139,10 +150,62 @@ public class LibraryScannerService : ILibraryScanner
             .ConfigureAwait(false);
 
         var isFirstScanOfFolder = existingForFolder.Count == 0;
-        var existingByPath = new Dictionary<string, TrackRecord>(pathComparer);
+
+        // Immediately prune indexed tracks in this accessible folder that were removed externally
+        // so stale rows are cleaned up up-front even before long tag/quality scans finish.
+        var missingUpfront = new List<TrackRecord>();
+        var remainingExistingForFolder = new List<TrackRecord>(existingForFolder.Count);
         foreach (var rec in existingForFolder)
         {
-            existingByPath[NormalizePath(rec.FilePath)] = rec;
+            ct.ThrowIfCancellationRequested();
+            if (!System.IO.File.Exists(NormalizePath(rec.FilePath)))
+            {
+                missingUpfront.Add(rec);
+            }
+            else
+            {
+                remainingExistingForFolder.Add(rec);
+            }
+        }
+
+        if (missingUpfront.Count > 0)
+        {
+            await conn.RunInTransactionAsync(syncConn =>
+            {
+                foreach (var del in missingUpfront)
+                {
+                    syncConn.Delete(del);
+                }
+            }).ConfigureAwait(false);
+            state.RemovedFiles += missingUpfront.Count;
+        }
+
+        existingForFolder = remainingExistingForFolder;
+
+        var existingByPath = new Dictionary<string, TrackRecord>(pathComparer);
+        var duplicateCaseRecords = new List<TrackRecord>();
+        foreach (var rec in existingForFolder)
+        {
+            var recNormPath = NormalizePath(rec.FilePath);
+            if (existingByPath.TryGetValue(recNormPath, out var prior))
+            {
+                duplicateCaseRecords.Add(prior);
+            }
+            existingByPath[recNormPath] = rec;
+        }
+
+        if (duplicateCaseRecords.Count > 0)
+        {
+            await conn.RunInTransactionAsync(syncConn =>
+            {
+                foreach (var dup in duplicateCaseRecords)
+                {
+                    syncConn.Delete(dup);
+                }
+            }).ConfigureAwait(false);
+            state.RemovedFiles += duplicateCaseRecords.Count;
+            var dupIds = duplicateCaseRecords.Select(d => d.Id).ToHashSet();
+            existingForFolder = existingForFolder.Where(r => !dupIds.Contains(r.Id)).ToList();
         }
 
         var seenPaths = new HashSet<string>(pathComparer);
@@ -152,6 +215,7 @@ public class LibraryScannerService : ILibraryScanner
         var discoveredGenres = new List<string>();
 
         var useWindowsCreationTime = IsWindowsPlatform();
+        var progressClock = Stopwatch.StartNew();
 
         foreach (var filePath in EnumerateAudioFilesRecursive(normalizedRoot, ct))
         {
@@ -177,34 +241,110 @@ public class LibraryScannerService : ILibraryScanner
 
             if (existingByPath.TryGetValue(normalizedFilePath, out var existing))
             {
-                if (!forceRescan &&
+                var actualFileName = Path.GetFileName(normalizedFilePath);
+                var actualFolderPath = Path.GetDirectoryName(normalizedFilePath) ?? string.Empty;
+                var pathOrNameChanged =
+                    !string.Equals(existing.FilePath, normalizedFilePath, StringComparison.Ordinal) ||
+                    !string.Equals(existing.FileName, actualFileName, StringComparison.Ordinal) ||
+                    !string.Equals(existing.FolderPath, actualFolderPath, StringComparison.Ordinal);
+
+                var isUnchangedOnDisk = !forceRescan &&
                     existing.FileSizeBytes == fileSize &&
-                    Math.Abs((EnsureUtc(existing.LastModifiedUtc) - lastModifiedUtc).TotalMilliseconds) < 10)
+                    Math.Abs((EnsureUtc(existing.LastModifiedUtc) - lastModifiedUtc).TotalMilliseconds) < 10;
+
+                if (isUnchangedOnDisk)
                 {
-                    state.SkippedUnchangedFiles++;
+                    var recordModified = false;
+                    if (pathOrNameChanged)
+                    {
+                        existing.FilePath = normalizedFilePath;
+                        existing.FileName = actualFileName;
+                        existing.FolderPath = actualFolderPath;
+                        recordModified = true;
+                    }
+
+                    // If audio quality has not been analyzed yet, run spectral analysis once and cache it.
+                    if (NeedsQualityAnalysis(existing) &&
+                        _qualityAnalyzer is { IsSupported: true })
+                    {
+                        var quality = await TryAnalyzeQualityAsync(
+                            normalizedFilePath,
+                            (AudioFormat)existing.Format,
+                            existing.BitrateKbps,
+                            ct).ConfigureAwait(false);
+                        if (quality != null)
+                        {
+                            ApplyQualityToRecord(existing, quality);
+                            recordModified = true;
+                        }
+                        else
+                        {
+                            ApplyQualityFailureToRecord(existing);
+                            toUpdate.Add(existing);
+                            if (recordModified)
+                                state.UpdatedFiles++;
+                            else
+                                state.SkippedUnchangedFiles++;
+                            state.ScannedFiles++;
+                            ReportThrottled(progress, state, progressClock);
+                            if (toInsert.Count + toUpdate.Count >= ScanBatchFlushSize)
+                                await FlushScanBatchAsync(conn, toInsert, toUpdate).ConfigureAwait(false);
+                            continue;
+                        }
+                    }
+
+                    if (recordModified)
+                    {
+                        toUpdate.Add(existing);
+                        state.UpdatedFiles++;
+                    }
+                    else
+                    {
+                        state.SkippedUnchangedFiles++;
+                    }
+
                     state.ScannedFiles++;
-                    ReportThrottled(progress, state);
+                    ReportThrottled(progress, state, progressClock);
+                    if (toInsert.Count + toUpdate.Count >= ScanBatchFlushSize)
+                        await FlushScanBatchAsync(conn, toInsert, toUpdate).ConfigureAwait(false);
                     continue;
                 }
 
                 // File modified (or explicit Refresh force-rescan): re-read summary tags and preserve original DateAddedUtc.
                 var summary = await ReadSummaryTagsAsync(normalizedFilePath, ct).ConfigureAwait(false);
-                if (forceRescan && !HasSummaryChanged(existing, normalizedFilePath, normalizedRoot, fileSize, lastModifiedUtc, summary))
+                var needsQuality = _qualityAnalyzer is { IsSupported: true } &&
+                    (NeedsQualityAnalysis(existing) || !isUnchangedOnDisk);
+                if (forceRescan && !needsQuality && !HasSummaryChanged(existing, normalizedFilePath, normalizedRoot, fileSize, lastModifiedUtc, summary))
                 {
                     state.SkippedUnchangedFiles++;
                     state.ScannedFiles++;
-                    ReportThrottled(progress, state);
+                    ReportThrottled(progress, state, progressClock);
                     continue;
                 }
 
                 ApplySummaryToRecord(existing, normalizedFilePath, normalizedRoot, fileSize, lastModifiedUtc, summary);
+                if (needsQuality && _qualityAnalyzer is { IsSupported: true })
+                {
+                    var quality = await TryAnalyzeQualityAsync(
+                        normalizedFilePath,
+                        (AudioFormat)existing.Format,
+                        summary.BitrateKbps,
+                        ct).ConfigureAwait(false);
+                    if (quality != null)
+                        ApplyQualityToRecord(existing, quality);
+                    else
+                        ApplyQualityFailureToRecord(existing);
+                }
+
                 toUpdate.Add(existing);
                 discoveredArtists.AddRange(summary.ArtistTokens);
                 discoveredGenres.AddRange(summary.GenreTokens);
 
                 state.UpdatedFiles++;
                 state.ScannedFiles++;
-                ReportThrottled(progress, state);
+                ReportThrottled(progress, state, progressClock);
+                if (toInsert.Count + toUpdate.Count >= ScanBatchFlushSize)
+                    await FlushScanBatchAsync(conn, toInsert, toUpdate).ConfigureAwait(false);
             }
             else
             {
@@ -216,53 +356,40 @@ public class LibraryScannerService : ILibraryScanner
                     DateAddedUtc = dateAddedUtc
                 };
                 ApplySummaryToRecord(record, normalizedFilePath, normalizedRoot, fileSize, lastModifiedUtc, summary);
+                if (_qualityAnalyzer is { IsSupported: true })
+                {
+                    var quality = await TryAnalyzeQualityAsync(
+                        normalizedFilePath,
+                        (AudioFormat)record.Format,
+                        summary.BitrateKbps,
+                        ct).ConfigureAwait(false);
+                    if (quality != null)
+                        ApplyQualityToRecord(record, quality);
+                    else
+                        ApplyQualityFailureToRecord(record);
+                }
+
                 toInsert.Add(record);
                 discoveredArtists.AddRange(summary.ArtistTokens);
                 discoveredGenres.AddRange(summary.GenreTokens);
 
                 state.AddedFiles++;
                 state.ScannedFiles++;
-                ReportThrottled(progress, state);
+                ReportThrottled(progress, state, progressClock);
+                if (toInsert.Count + toUpdate.Count >= ScanBatchFlushSize)
+                    await FlushScanBatchAsync(conn, toInsert, toUpdate).ConfigureAwait(false);
             }
         }
 
-        // Identify files that were removed externally from this accessible folder.
+        // Identify any additional files removed during this scan from this accessible folder.
         var toDelete = existingForFolder
             .Where(r => !seenPaths.Contains(NormalizePath(r.FilePath)))
             .ToList();
-        state.RemovedFiles = toDelete.Count;
+        state.RemovedFiles += toDelete.Count;
 
         if (toInsert.Count > 0 || toUpdate.Count > 0 || toDelete.Count > 0)
         {
-            await conn.RunInTransactionAsync(syncConn =>
-            {
-                foreach (var del in toDelete)
-                {
-                    syncConn.Delete(del);
-                }
-
-                foreach (var upd in toUpdate)
-                {
-                    syncConn.Update(upd);
-                }
-
-                foreach (var ins in toInsert)
-                {
-                    // Guard against overlapping source folders where the same FilePath may already exist.
-                    var duplicate = syncConn.Table<TrackRecord>()
-                        .FirstOrDefault(t => t.FilePath == ins.FilePath);
-                    if (duplicate != null)
-                    {
-                        ins.Id = duplicate.Id;
-                        ins.DateAddedUtc = duplicate.DateAddedUtc;
-                        syncConn.Update(ins);
-                    }
-                    else
-                    {
-                        syncConn.Insert(ins);
-                    }
-                }
-            }).ConfigureAwait(false);
+            await FlushScanBatchAsync(conn, toInsert, toUpdate, toDelete).ConfigureAwait(false);
         }
 
         if (discoveredArtists.Count > 0 || discoveredGenres.Count > 0)
@@ -281,7 +408,8 @@ public class LibraryScannerService : ILibraryScanner
         TrackSortOrder sortOrder = TrackSortOrder.DateAddedNewest,
         LyricsFilter lyricsFilter = LyricsFilter.All,
         CancellationToken ct = default,
-        LibraryHealthFilter healthFilter = LibraryHealthFilter.All)
+        LibraryHealthFilter healthFilter = LibraryHealthFilter.All,
+        QualityFilter qualityFilter = QualityFilter.All)
     {
         var conn = await _database.GetConnectionAsync(ct).ConfigureAwait(false);
         var settings = await _settingsService.LoadAsync(ct).ConfigureAwait(false);
@@ -323,7 +451,7 @@ public class LibraryScannerService : ILibraryScanner
             var filterPrefix = normalizedFilter.EndsWith(Path.DirectorySeparatorChar)
                 ? normalizedFilter
                 : normalizedFilter + Path.DirectorySeparatorChar;
-            var pathComparison = IsWindowsPlatform()
+            var pathComparison = IsCaseInsensitiveFileSystem()
                 ? StringComparison.OrdinalIgnoreCase
                 : StringComparison.Ordinal;
 
@@ -348,6 +476,14 @@ public class LibraryScannerService : ILibraryScanner
             LibraryHealthFilter.NoArt => filtered.Where(r => !r.HasEmbeddedArt),
             LibraryHealthFilter.NoLyrics => filtered.Where(r => !r.HasLyrics),
             LibraryHealthFilter.UnsyncedLyrics => filtered.Where(r => r.HasLyrics && !r.HasSyncedLyrics),
+            _ => filtered
+        };
+
+        filtered = qualityFilter switch
+        {
+            QualityFilter.Fail => filtered.Where(r => r.QualityStatus == (int)AudioQualityStatus.Fail),
+            QualityFilter.Warn => filtered.Where(r => r.QualityStatus == (int)AudioQualityStatus.Warn),
+            QualityFilter.Pass => filtered.Where(r => r.QualityStatus == (int)AudioQualityStatus.Pass),
             _ => filtered
         };
 
@@ -424,7 +560,7 @@ public class LibraryScannerService : ILibraryScanner
         if (string.IsNullOrWhiteSpace(filePath))
             return null;
 
-        var normalized = NormalizePath(filePath);
+        var normalized = ResolveActualDiskPath(NormalizePath(filePath));
         FileInfo fileInfo;
         try
         {
@@ -454,6 +590,17 @@ public class LibraryScannerService : ILibraryScanner
         };
 
         ApplySummaryToRecord(record, normalized, sourceFolderPath, fileSize, lastModifiedUtc, summary);
+        var fileChangedOrUnanalyzed = existing == null ||
+            record.QualityStatus == (int)AudioQualityStatus.Unknown ||
+            existing.FileSizeBytes != fileSize ||
+            Math.Abs((EnsureUtc(existing.LastModifiedUtc) - lastModifiedUtc).TotalMilliseconds) >= 10;
+
+        if (fileChangedOrUnanalyzed && _qualityAnalyzer is { IsSupported: true })
+        {
+            var quality = await TryAnalyzeQualityAsync(normalized, (AudioFormat)record.Format, summary.BitrateKbps, ct).ConfigureAwait(false);
+            if (quality != null)
+                ApplyQualityToRecord(record, quality);
+        }
 
         await conn.RunInTransactionAsync(syncConn =>
         {
@@ -479,6 +626,229 @@ public class LibraryScannerService : ILibraryScanner
 
         var (isAccessible, isReadOnly) = ResolveFolderFlags(record.SourceFolderPath, folderMap);
         return record.ToTrackItem(isAccessible, isReadOnly);
+    }
+
+    public async Task<TrackItem?> AnalyzeTrackQualityAsync(
+        string filePath,
+        bool forceReanalyze = false,
+        CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(filePath) || _qualityAnalyzer is not { IsSupported: true })
+            return await GetTrackByPathAsync(filePath, ct).ConfigureAwait(false);
+
+        var normalized = NormalizePath(filePath);
+        if (!System.IO.File.Exists(normalized))
+            return null;
+
+        var conn = await _database.GetConnectionAsync(ct).ConfigureAwait(false);
+        var record = await FindTrackRecordByPathAsync(conn, normalized).ConfigureAwait(false);
+
+        if (record != null && !forceReanalyze && record.QualityStatus != (int)AudioQualityStatus.Unknown)
+        {
+            return await GetTrackByPathAsync(normalized, ct).ConfigureAwait(false);
+        }
+
+        var format = record != null
+            ? (AudioFormat)record.Format
+            : DetectAudioFormat(normalized, AudioFormat.Unknown);
+        var bitrate = record?.BitrateKbps ?? 0;
+
+        if (bitrate <= 0)
+        {
+            var summary = await ReadSummaryTagsAsync(normalized, ct).ConfigureAwait(false);
+            format = DetectAudioFormat(normalized, format);
+            bitrate = summary.BitrateKbps;
+        }
+
+        var quality = await TryAnalyzeQualityAsync(normalized, format, bitrate, ct).ConfigureAwait(false);
+        if (quality == null)
+            return record?.ToTrackItem();
+
+        if (record != null)
+        {
+            ApplyQualityToRecord(record, quality);
+            await conn.UpdateAsync(record).ConfigureAwait(false);
+            return await GetTrackByPathAsync(normalized, ct).ConfigureAwait(false);
+        }
+
+        // Transient file (e.g., dragged & dropped outside configured source folders)
+        var transient = new TrackItem
+        {
+            FilePath = normalized,
+            FileName = Path.GetFileName(normalized),
+            FolderPath = Path.GetDirectoryName(normalized) ?? string.Empty,
+            Format = format,
+            BitrateKbps = bitrate
+        };
+        transient.ApplyQualityResult(quality);
+        return transient;
+    }
+
+    public async Task<int> AnalyzeAllTracksQualityAsync(
+        IProgress<ScanProgress>? progress = null,
+        bool forceReanalyze = false,
+        CancellationToken ct = default)
+    {
+        if (_qualityAnalyzer is not { IsSupported: true })
+            return 0;
+
+        var conn = await _database.GetConnectionAsync(ct).ConfigureAwait(false);
+        var allRecords = await conn.Table<TrackRecord>().ToListAsync().ConfigureAwait(false);
+        var targets = forceReanalyze
+            ? allRecords
+            : allRecords.Where(NeedsQualityAnalysis).ToList();
+
+        var state = new ScanProgress { TotalFiles = targets.Count };
+        int analyzed = 0;
+        var progressClock = Stopwatch.StartNew();
+
+        if (targets.Count > 0)
+        {
+            progress?.Report(CloneProgress(state));
+        }
+
+        foreach (var rec in targets)
+        {
+            ct.ThrowIfCancellationRequested();
+            var normalized = NormalizePath(rec.FilePath);
+            if (!System.IO.File.Exists(normalized))
+            {
+                state.ScannedFiles++;
+                ReportThrottled(progress, state, progressClock, fileInterval: 5);
+                continue;
+            }
+
+            var quality = await TryAnalyzeQualityAsync(
+                normalized,
+                (AudioFormat)rec.Format,
+                rec.BitrateKbps,
+                ct).ConfigureAwait(false);
+
+            state.ScannedFiles++;
+            if (quality != null)
+            {
+                ApplyQualityToRecord(rec, quality);
+                await conn.UpdateAsync(rec).ConfigureAwait(false);
+                analyzed++;
+                state.UpdatedFiles = analyzed;
+            }
+            else
+            {
+                ApplyQualityFailureToRecord(rec);
+                await conn.UpdateAsync(rec).ConfigureAwait(false);
+            }
+
+            state.CurrentFolder = rec.FolderPath;
+            ReportThrottled(progress, state, progressClock, fileInterval: 5);
+        }
+
+        progress?.Report(CloneProgress(state));
+        return analyzed;
+    }
+
+    private async Task<AudioQualityResult?> TryAnalyzeQualityAsync(
+        string filePath,
+        AudioFormat format,
+        int bitrateKbps,
+        CancellationToken ct)
+    {
+        if (_qualityAnalyzer is not { IsSupported: true })
+            return null;
+
+        try
+        {
+            var analyzeTask = _qualityAnalyzer.AnalyzeFileAsync(filePath, format, bitrateKbps, null, ct);
+            return await analyzeTask.WaitAsync(QualityAnalysisFileTimeout, ct).ConfigureAwait(false);
+        }
+        catch (TimeoutException)
+        {
+            return null;
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static bool NeedsQualityAnalysis(TrackRecord record)
+    {
+        return record.QualityStatus == (int)AudioQualityStatus.Unknown &&
+               record.QualityAnalyzedUtc == null;
+    }
+
+    private static void ApplyQualityToRecord(TrackRecord record, AudioQualityResult quality)
+    {
+        record.QualityStatus = (int)quality.Status;
+        record.QualityCutoffKhz = quality.CutoffKhz;
+        record.QualityNyquistKhz = quality.NyquistKhz;
+        record.QualityConfidence = quality.ConfidencePercent;
+        record.QualityProbableSource = quality.ProbableSource ?? string.Empty;
+        record.QualityReason = quality.Reason ?? string.Empty;
+        record.QualityTags = quality.SerializeTags();
+        record.QualitySpectrumCsv = quality.SerializeSpectrumCsv();
+        record.QualityAnalyzedUtc = quality.AnalyzedAtUtc;
+    }
+
+    private static void ApplyQualityFailureToRecord(TrackRecord record)
+    {
+        record.QualityStatus = (int)AudioQualityStatus.Unknown;
+        record.QualityCutoffKhz = 0;
+        record.QualityConfidence = 0;
+        record.QualityProbableSource = "Unreadable audio stream";
+        record.QualityReason = "Could not decode audio stream (corrupt file or decode timeout).";
+        record.QualityTags = string.Empty;
+        record.QualitySpectrumCsv = string.Empty;
+        record.QualityAnalyzedUtc = DateTime.UtcNow;
+    }
+
+    private static async Task FlushScanBatchAsync(
+        SQLite.SQLiteAsyncConnection conn,
+        List<TrackRecord> toInsert,
+        List<TrackRecord> toUpdate,
+        List<TrackRecord>? toDelete = null)
+    {
+        if (toInsert.Count == 0 && toUpdate.Count == 0 && (toDelete == null || toDelete.Count == 0))
+            return;
+
+        await conn.RunInTransactionAsync(syncConn =>
+        {
+            if (toDelete != null)
+            {
+                foreach (var del in toDelete)
+                {
+                    syncConn.Delete(del);
+                }
+            }
+
+            foreach (var upd in toUpdate)
+            {
+                syncConn.Update(upd);
+            }
+
+            foreach (var ins in toInsert)
+            {
+                // Guard against overlapping source folders where the same FilePath may already exist.
+                var duplicate = syncConn.Table<TrackRecord>()
+                    .FirstOrDefault(t => t.FilePath == ins.FilePath);
+                if (duplicate != null)
+                {
+                    ins.Id = duplicate.Id;
+                    ins.DateAddedUtc = duplicate.DateAddedUtc;
+                    syncConn.Update(ins);
+                }
+                else
+                {
+                    syncConn.Insert(ins);
+                }
+            }
+        }).ConfigureAwait(false);
+
+        toInsert.Clear();
+        toUpdate.Clear();
     }
 
     public async Task RemoveTrackByPathAsync(string filePath, CancellationToken ct = default)
@@ -507,7 +877,7 @@ public class LibraryScannerService : ILibraryScanner
         var removedPrefix = normalizedRemoved.EndsWith(Path.DirectorySeparatorChar)
             ? normalizedRemoved
             : normalizedRemoved + Path.DirectorySeparatorChar;
-        var comparison = IsWindowsPlatform()
+        var comparison = IsCaseInsensitiveFileSystem()
             ? StringComparison.OrdinalIgnoreCase
             : StringComparison.Ordinal;
 
@@ -559,6 +929,112 @@ public class LibraryScannerService : ILibraryScanner
         return toDelete.Count;
     }
 
+    public async Task<List<TrackItem>> PruneMissingTracksAsync(CancellationToken ct = default)
+    {
+        var settings = await _settingsService.LoadAsync(ct).ConfigureAwait(false);
+        if (settings.SourceFolders.Count == 0)
+            return new List<TrackItem>();
+
+        var pathComparer = GetPathComparer();
+        var activeRoots = new HashSet<string>(pathComparer);
+        var accessibleRoots = new HashSet<string>(pathComparer);
+
+        foreach (var folder in settings.SourceFolders)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (string.IsNullOrWhiteSpace(folder.Path))
+                continue;
+
+            var normalizedRoot = NormalizePath(folder.Path);
+            activeRoots.Add(normalizedRoot);
+
+            if (CanReadFolderForPrune(normalizedRoot))
+            {
+                accessibleRoots.Add(normalizedRoot);
+            }
+        }
+
+        var conn = await _database.GetConnectionAsync(ct).ConfigureAwait(false);
+        var allRecords = await conn.Table<TrackRecord>().ToListAsync().ConfigureAwait(false);
+        if (allRecords.Count == 0)
+            return new List<TrackItem>();
+
+        var toDelete = new List<TrackRecord>();
+        var toRehome = new List<TrackRecord>();
+
+        foreach (var rec in allRecords)
+        {
+            ct.ThrowIfCancellationRequested();
+            var recSource = NormalizePath(rec.SourceFolderPath);
+            var recPath = NormalizePath(rec.FilePath);
+
+            if (!activeRoots.Contains(recSource))
+            {
+                var rehomedRoot = FindBestOwningSourceFolder(recPath, settings.SourceFolders);
+                if (!string.IsNullOrWhiteSpace(rehomedRoot))
+                {
+                    if (accessibleRoots.Contains(rehomedRoot) && !System.IO.File.Exists(recPath))
+                    {
+                        toDelete.Add(rec);
+                    }
+                    else
+                    {
+                        rec.SourceFolderPath = rehomedRoot;
+                        toRehome.Add(rec);
+                    }
+                }
+                else
+                {
+                    toDelete.Add(rec);
+                }
+                continue;
+            }
+
+            // PRD FR-10.5: Never prune tracks from currently inaccessible folders so they
+            // remain visible (greyed out) with the Access-Lost recovery banner.
+            if (!accessibleRoots.Contains(recSource))
+                continue;
+
+            if (!System.IO.File.Exists(recPath))
+            {
+                toDelete.Add(rec);
+            }
+        }
+
+        if (toDelete.Count > 0 || toRehome.Count > 0)
+        {
+            await conn.RunInTransactionAsync(syncConn =>
+            {
+                foreach (var upd in toRehome)
+                    syncConn.Update(upd);
+                foreach (var del in toDelete)
+                    syncConn.Delete(del);
+            }).ConfigureAwait(false);
+        }
+
+        return toDelete.Select(r => r.ToTrackItem()).ToList();
+    }
+
+    private bool CanReadFolderForPrune(string normalizedRoot)
+    {
+        if (_platformFolderService is { IsAndroid: true } && !_platformFolderService.HasAllFilesAccess())
+            return false;
+
+        try
+        {
+            if (!Directory.Exists(normalizedRoot))
+                return false;
+
+            using var enumerator = Directory.EnumerateFileSystemEntries(normalizedRoot).GetEnumerator();
+            _ = enumerator.MoveNext();
+            return true;
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or DirectoryNotFoundException or IOException)
+        {
+            return false;
+        }
+    }
+
     private async Task<int> PurgeOrphanTracksAsync(List<SourceFolderConfig> configuredFolders, CancellationToken ct)
     {
         var conn = await _database.GetConnectionAsync(ct).ConfigureAwait(false);
@@ -607,7 +1083,7 @@ public class LibraryScannerService : ILibraryScanner
 
     private string? FindBestOwningSourceFolder(string normalizedFilePath, List<SourceFolderConfig> sourceFolders)
     {
-        var comparison = IsWindowsPlatform()
+        var comparison = IsCaseInsensitiveFileSystem()
             ? StringComparison.OrdinalIgnoreCase
             : StringComparison.Ordinal;
 
@@ -1083,7 +1559,9 @@ public class LibraryScannerService : ILibraryScanner
         return existing.FileSizeBytes != fileSizeBytes ||
                Math.Abs((EnsureUtc(existing.LastModifiedUtc) - lastModifiedUtc).TotalMilliseconds) >= 10 ||
                !string.Equals(existing.SourceFolderPath, normalizedSourceFolder, StringComparison.Ordinal) ||
+               !string.Equals(existing.FilePath, normalizedFilePath, StringComparison.Ordinal) ||
                !string.Equals(existing.FileName, Path.GetFileName(normalizedFilePath), StringComparison.Ordinal) ||
+               !string.Equals(existing.FolderPath, Path.GetDirectoryName(normalizedFilePath) ?? string.Empty, StringComparison.Ordinal) ||
                !string.Equals(existing.Title, summary.Title, StringComparison.Ordinal) ||
                !string.Equals(existing.Artists, summary.ArtistsDisplay, StringComparison.Ordinal) ||
                !string.Equals(existing.Album, summary.Album, StringComparison.Ordinal) ||
@@ -1131,7 +1609,7 @@ public class LibraryScannerService : ILibraryScanner
         var exact = await conn.Table<TrackRecord>()
             .FirstOrDefaultAsync(t => t.FilePath == normalizedPath)
             .ConfigureAwait(false);
-        if (exact != null || !IsWindowsPlatform())
+        if (exact != null || !IsCaseInsensitiveFileSystem())
             return exact;
 
         var all = await conn.Table<TrackRecord>().ToListAsync().ConfigureAwait(false);
@@ -1160,9 +1638,83 @@ public class LibraryScannerService : ILibraryScanner
         return OperatingSystem.IsWindows();
     }
 
+    private bool IsAndroidPlatform()
+    {
+        if (_platformFolderService != null)
+            return _platformFolderService.IsAndroid;
+
+        return OperatingSystem.IsAndroid();
+    }
+
+    /// <summary>
+    /// Windows NTFS and Android shared storage (/storage/emulated/0 FUSE/sdcardfs, exFAT SD cards)
+    /// are case-insensitive and case-preserving.
+    /// </summary>
+    private bool IsCaseInsensitiveFileSystem()
+    {
+        return IsWindowsPlatform() || IsAndroidPlatform();
+    }
+
     private StringComparer GetPathComparer()
     {
-        return IsWindowsPlatform() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+        return IsCaseInsensitiveFileSystem() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+    }
+
+    private string ResolveActualDiskPath(string normalizedPath)
+    {
+        if (string.IsNullOrWhiteSpace(normalizedPath) || !IsCaseInsensitiveFileSystem())
+            return normalizedPath;
+
+        try
+        {
+            var dir = Path.GetDirectoryName(normalizedPath);
+            var fileName = Path.GetFileName(normalizedPath);
+            if (string.IsNullOrEmpty(dir) ||
+                string.IsNullOrEmpty(fileName) ||
+                !Directory.Exists(dir))
+            {
+                return normalizedPath;
+            }
+
+            if (IsWindowsPlatform() && !fileName.Contains('*') && !fileName.Contains('?'))
+            {
+                foreach (var candidate in Directory.EnumerateFiles(dir, fileName))
+                {
+                    var normalizedCandidate = NormalizePath(candidate);
+                    if (string.Equals(normalizedCandidate, normalizedPath, StringComparison.OrdinalIgnoreCase))
+                    {
+                        return normalizedCandidate;
+                    }
+                }
+            }
+            else
+            {
+                // On Android (FUSE/sdcardfs), Directory.EnumerateFiles(dir, pattern) does case-sensitive
+                // managed pattern matching, so enumerate the folder and match case-insensitively.
+                string? caseInsensitiveMatch = null;
+                foreach (var candidate in Directory.EnumerateFiles(dir))
+                {
+                    var normalizedCandidate = NormalizePath(candidate);
+                    if (string.Equals(normalizedCandidate, normalizedPath, StringComparison.Ordinal))
+                        return normalizedCandidate;
+
+                    if (caseInsensitiveMatch == null &&
+                        string.Equals(normalizedCandidate, normalizedPath, StringComparison.OrdinalIgnoreCase))
+                    {
+                        caseInsensitiveMatch = normalizedCandidate;
+                    }
+                }
+
+                if (caseInsensitiveMatch != null)
+                    return caseInsensitiveMatch;
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Fall back to normalized path if filesystem query fails.
+        }
+
+        return normalizedPath;
     }
 
     private static string NormalizePath(string path)
@@ -1249,11 +1801,21 @@ public class LibraryScannerService : ILibraryScanner
         };
     }
 
-    private static void ReportThrottled(IProgress<ScanProgress>? progress, ScanProgress state)
+    private static void ReportThrottled(
+        IProgress<ScanProgress>? progress,
+        ScanProgress state,
+        Stopwatch? clock = null,
+        int fileInterval = 25)
     {
-        if (progress != null && state.ScannedFiles % 25 == 0)
+        if (progress == null)
+            return;
+
+        bool hitCount = state.ScannedFiles % fileInterval == 0;
+        bool hitTime = clock != null && clock.ElapsedMilliseconds >= 500;
+        if (hitCount || hitTime)
         {
             progress.Report(CloneProgress(state));
+            clock?.Restart();
         }
     }
 
@@ -1262,6 +1824,7 @@ public class LibraryScannerService : ILibraryScanner
         return new ScanProgress
         {
             ScannedFiles = p.ScannedFiles,
+            TotalFiles = p.TotalFiles,
             AddedFiles = p.AddedFiles,
             UpdatedFiles = p.UpdatedFiles,
             SkippedUnchangedFiles = p.SkippedUnchangedFiles,

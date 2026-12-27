@@ -39,6 +39,17 @@ public class TrackRecord
     public string? MusicBrainzRecordingId { get; set; }
     public string? AcoustId { get; set; }
 
+    // Spectral audio quality analysis cache
+    public int QualityStatus { get; set; }
+    public double QualityCutoffKhz { get; set; }
+    public double QualityNyquistKhz { get; set; }
+    public int QualityConfidence { get; set; }
+    public string QualityProbableSource { get; set; } = string.Empty;
+    public string QualityReason { get; set; } = string.Empty;
+    public string QualityTags { get; set; } = string.Empty;
+    public string QualitySpectrumCsv { get; set; } = string.Empty;
+    public DateTime? QualityAnalyzedUtc { get; set; }
+
     public TrackItem ToTrackItem(bool isFolderAccessible = true, bool isReadOnly = false)
     {
         return new TrackItem
@@ -63,6 +74,17 @@ public class TrackRecord
             HasSyncedLyrics = HasSyncedLyrics,
             MusicBrainzRecordingId = MusicBrainzRecordingId,
             AcoustId = AcoustId,
+            QualityStatus = (AudioQualityStatus)QualityStatus,
+            QualityCutoffKhz = QualityCutoffKhz,
+            QualityNyquistKhz = QualityNyquistKhz > 0 ? QualityNyquistKhz : 22.05,
+            QualityConfidence = QualityConfidence,
+            QualityProbableSource = QualityProbableSource ?? string.Empty,
+            QualityReason = QualityReason ?? string.Empty,
+            QualityTags = QualityTags ?? string.Empty,
+            QualitySpectrumCsv = QualitySpectrumCsv ?? string.Empty,
+            QualityAnalyzedUtc = QualityAnalyzedUtc.HasValue
+                ? DateTime.SpecifyKind(QualityAnalyzedUtc.Value, DateTimeKind.Utc)
+                : null,
             IsFolderAccessible = isFolderAccessible,
             IsReadOnly = isReadOnly
         };
@@ -95,7 +117,16 @@ public class TrackRecord
             HasLyrics = item.HasLyrics,
             HasSyncedLyrics = item.HasSyncedLyrics,
             MusicBrainzRecordingId = item.MusicBrainzRecordingId,
-            AcoustId = item.AcoustId
+            AcoustId = item.AcoustId,
+            QualityStatus = (int)item.QualityStatus,
+            QualityCutoffKhz = item.QualityCutoffKhz,
+            QualityNyquistKhz = item.QualityNyquistKhz,
+            QualityConfidence = item.QualityConfidence,
+            QualityProbableSource = item.QualityProbableSource ?? string.Empty,
+            QualityReason = item.QualityReason ?? string.Empty,
+            QualityTags = item.QualityTags ?? string.Empty,
+            QualitySpectrumCsv = item.QualitySpectrumCsv ?? string.Empty,
+            QualityAnalyzedUtc = item.QualityAnalyzedUtc
         };
     }
 }

@@ -33,6 +33,13 @@ public class FolderAccessCheckResult
     public string? DiagnosticMessage { get; set; }
 }
 
+public class FileDeleteResult
+{
+    public bool Success { get; set; }
+    public bool MovedToRecycleBin { get; set; }
+    public string? ErrorMessage { get; set; }
+}
+
 public interface IPlatformFolderService
 {
     bool IsAndroid { get; }
@@ -46,4 +53,18 @@ public interface IPlatformFolderService
     Task OpenUrlAsync(string url);
     Task<bool> HasClipboardImageAsync(CancellationToken ct = default) => Task.FromResult(false);
     Task<byte[]?> GetClipboardImageBytesAsync(CancellationToken ct = default) => Task.FromResult<byte[]?>(null);
+    Task<FileDeleteResult> DeleteFileAsync(string filePath, CancellationToken ct = default)
+    {
+        try
+        {
+            if (File.Exists(filePath))
+                File.Delete(filePath);
+            return Task.FromResult(new FileDeleteResult { Success = true });
+        }
+        catch (Exception ex)
+        {
+            return Task.FromResult(new FileDeleteResult { Success = false, ErrorMessage = ex.Message });
+        }
+    }
+    Task RevealInFileExplorerAsync(string filePath) => Task.CompletedTask;
 }

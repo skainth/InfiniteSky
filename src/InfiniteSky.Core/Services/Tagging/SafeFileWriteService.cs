@@ -353,11 +353,15 @@ public sealed class SafeFileWriteService : IFileWriteService
         return false;
     }
 
-    private static bool ArePathsEquivalent(string pathA, string pathB)
+    private bool ArePathsEquivalent(string pathA, string pathB)
     {
         var fullA = Path.GetFullPath(pathA);
         var fullB = Path.GetFullPath(pathB);
-        var comparison = OperatingSystem.IsWindows()
+        var isCaseInsensitive = _platformFolderService.IsWindows ||
+                                _platformFolderService.IsAndroid ||
+                                OperatingSystem.IsWindows() ||
+                                OperatingSystem.IsAndroid();
+        var comparison = isCaseInsensitive
             ? StringComparison.OrdinalIgnoreCase
             : StringComparison.Ordinal;
 
@@ -391,7 +395,7 @@ public sealed class SafeFileWriteService : IFileWriteService
         }
     }
 
-    private static void TryRestoreBackup(string backupPath, string originalPath, string targetPath)
+    private void TryRestoreBackup(string backupPath, string originalPath, string targetPath)
     {
         try
         {

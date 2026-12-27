@@ -51,9 +51,14 @@ public static class TestServiceFactory
     public static ILibraryScanner? TryCreateLibraryScanner(
         string workingDir,
         ISettingsService? settingsService = null,
-        ISecureKeyStore? keyStore = null)
+        ISecureKeyStore? keyStore = null,
+        IPlatformFolderService? platformFolder = null)
     {
-        var deps = BuildSharedDependencies(workingDir, settingsService: settingsService, keyStore: keyStore);
+        var deps = BuildSharedDependencies(
+            workingDir,
+            settingsService: settingsService,
+            keyStore: keyStore,
+            platformFolder: platformFolder);
         return TryResolveService<ILibraryScanner>(deps);
     }
 
@@ -315,11 +320,12 @@ public sealed class FakeAudioPlaybackService : IAudioPlaybackService
 
 public sealed class FakePlatformFolderService : IPlatformFolderService
 {
-    public bool IsAndroid => false;
-    public bool IsWindows => true;
+    public bool IsAndroid { get; set; }
+    public bool IsWindows { get; set; } = true;
+    public bool AllFilesAccessGranted { get; set; } = true;
     public List<(string FilePath, string? OldFilePath)> MediaStoreNotifications { get; } = new();
 
-    public bool HasAllFilesAccess() => true;
+    public bool HasAllFilesAccess() => AllFilesAccessGranted;
     public Task OpenAllFilesAccessSettingsAsync() => Task.CompletedTask;
     public Task<string?> PickFolderAsync(CancellationToken ct = default) => Task.FromResult<string?>(null);
     public Task<string?> PickImageFileAsync(CancellationToken ct = default) => Task.FromResult<string?>(null);
@@ -327,11 +333,12 @@ public sealed class FakePlatformFolderService : IPlatformFolderService
     public Task<FolderAccessCheckResult> CheckFolderAccessAsync(string folderPath, CancellationToken ct = default)
     {
         bool exists = Directory.Exists(folderPath);
+        bool readable = exists && (!IsAndroid || AllFilesAccessGranted);
         return Task.FromResult(new FolderAccessCheckResult
         {
             Exists = exists,
-            CanRead = exists,
-            CanWrite = exists
+            CanRead = readable,
+            CanWrite = readable
         });
     }
 
