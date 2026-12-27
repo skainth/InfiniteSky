@@ -17,9 +17,11 @@ public partial class HomeViewModel : ObservableObject, IQueryAttributable
 
     public event EventHandler<TrackItem>? ScrollToTrackRequested;
     public event EventHandler<string>? StatusToastRequested;
+    public event EventHandler<IReadOnlyList<TrackItem>>? MissingTracksPruned;
     private readonly ILibraryScanner _scanner;
     private readonly ISettingsService _settingsService;
     private readonly IPlatformFolderService _platformFolderService;
+    private readonly IAudioPlaybackService _playbackService;
     private readonly ArtworkVisualService _artworkVisuals;
 
     private AppSettings _settings = new();
@@ -29,7 +31,10 @@ public partial class HomeViewModel : ObservableObject, IQueryAttributable
     private CancellationTokenSource? _startupScanCts;
     private Task? _startupScanTask;
     private bool _isInitializing;
+    private bool _hasPrunedOnLaunch;
+    private int _launchPrunedCount;
     private bool _hasRunStartupScan;
+    private bool _isRefreshRunning;
 
     public string AppVersionBadge => AppVersionInfo.ShortVersion;
     public string AppVersionTooltip => AppVersionInfo.TooltipText;
@@ -56,10 +61,21 @@ public partial class HomeViewModel : ObservableObject, IQueryAttributable
     [ObservableProperty] private string _selectedFormatFilter = "All";
     [ObservableProperty] private string _selectedLyricsFilter = "All";
     [ObservableProperty] private string _selectedHealthFilter = "All";
+    [ObservableProperty] private string _selectedQualityFilter = "All";
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsScanningOrAnalyzing))]
+    [NotifyPropertyChangedFor(nameof(IsBackgroundProcessing))]
+    private bool _isAnalyzingQuality;
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(SelectedSortShortLabel))]
     private int _selectedSortIndex;
-    [ObservableProperty] private bool _isRefreshing;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsScanningOrAnalyzing))]
+    private bool _isRefreshing;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsScanningOrAnalyzing))]
+    [NotifyPropertyChangedFor(nameof(IsBackgroundProcessing))]
+    private bool _isScanning;
     [ObservableProperty] private bool _isBusy;
     [ObservableProperty] private string _fileCountText = "0 files found";
     [ObservableProperty] private string _statusBannerText = string.Empty;
@@ -70,13 +86,18 @@ public partial class HomeViewModel : ObservableObject, IQueryAttributable
         ILibraryScanner scanner,
         ISettingsService settingsService,
         IPlatformFolderService platformFolderService,
+        IAudioPlaybackService playbackService,
         ArtworkVisualService artworkVisuals)
     {
         _scanner = scanner;
         _settingsService = settingsService;
         _platformFolderService = platformFolderService;
+        _playbackService = playbackService;
         _artworkVisuals = artworkVisuals;
     }
+
+    public bool IsScanningOrAnalyzing => IsRefreshing || IsScanning || IsAnalyzingQuality;
+    public bool IsBackgroundProcessing => IsScanning || IsAnalyzingQuality;
 
     public bool IsSourceFilterActive =>
         !string.IsNullOrWhiteSpace(SelectedSourceFolder) &&
@@ -86,22 +107,22 @@ public partial class HomeViewModel : ObservableObject, IQueryAttributable
     {
         get
         {
-            if (!IsSourceFilterActive) return "📁 All ▾";
+            if (!IsSourceFilterActive) return "All ▾";
             var trimmed = SelectedSourceFolder.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
             var name = Path.GetFileName(trimmed);
-            return string.IsNullOrWhiteSpace(name) ? $"📁 {trimmed} ▾" : $"📁 {name} ▾";
+            return string.IsNullOrWhiteSpace(name) ? $"{trimmed} ▾" : $"{name} ▾";
         }
     }
 
     public string SelectedSortShortLabel => SelectedSortIndex switch
     {
-        0 => "↕ Newest ▾",
-        1 => "↕ Oldest ▾",
-        2 => "↕ A–Z ▾",
-        3 => "↕ Title ▾",
-        4 => "↕ Artist ▾",
-        5 => "↕ Modified ▾",
-        _ => "↕ Newest ▾"
+        0 => "Newest ▾",
+        1 => "Oldest ▾",
+        2 => "A–Z ▾",
+        3 => "Title ▾",
+        4 => "Artist ▾",
+        5 => "Modified ▾",
+        _ => "Newest ▾"
     };
 
     public TrackSortOrder CurrentSortOrder => SelectedSortIndex switch
@@ -140,6 +161,12 @@ public partial class HomeViewModel : ObservableObject, IQueryAttributable
     }
 
     partial void OnSelectedHealthFilterChanged(string value)
+    {
+        if (_isInitializing) return;
+        _ = QueryTracksAsync();
+    }
+
+    partial void OnSelectedQualityFilterChanged(string value)
     {
         if (_isInitializing) return;
         _ = QueryTracksAsync();
@@ -200,18 +227,45 @@ public partial class HomeViewModel : ObservableObject, IQueryAttributable
         if (IsBusy) return;
         IsBusy = true;
         _isInitializing = true;
+        var prunedOnLaunch = new List<TrackItem>();
         try
         {
             _settings = await _settingsService.LoadAsync();
             SelectedSortIndex = (int)_settings.LastSortOrder;
             RebuildSourceFolderOptions();
             await CheckAllSourceFoldersAccessAsync();
+
+            // Reconcile externally removed files immediately at launch (Windows & Android)
+            // before querying SQLite so deleted files never appear as ghost entries.
+            if (!_hasPrunedOnLaunch)
+            {
+                _hasPrunedOnLaunch = true;
+                try
+                {
+                    prunedOnLaunch = await Task.Run(() => _scanner.PruneMissingTracksAsync());
+                    foreach (var removed in prunedOnLaunch)
+                    {
+                        _artworkVisuals.InvalidateThumbnail(removed);
+                    }
+                }
+                catch
+                {
+                    // Non-fatal; startup incremental scan will retry reconciliation.
+                }
+            }
+
             await QueryTracksAsync();
         }
         finally
         {
             _isInitializing = false;
             IsBusy = false;
+        }
+
+        if (prunedOnLaunch.Count > 0)
+        {
+            Interlocked.Add(ref _launchPrunedCount, prunedOnLaunch.Count);
+            MissingTracksPruned?.Invoke(this, prunedOnLaunch);
         }
 
         // PRD FR-1.1: Non-blocking incremental background scan once per app launch so
@@ -223,27 +277,49 @@ public partial class HomeViewModel : ObservableObject, IQueryAttributable
         }
     }
 
+    private void SetIsRefreshingOnMainThread(bool value)
+    {
+        if (MainThread.IsMainThread)
+            IsRefreshing = value;
+        else
+            MainThread.BeginInvokeOnMainThread(() => IsRefreshing = value);
+    }
+
+    private void SetIsScanningOnMainThread(bool value)
+    {
+        if (MainThread.IsMainThread)
+            IsScanning = value;
+        else
+            MainThread.BeginInvokeOnMainThread(() => IsScanning = value);
+    }
+
     private async Task RunStartupIncrementalScanAsync()
     {
-        if (IsRefreshing) return;
-        IsRefreshing = true;
+        if (IsScanning || _isRefreshRunning) return;
+        SetIsScanningOnMainThread(true);
         _startupScanCts?.Cancel();
         _startupScanCts?.Dispose();
         _startupScanCts = new CancellationTokenSource();
         var ct = _startupScanCts.Token;
+        int totalRemoved = 0;
+        bool completedNormally = false;
         try
         {
             var progress = new Progress<ScanProgress>(p =>
             {
                 MainThread.BeginInvokeOnMainThread(() =>
                 {
-                    StatusBannerText = $"Scanning… {p.ScannedFiles} files";
+                    if (!ct.IsCancellationRequested && IsScanning)
+                        StatusBannerText = $"Scanning… {p.ScannedFiles} files";
                 });
             });
 
             var result = await _scanner.ScanAllFoldersAsync(progress, ct);
             if (ct.IsCancellationRequested)
                 return;
+
+            completedNormally = true;
+            totalRemoved = result.RemovedFiles + Interlocked.Exchange(ref _launchPrunedCount, 0);
 
             await MainThread.InvokeOnMainThreadAsync(async () =>
             {
@@ -264,7 +340,15 @@ public partial class HomeViewModel : ObservableObject, IQueryAttributable
         }
         finally
         {
-            MainThread.BeginInvokeOnMainThread(() => IsRefreshing = false);
+            SetIsScanningOnMainThread(false);
+        }
+
+        if (completedNormally && totalRemoved > 0)
+        {
+            var toast = totalRemoved == 1
+                ? "✓ Removed 1 missing file from library"
+                : $"✓ Removed {totalRemoved} missing files from library";
+            MainThread.BeginInvokeOnMainThread(() => StatusToastRequested?.Invoke(this, toast));
         }
     }
 
@@ -300,6 +384,11 @@ public partial class HomeViewModel : ObservableObject, IQueryAttributable
     [RelayCommand]
     public async Task RefreshAsync()
     {
+        // Note: On Android, MAUI RefreshView sets IsRefreshing = true via TwoWay binding
+        // BEFORE invoking RefreshCommand, so re-entrancy must be guarded by _isRefreshRunning
+        // (never `if (IsRefreshing) return;`, which deadlocks the pull-to-refresh spinner).
+        if (_isRefreshRunning) return;
+
         // If the startup background scan is still running, cancel it so explicit Refresh runs immediately.
         if (_startupScanTask is { IsCompleted: false })
         {
@@ -307,8 +396,14 @@ public partial class HomeViewModel : ObservableObject, IQueryAttributable
             try { await _startupScanTask; } catch { }
         }
 
-        if (IsRefreshing) return;
-        IsRefreshing = true;
+        if (IsScanning)
+        {
+            SetIsRefreshingOnMainThread(false);
+            return;
+        }
+
+        _isRefreshRunning = true;
+        SetIsRefreshingOnMainThread(true);
         StatusBannerText = "Scanning folders…";
         try
         {
@@ -328,7 +423,8 @@ public partial class HomeViewModel : ObservableObject, IQueryAttributable
             {
                 MainThread.BeginInvokeOnMainThread(() =>
                 {
-                    StatusBannerText = $"Scanning… {p.ScannedFiles} files";
+                    if (_isRefreshRunning)
+                        StatusBannerText = $"Scanning… {p.ScannedFiles} files";
                 });
             });
             var result = await _scanner.ScanAllFoldersAsync(progress, forceRescan: false);
@@ -343,7 +439,8 @@ public partial class HomeViewModel : ObservableObject, IQueryAttributable
         finally
         {
             StatusBannerText = string.Empty;
-            IsRefreshing = false;
+            _isRefreshRunning = false;
+            SetIsRefreshingOnMainThread(false);
         }
     }
 
@@ -391,6 +488,78 @@ public partial class HomeViewModel : ObservableObject, IQueryAttributable
         SelectedHealthFilter = string.Equals(SelectedHealthFilter, filter, StringComparison.OrdinalIgnoreCase)
             ? "All"
             : filter;
+    }
+
+    [RelayCommand]
+    private void SelectQualityFilter(string filter)
+    {
+        SelectedQualityFilter = string.IsNullOrWhiteSpace(filter) ? "All" : filter;
+    }
+
+    [RelayCommand]
+    private void ToggleQualityFilter(string filter)
+    {
+        if (string.IsNullOrWhiteSpace(filter))
+        {
+            SelectedQualityFilter = "All";
+            return;
+        }
+
+        SelectedQualityFilter = string.Equals(SelectedQualityFilter, filter, StringComparison.OrdinalIgnoreCase)
+            ? "All"
+            : filter;
+    }
+
+    [RelayCommand]
+    public async Task AnalyzeLibraryQualityAsync()
+    {
+        if (IsAnalyzingQuality || IsRefreshing || IsScanning) return;
+        IsAnalyzingQuality = true;
+        StatusBannerText = "Analyzing audio quality…";
+        try
+        {
+            var progress = new Progress<ScanProgress>(p =>
+            {
+                MainThread.BeginInvokeOnMainThread(() =>
+                {
+                    if (!IsAnalyzingQuality) return;
+                    StatusBannerText = p.TotalFiles > 0
+                        ? $"Analyzing audio quality… {p.ScannedFiles} / {p.TotalFiles} files"
+                        : $"Analyzing audio quality… {p.ScannedFiles} files";
+                });
+            });
+
+            // Analyze unanalyzed tracks first; if all tracks already have results, re-analyze all.
+            var analyzed = await _scanner.AnalyzeAllTracksQualityAsync(progress, forceReanalyze: false);
+            if (analyzed == 0 && Tracks.Count > 0)
+            {
+                analyzed = await _scanner.AnalyzeAllTracksQualityAsync(progress, forceReanalyze: true);
+            }
+
+            await QueryTracksAsync();
+            StatusToastRequested?.Invoke(this, analyzed > 0
+                ? $"✓ Audio quality analyzed ({analyzed} file{(analyzed == 1 ? "" : "s")})"
+                : "✓ Audio quality check complete");
+        }
+        finally
+        {
+            StatusBannerText = string.Empty;
+            IsAnalyzingQuality = false;
+        }
+    }
+
+    public void UpdateTrackQualityInPlace(TrackItem updated)
+    {
+        if (updated == null) return;
+        for (int i = 0; i < Tracks.Count; i++)
+        {
+            if (string.Equals(Tracks[i].FilePath, updated.FilePath, StringComparison.OrdinalIgnoreCase) ||
+                (Tracks[i].Id > 0 && Tracks[i].Id == updated.Id))
+            {
+                Tracks[i].ApplyQualityResult(updated.ToQualityResult());
+                break;
+            }
+        }
     }
 
     [RelayCommand]
@@ -463,7 +632,7 @@ public partial class HomeViewModel : ObservableObject, IQueryAttributable
         }
 
         IsBusy = true;
-        IsRefreshing = true;
+        SetIsScanningOnMainThread(true);
         StatusBannerText = "Scanning added folder…";
         try
         {
@@ -471,7 +640,8 @@ public partial class HomeViewModel : ObservableObject, IQueryAttributable
             {
                 MainThread.BeginInvokeOnMainThread(() =>
                 {
-                    StatusBannerText = $"Scanning… {p.ScannedFiles} files";
+                    if (IsScanning)
+                        StatusBannerText = $"Scanning… {p.ScannedFiles} files";
                 });
             });
             var result = await _scanner.ScanFolderAsync(folder, progress);
@@ -482,7 +652,7 @@ public partial class HomeViewModel : ObservableObject, IQueryAttributable
         finally
         {
             StatusBannerText = string.Empty;
-            IsRefreshing = false;
+            SetIsScanningOnMainThread(false);
             IsBusy = false;
         }
     }
@@ -573,7 +743,8 @@ public partial class HomeViewModel : ObservableObject, IQueryAttributable
         if (track == null || !track.IsFolderAccessible) return;
         await Shell.Current.GoToAsync("FileDetailsPage", new Dictionary<string, object>
         {
-            ["FilePath"] = track.FilePath
+            ["FilePath"] = track.FilePath,
+            ["Track"] = track
         });
     }
 
@@ -586,6 +757,7 @@ public partial class HomeViewModel : ObservableObject, IQueryAttributable
         await Shell.Current.GoToAsync("EditMetadataPage", new Dictionary<string, object>
         {
             ["FilePath"] = track.FilePath,
+            ["Track"] = track,
             ["AutoSearch"] = true
         });
     }
@@ -596,38 +768,104 @@ public partial class HomeViewModel : ObservableObject, IQueryAttributable
         if (track == null || !track.IsFolderAccessible) return;
         await Shell.Current.GoToAsync("EditMetadataPage", new Dictionary<string, object>
         {
-            ["FilePath"] = track.FilePath
+            ["FilePath"] = track.FilePath,
+            ["Track"] = track
         });
     }
 
-    [RelayCommand]
-    public async Task ShowTrackQuickMenuAsync(TrackItem? track)
+    public bool IsWindowsPlatform => _platformFolderService.IsWindows;
+
+    public string BuildDeleteConfirmationMessage(TrackItem track, bool hasUnsavedEdits = false)
     {
-        if (track == null || !track.IsFolderAccessible) return;
+        var sizeText = FormatFileSize(track.FileSizeBytes);
+        var folder = string.IsNullOrWhiteSpace(track.FolderPath)
+            ? Path.GetDirectoryName(track.FilePath) ?? string.Empty
+            : track.FolderPath;
 
-        var page = Shell.Current?.CurrentPage;
-        if (page == null) return;
-
-        var action = await page.DisplayActionSheetAsync(
-            track.FileName,
-            "Cancel",
-            null,
-            "View Details",
-            "Edit",
-            "Search");
-
-        switch (action)
+        var lines = new List<string>
         {
-            case "View Details":
-                await OpenTrackDetailsAsync(track);
-                break;
-            case "Edit":
-                await OpenManualEditAsync(track);
-                break;
-            case "Search":
-                await OpenTrackIdentificationAsync(track);
-                break;
+            track.FileName,
+            $"{folder} ({sizeText})"
+        };
+
+        if (track.HasQualityResult && !string.IsNullOrWhiteSpace(track.QualityBadgeText))
+        {
+            lines.Add($"Audio quality: {track.QualityBadgeText}");
         }
+
+        if (hasUnsavedEdits)
+        {
+            lines.Add(string.Empty);
+            lines.Add("Unsaved edits for this track will be discarded.");
+        }
+
+        lines.Add(string.Empty);
+        lines.Add(_platformFolderService.IsWindows
+            ? "This file will be moved to the Windows Recycle Bin."
+            : "This file will be permanently deleted from device storage and cannot be undone.");
+
+        return string.Join(Environment.NewLine, lines);
+    }
+
+    public async Task<FileDeleteResult> DeleteTrackAsync(TrackItem? track)
+    {
+        if (track == null || string.IsNullOrWhiteSpace(track.FilePath))
+            return new FileDeleteResult { Success = false, ErrorMessage = "No track selected." };
+
+        // Release any active playback handle before deleting on disk (prevents Windows file locks).
+        if (!string.IsNullOrWhiteSpace(_playbackService.CurrentFilePath) &&
+            string.Equals(_playbackService.CurrentFilePath, track.FilePath, StringComparison.OrdinalIgnoreCase))
+        {
+            await _playbackService.ReleaseFileHandleAsync();
+        }
+
+        var result = await _platformFolderService.DeleteFileAsync(track.FilePath);
+        if (!result.Success)
+            return result;
+
+        _artworkVisuals.InvalidateThumbnail(track);
+        await _scanner.RemoveTrackByPathAsync(track.FilePath);
+
+        for (int i = Tracks.Count - 1; i >= 0; i--)
+        {
+            if (IsSameTrackIdentity(Tracks[i], track))
+            {
+                if (SelectedTrack != null && IsSameTrackIdentity(SelectedTrack, Tracks[i]))
+                {
+                    SelectedTrack = null;
+                }
+                Tracks.RemoveAt(i);
+            }
+        }
+
+        FileCountText = Tracks.Count == 1 ? "1 file found" : $"{Tracks.Count} files found";
+        var toast = result.MovedToRecycleBin
+            ? $"✓ Moved {track.FileName} to Recycle Bin"
+            : $"✓ Deleted {track.FileName}";
+        StatusToastRequested?.Invoke(this, toast);
+
+        return result;
+    }
+
+    public Task RevealTrackInExplorerAsync(TrackItem? track)
+    {
+        if (track == null || string.IsNullOrWhiteSpace(track.FilePath))
+            return Task.CompletedTask;
+        return _platformFolderService.RevealInFileExplorerAsync(track.FilePath);
+    }
+
+    private static string FormatFileSize(long bytes)
+    {
+        if (bytes <= 0) return "0 B";
+        string[] units = { "B", "KB", "MB", "GB" };
+        double size = bytes;
+        int unit = 0;
+        while (size >= 1024 && unit < units.Length - 1)
+        {
+            size /= 1024;
+            unit++;
+        }
+        return unit == 0 ? $"{bytes} B" : $"{size:0.#} {units[unit]}";
     }
 
     [RelayCommand]
@@ -671,6 +909,17 @@ public partial class HomeViewModel : ObservableObject, IQueryAttributable
         Tracks.Insert(0, item);
         FileCountText = $"{Tracks.Count} files found";
         SelectedTrack = item;
+
+        // Run local spectral quality analysis for newly dropped file
+        _ = Task.Run(async () =>
+        {
+            var analyzed = await _scanner.AnalyzeTrackQualityAsync(filePath, forceReanalyze: false);
+            if (analyzed != null)
+            {
+                MainThread.BeginInvokeOnMainThread(() => item.ApplyQualityResult(analyzed.ToQualityResult()));
+            }
+        });
+
         return item;
     }
 
@@ -745,6 +994,14 @@ public partial class HomeViewModel : ObservableObject, IQueryAttributable
             _ => LibraryHealthFilter.All
         };
 
+        QualityFilter qualityFilter = SelectedQualityFilter switch
+        {
+            "Fail" => QualityFilter.Fail,
+            "Warn" => QualityFilter.Warn,
+            "Pass" => QualityFilter.Pass,
+            _ => QualityFilter.All
+        };
+
         var folderFilter = string.Equals(SelectedSourceFolder, "All", StringComparison.OrdinalIgnoreCase)
             ? null
             : SelectedSourceFolder;
@@ -759,7 +1016,8 @@ public partial class HomeViewModel : ObservableObject, IQueryAttributable
                 CurrentSortOrder,
                 lyricsFilter,
                 ct,
-                healthFilter);
+                healthFilter,
+                qualityFilter);
         }
         catch (OperationCanceledException)
         {
@@ -806,8 +1064,8 @@ public partial class HomeViewModel : ObservableObject, IQueryAttributable
                 var existing = Tracks[i];
                 var updated = results[i];
                 var metaChanged =
-                    !string.Equals(existing.FilePath, updated.FilePath, StringComparison.OrdinalIgnoreCase) ||
-                    existing.FileName != updated.FileName ||
+                    !string.Equals(existing.FilePath, updated.FilePath, StringComparison.Ordinal) ||
+                    !string.Equals(existing.FileName, updated.FileName, StringComparison.Ordinal) ||
                     existing.Title != updated.Title ||
                     existing.Artists != updated.Artists ||
                     existing.Album != updated.Album ||
@@ -818,7 +1076,9 @@ public partial class HomeViewModel : ObservableObject, IQueryAttributable
                     existing.HasSyncedLyrics != updated.HasSyncedLyrics ||
                     existing.IsFolderAccessible != updated.IsFolderAccessible ||
                     existing.FileSizeBytes != updated.FileSizeBytes ||
-                    existing.LastModifiedUtc != updated.LastModifiedUtc;
+                    existing.LastModifiedUtc != updated.LastModifiedUtc ||
+                    existing.QualityStatus != updated.QualityStatus ||
+                    Math.Abs(existing.QualityCutoffKhz - updated.QualityCutoffKhz) > 0.05;
 
                 if (metaChanged)
                 {
@@ -886,10 +1146,7 @@ public partial class HomeViewModel : ObservableObject, IQueryAttributable
         {
             var restored = Tracks.FirstOrDefault(t =>
                 string.Equals(t.FilePath, previousSelectedPath, StringComparison.OrdinalIgnoreCase));
-            if (restored != null)
-            {
-                SelectedTrack = restored;
-            }
+            SelectedTrack = restored;
         }
     }
 

@@ -3,6 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:vm="clr-namespace:InfiniteSky.App.ViewModels"
              xmlns:models="clr-namespace:InfiniteSky.Core.Models;assembly=InfiniteSky.Core"
+             xmlns:controls="clr-namespace:InfiniteSky.App.Views.Controls"
              xmlns:conv="clr-namespace:InfiniteSky.App.Converters"
              x:Class="InfiniteSky.App.Views.SettingsPage"
              x:DataType="vm:SettingsViewModel"
@@ -54,12 +55,14 @@
                             <VerticalStackLayout BindableLayout.ItemsSource="{Binding SourceFolders}" Spacing="8">
                                 <BindableLayout.ItemTemplate>
                                     <DataTemplate x:DataType="vm:SettingsSourceFolderItem">
-                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                                            <VerticalStackLayout Grid.Column="0" Spacing="2" VerticalOptions="Center">
-                                                <Label Text="{Binding Path, StringFormat='📁 {0}'}" FontSize="13" LineBreakMode="MiddleTruncation" />
+                                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                                            <controls:DuotoneIcon Grid.Column="0" Icon="Folder" Size="18"
+                                                                  Color="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+                                            <VerticalStackLayout Grid.Column="1" Spacing="2" VerticalOptions="Center">
+                                                <Label Text="{Binding Path}" FontSize="13" LineBreakMode="MiddleTruncation" />
                                                 <Label Text="{Binding AccessSummary}" FontSize="11" TextColor="{Binding StatusColor}" />
                                             </VerticalStackLayout>
-                                            <Button Grid.Column="1" Text="✕" WidthRequest="34" HeightRequest="34" Padding="0" VerticalOptions="Center"
+                                            <Button Grid.Column="2" Text="✕" WidthRequest="34" HeightRequest="34" Padding="0" VerticalOptions="Center"
                                                     BackgroundColor="{StaticResource DangerRed}"
                                                     Command="{Binding Source={RelativeSource AncestorType={x:Type vm:SettingsViewModel}}, Path=RemoveSourceFolderCommand}"
                                                     CommandParameter="{Binding .}" />
@@ -68,10 +71,10 @@
                                 </BindableLayout.ItemTemplate>
                             </VerticalStackLayout>
                             <FlexLayout Wrap="Wrap" JustifyContent="Start" AlignItems="Center">
-                                <Button Text="+ Add Source Folder" MinimumWidthRequest="160" Margin="0,0,8,6" Command="{Binding AddSourceFolderCommand}" />
-                                <Button Text="↻ Rescan All Folders" Style="{StaticResource SecondaryButton}" Margin="0,0,8,6"
-                                        IsEnabled="{Binding IsScanning, Converter={StaticResource InvBool}}"
-                                        Command="{Binding RescanAllFoldersCommand}" />
+                                <controls:DuotoneButton Icon="FolderPlus" IconSize="15" Text="Add Source Folder" Variant="Primary" MinimumWidthRequest="160" Margin="0,0,8,6" ButtonPadding="12,7" Command="{Binding AddSourceFolderCommand}" />
+                                <controls:DuotoneButton Icon="Refresh" IconSize="15" Text="Rescan All Folders" Variant="Secondary" Margin="0,0,8,6" ButtonPadding="12,7"
+                                                        IsEnabled="{Binding IsScanning, Converter={StaticResource InvBool}}"
+                                                        Command="{Binding RescanAllFoldersCommand}" />
                             </FlexLayout>
                         </VerticalStackLayout>
                     </Border>
@@ -83,19 +86,21 @@
                             <VerticalStackLayout BindableLayout.ItemsSource="{Binding DestinationFolders}" Spacing="6">
                                 <BindableLayout.ItemTemplate>
                                     <DataTemplate x:DataType="models:DestinationFolderConfig">
-                                        <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="4">
-                                            <VerticalStackLayout Grid.Column="0" VerticalOptions="Center">
-                                                <Label Text="{Binding Label, StringFormat='📁 {0}'}" FontAttributes="Bold" FontSize="13" />
+                                        <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" ColumnSpacing="6">
+                                            <controls:DuotoneIcon Grid.Column="0" Icon="Folder" Size="18"
+                                                                  Color="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+                                            <VerticalStackLayout Grid.Column="1" VerticalOptions="Center">
+                                                <Label Text="{Binding Label}" FontAttributes="Bold" FontSize="13" />
                                                 <Label Text="{Binding LocalPath}" FontSize="11" LineBreakMode="MiddleTruncation"
                                                        TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
                                             </VerticalStackLayout>
-                                            <Button Grid.Column="1" Text="↑" WidthRequest="32" HeightRequest="32" Padding="0" Style="{StaticResource SecondaryButton}"
+                                            <Button Grid.Column="2" Text="↑" WidthRequest="32" HeightRequest="32" Padding="0" Style="{StaticResource SecondaryButton}"
                                                     Command="{Binding Source={RelativeSource AncestorType={x:Type vm:SettingsViewModel}}, Path=MoveDestinationUpCommand}"
                                                     CommandParameter="{Binding .}" />
-                                            <Button Grid.Column="2" Text="↓" WidthRequest="32" HeightRequest="32" Padding="0" Style="{StaticResource SecondaryButton}"
+                                            <Button Grid.Column="3" Text="↓" WidthRequest="32" HeightRequest="32" Padding="0" Style="{StaticResource SecondaryButton}"
                                                     Command="{Binding Source={RelativeSource AncestorType={x:Type vm:SettingsViewModel}}, Path=MoveDestinationDownCommand}"
                                                     CommandParameter="{Binding .}" />
-                                            <Button Grid.Column="3" Text="✕" WidthRequest="32" HeightRequest="32" Padding="0" BackgroundColor="{StaticResource DangerRed}"
+                                            <Button Grid.Column="4" Text="✕" WidthRequest="32" HeightRequest="32" Padding="0" BackgroundColor="{StaticResource DangerRed}"
                                                     Command="{Binding Source={RelativeSource AncestorType={x:Type vm:SettingsViewModel}}, Path=RemoveDestinationFolderCommand}"
                                                     CommandParameter="{Binding .}" />
                                         </Grid>
@@ -138,12 +143,75 @@
                     </Border>
                 </VerticalStackLayout>
 
-                <!-- RIGHT COLUMN: TAGGING, SOURCES & ABOUT -->
+                <!-- RIGHT COLUMN: APPEARANCE, TAGGING, SOURCES & ABOUT -->
                 <VerticalStackLayout x:Name="GeneralColumn"
                                      Grid.Row="0"
                                      Grid.Column="1"
                                      Spacing="10"
                                      VerticalOptions="Start">
+                    <!-- APPEARANCE -->
+                    <Label Text="APPEARANCE" Style="{StaticResource SectionHeaderLabel}" />
+                    <Border Style="{StaticResource CardBorder}">
+                        <VerticalStackLayout Spacing="8">
+                            <Label Text="Theme" FontSize="13" />
+                            <Grid ColumnDefinitions="*,*,*" ColumnSpacing="6">
+                                <controls:DuotoneButton Grid.Column="0"
+                                                        Icon="Settings"
+                                                        IconSize="14"
+                                                        Text="System"
+                                                        Variant="Secondary"
+                                                        CornerRadius="8"
+                                                        ButtonPadding="10,8"
+                                                        HorizontalOptions="Fill"
+                                                        Command="{Binding SelectThemeOptionCommand}"
+                                                        CommandParameter="System">
+                                    <controls:DuotoneButton.Triggers>
+                                        <DataTrigger TargetType="controls:DuotoneButton" Binding="{Binding SelectedThemeOption}" Value="System">
+                                            <Setter Property="Variant" Value="SoftAccent" />
+                                            <Setter Property="FontAttributes" Value="Bold" />
+                                        </DataTrigger>
+                                    </controls:DuotoneButton.Triggers>
+                                </controls:DuotoneButton>
+
+                                <controls:DuotoneButton Grid.Column="1"
+                                                        Icon="Sun"
+                                                        IconSize="14"
+                                                        Text="Light"
+                                                        Variant="Secondary"
+                                                        CornerRadius="8"
+                                                        ButtonPadding="10,8"
+                                                        HorizontalOptions="Fill"
+                                                        Command="{Binding SelectThemeOptionCommand}"
+                                                        CommandParameter="Light">
+                                    <controls:DuotoneButton.Triggers>
+                                        <DataTrigger TargetType="controls:DuotoneButton" Binding="{Binding SelectedThemeOption}" Value="Light">
+                                            <Setter Property="Variant" Value="SoftAccent" />
+                                            <Setter Property="FontAttributes" Value="Bold" />
+                                        </DataTrigger>
+                                    </controls:DuotoneButton.Triggers>
+                                </controls:DuotoneButton>
+
+                                <controls:DuotoneButton Grid.Column="2"
+                                                        Icon="Moon"
+                                                        IconSize="14"
+                                                        Text="Dark"
+                                                        Variant="Secondary"
+                                                        CornerRadius="8"
+                                                        ButtonPadding="10,8"
+                                                        HorizontalOptions="Fill"
+                                                        Command="{Binding SelectThemeOptionCommand}"
+                                                        CommandParameter="Dark">
+                                    <controls:DuotoneButton.Triggers>
+                                        <DataTrigger TargetType="controls:DuotoneButton" Binding="{Binding SelectedThemeOption}" Value="Dark">
+                                            <Setter Property="Variant" Value="SoftAccent" />
+                                            <Setter Property="FontAttributes" Value="Bold" />
+                                        </DataTrigger>
+                                    </controls:DuotoneButton.Triggers>
+                                </controls:DuotoneButton>
+                            </Grid>
+                        </VerticalStackLayout>
+                    </Border>
+
                     <!-- TAGGING & NAMING -->
                     <Label Text="TAGGING &amp; NAMING" Style="{StaticResource SectionHeaderLabel}" />
                     <Border Style="{StaticResource CardBorder}">
@@ -175,7 +243,7 @@
                     <Label Text="ONLINE SOURCES &amp; MULTI-DEVICE" Style="{StaticResource SectionHeaderLabel}" />
                     <Border Style="{StaticResource CardBorder}">
                         <VerticalStackLayout Spacing="8">
-                            <Button Text="🔑 Sources &amp; API Keys" HorizontalOptions="Start" MinimumWidthRequest="200" Command="{Binding OpenSourcesCommand}" />
+                            <controls:DuotoneButton Icon="Key" IconSize="15" Text="Sources &amp; API Keys" Variant="Primary" HorizontalOptions="Start" MinimumWidthRequest="200" ButtonPadding="12,7" Command="{Binding OpenSourcesCommand}" />
                             <FlexLayout Wrap="Wrap" JustifyContent="Start" AlignItems="Center">
                                 <Button Text="Export Settings JSON" Style="{StaticResource SecondaryButton}" Margin="0,0,8,6" Command="{Binding ExportSettingsCommand}" />
                                 <Button Text="Import Settings JSON" Style="{StaticResource SecondaryButton}" Margin="0,0,8,6" Command="{Binding ImportSettingsCommand}" />

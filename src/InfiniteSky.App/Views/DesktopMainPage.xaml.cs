@@ -1,6 +1,8 @@
 using System.Collections.ObjectModel;
+using InfiniteSky.App.Services;
 using InfiniteSky.App.ViewModels;
 using InfiniteSky.App.Views.Controls;
+using InfiniteSky.Core.Interfaces;
 using InfiniteSky.Core.Models;
 
 namespace InfiniteSky.App.Views;
@@ -18,6 +20,7 @@ public partial class DesktopMainPage : ContentPage
     private readonly HomeViewModel _homeViewModel;
     private readonly EditMetadataViewModel _editViewModel;
     private readonly SourcesInspectorViewModel _sourcesViewModel;
+    private readonly ISettingsService _settingsService;
 
     private bool _suppressSelectionChanged;
     private bool _isUpdatingSyncSlider;
@@ -40,14 +43,17 @@ public partial class DesktopMainPage : ContentPage
     public DesktopMainPage(
         HomeViewModel homeViewModel,
         EditMetadataViewModel editViewModel,
-        SourcesInspectorViewModel sourcesViewModel)
+        SourcesInspectorViewModel sourcesViewModel,
+        ISettingsService settingsService)
     {
         InitializeComponent();
         _homeViewModel = homeViewModel;
         _editViewModel = editViewModel;
         _sourcesViewModel = sourcesViewModel;
+        _settingsService = settingsService;
         _editViewModel.IsInlineDesktopMode = true;
 
+        BindingContext = _homeViewModel;
         LeftPaneGrid.BindingContext = _homeViewModel;
         CenterPaneGrid.BindingContext = _editViewModel;
         RightPaneGrid.BindingContext = _sourcesViewModel;
@@ -56,10 +62,12 @@ public partial class DesktopMainPage : ContentPage
         // Library & Editor events
         _homeViewModel.ScrollToTrackRequested += OnScrollToTrackRequested;
         _homeViewModel.StatusToastRequested += OnToastRequested;
+        _homeViewModel.MissingTracksPruned += OnMissingTracksPruned;
         _editViewModel.FileSaved += OnInlineFileSaved;
         _editViewModel.ToastRequested += OnToastRequested;
         _editViewModel.RemoveMissingTrackRequested += OnRemoveMissingTrackRequested;
         _editViewModel.RescanLibraryRequested += OnRescanLibraryRequested;
+        _editViewModel.TrackQualityUpdated += OnTrackQualityUpdated;
 
         // Inline Sources Inspector events (Zero-Modal Desktop Workbench)
         _editViewModel.InlineSearchRequested += OnInlineSearchRequested;
@@ -96,6 +104,16 @@ public partial class DesktopMainPage : ContentPage
         _sourcesViewModel.SelectLyricsSubMode(subMode);
     }
 
+    private void OnTrackQualityUpdated(object? sender, TrackItem updated)
+    {
+        MainThread.BeginInvokeOnMainThread(() => _homeViewModel.UpdateTrackQualityInPlace(updated));
+    }
+
+    private void OnAnalyzeLibraryQualityClicked(object? sender, EventArgs e)
+    {
+        _ = _homeViewModel.AnalyzeLibraryQualityCommand.ExecuteAsync(null);
+    }
+
     private void EnsureSourcesVisible()
     {
         if (_isNarrowMode && !_isNarrowDrawerOpen)
@@ -111,7 +129,7 @@ public partial class DesktopMainPage : ContentPage
         base.OnSizeAllocated(width, height);
         if (width <= 0) return;
 
-        bool shouldBeNarrow = width < 1024;
+        bool shouldBeNarrow = width < 1200;
         if (shouldBeNarrow != _isNarrowMode)
         {
             _isNarrowMode = shouldBeNarrow;
@@ -130,7 +148,7 @@ public partial class DesktopMainPage : ContentPage
             {
                 WorkbenchGrid.ColumnDefinitions = new ColumnDefinitionCollection
                 {
-                    new ColumnDefinition(new GridLength(260)),
+                    new ColumnDefinition(new GridLength(320)),
                     new ColumnDefinition(GridLength.Star),
                     new ColumnDefinition(new GridLength(360))
                 };
@@ -141,7 +159,7 @@ public partial class DesktopMainPage : ContentPage
             {
                 WorkbenchGrid.ColumnDefinitions = new ColumnDefinitionCollection
                 {
-                    new ColumnDefinition(new GridLength(270)),
+                    new ColumnDefinition(new GridLength(360)),
                     new ColumnDefinition(GridLength.Star),
                     new ColumnDefinition(new GridLength(0))
                 };
@@ -155,7 +173,7 @@ public partial class DesktopMainPage : ContentPage
             RightPaneContainer.IsVisible = true;
             WorkbenchGrid.ColumnDefinitions = new ColumnDefinitionCollection
             {
-                new ColumnDefinition(new GridLength(290)),
+                new ColumnDefinition(new GridLength(390)),
                 new ColumnDefinition(GridLength.Star),
                 new ColumnDefinition(new GridLength(390))
             };
@@ -238,25 +256,26 @@ public partial class DesktopMainPage : ContentPage
         _allPaletteCommands.Clear();
         _allPaletteCommands.AddRange(new[]
         {
-            new CommandPaletteItem { Title = "🔍 Search Track (Identify + Art + Lyrics)", Shortcut = "Search", Execute = () => OnInlineSearchRequested(this, EventArgs.Empty) },
-            new CommandPaletteItem { Title = "💾 Save Changes", Shortcut = "Ctrl+S", Execute = () => OnSaveShortcutClicked(this, EventArgs.Empty) },
-            new CommandPaletteItem { Title = "✓ Apply Top Match Candidate", Shortcut = "Ctrl+Enter", Execute = () => _ = _sourcesViewModel.ApplyTopCandidateAsync() },
-            new CommandPaletteItem { Title = "🎯 Sources: Match Tab", Shortcut = "Ctrl+1", Execute = () => { EnsureSourcesVisible(); _sourcesViewModel.SelectTab("0"); } },
-            new CommandPaletteItem { Title = "🖼 Sources: Album Art Tab", Shortcut = "Ctrl+2", Execute = () => { EnsureSourcesVisible(); _sourcesViewModel.SelectTab("1"); } },
-            new CommandPaletteItem { Title = "♪ Sources: Lyrics Results", Shortcut = "Ctrl+3", Execute = () => { EnsureSourcesVisible(); _sourcesViewModel.SelectLyricsSubMode("results"); } },
-            new CommandPaletteItem { Title = "✏ Sources: Edit Lyrics Text", Shortcut = "", Execute = () => { EnsureSourcesVisible(); _sourcesViewModel.SelectLyricsSubMode("edit"); } },
-            new CommandPaletteItem { Title = "⏱ Sources: Sync Lyrics Timing", Shortcut = "", Execute = () => { EnsureSourcesVisible(); _sourcesViewModel.SelectLyricsSubMode("sync"); } },
-            new CommandPaletteItem { Title = "🔍 Find Album Art Online", Shortcut = "", Execute = () => OnInlineOpenArtRequested(this, true) },
-            new CommandPaletteItem { Title = "ℹ Toggle File Details & Audio Specs", Shortcut = "", Execute = () => _editViewModel.ToggleTechDetailsCommand.Execute(null) },
-            new CommandPaletteItem { Title = "▶ Play / Pause Audio", Shortcut = "Space", Execute = () => OnPlayPauseShortcutClicked(this, EventArgs.Empty) },
-            new CommandPaletteItem { Title = "↓ Select Next Track", Shortcut = "Alt+↓", Execute = () => _ = SelectAdjacentTrackAsync(+1) },
-            new CommandPaletteItem { Title = "↑ Select Previous Track", Shortcut = "Alt+↑", Execute = () => _ = SelectAdjacentTrackAsync(-1) },
-            new CommandPaletteItem { Title = "🔎 Focus Library Search", Shortcut = "Ctrl+F", Execute = () => DesktopSearchBar.Focus() },
-            new CommandPaletteItem { Title = "↻ Refresh / Rescan Folders", Shortcut = "F5", Execute = () => OnRefreshMenuClicked(this, EventArgs.Empty) },
-            new CommandPaletteItem { Title = "🌗 Toggle Dark / Light Theme", Shortcut = "", Execute = () => OnToggleThemeClicked(this, EventArgs.Empty) },
-            new CommandPaletteItem { Title = "+ Add Source Folder…", Shortcut = "", Execute = () => OnAddFolderMenuClicked(this, EventArgs.Empty) },
-            new CommandPaletteItem { Title = "🔑 Sources & API Keys", Shortcut = "", Execute = () => OnSourcesMenuClicked(this, EventArgs.Empty) },
-            new CommandPaletteItem { Title = "⚙ Settings & Folders", Shortcut = "", Execute = () => OnSettingsMenuClicked(this, EventArgs.Empty) }
+            new CommandPaletteItem { Title = "Search Track (Identify + Art + Lyrics)", Shortcut = "Search", Execute = () => OnInlineSearchRequested(this, EventArgs.Empty) },
+            new CommandPaletteItem { Title = "Save Changes", Shortcut = "Ctrl+S", Execute = () => OnSaveShortcutClicked(this, EventArgs.Empty) },
+            new CommandPaletteItem { Title = "Apply Top Match Candidate", Shortcut = "Ctrl+Enter", Execute = () => _ = _sourcesViewModel.ApplyTopCandidateAsync() },
+            new CommandPaletteItem { Title = "Sources: Match Tab", Shortcut = "Ctrl+1", Execute = () => { EnsureSourcesVisible(); _sourcesViewModel.SelectTab("0"); } },
+            new CommandPaletteItem { Title = "Sources: Album Art Tab", Shortcut = "Ctrl+2", Execute = () => { EnsureSourcesVisible(); _sourcesViewModel.SelectTab("1"); } },
+            new CommandPaletteItem { Title = "Sources: Lyrics Results", Shortcut = "Ctrl+3", Execute = () => { EnsureSourcesVisible(); _sourcesViewModel.SelectLyricsSubMode("results"); } },
+            new CommandPaletteItem { Title = "Sources: Edit Lyrics Text", Shortcut = "", Execute = () => { EnsureSourcesVisible(); _sourcesViewModel.SelectLyricsSubMode("edit"); } },
+            new CommandPaletteItem { Title = "Sources: Sync Lyrics Timing", Shortcut = "", Execute = () => { EnsureSourcesVisible(); _sourcesViewModel.SelectLyricsSubMode("sync"); } },
+            new CommandPaletteItem { Title = "Find Album Art Online", Shortcut = "", Execute = () => OnInlineOpenArtRequested(this, true) },
+            new CommandPaletteItem { Title = "Toggle File Details & Audio Specs", Shortcut = "", Execute = () => _editViewModel.ToggleTechDetailsCommand.Execute(null) },
+            new CommandPaletteItem { Title = "Play / Pause Audio", Shortcut = "Space", Execute = () => OnPlayPauseShortcutClicked(this, EventArgs.Empty) },
+            new CommandPaletteItem { Title = "Select Next Track", Shortcut = "Alt+↓", Execute = () => _ = SelectAdjacentTrackAsync(+1) },
+            new CommandPaletteItem { Title = "Select Previous Track", Shortcut = "Alt+↑", Execute = () => _ = SelectAdjacentTrackAsync(-1) },
+            new CommandPaletteItem { Title = "Focus Library Search", Shortcut = "Ctrl+F", Execute = () => DesktopSearchBar.Focus() },
+            new CommandPaletteItem { Title = "Delete Current Track (Move to Recycle Bin)", Shortcut = "", Execute = () => _ = DeleteDesktopTrackWithConfirmationAsync(_homeViewModel.SelectedTrack) },
+            new CommandPaletteItem { Title = "Refresh / Rescan Folders", Shortcut = "F5", Execute = () => OnRefreshMenuClicked(this, EventArgs.Empty) },
+            new CommandPaletteItem { Title = "Toggle Dark / Light Theme", Shortcut = "", Execute = () => OnToggleThemeClicked(this, EventArgs.Empty) },
+            new CommandPaletteItem { Title = "Add Source Folder…", Shortcut = "", Execute = () => OnAddFolderMenuClicked(this, EventArgs.Empty) },
+            new CommandPaletteItem { Title = "Sources & API Keys", Shortcut = "", Execute = () => OnSourcesMenuClicked(this, EventArgs.Empty) },
+            new CommandPaletteItem { Title = "Settings & Folders", Shortcut = "", Execute = () => OnSettingsMenuClicked(this, EventArgs.Empty) }
         });
 
         CmdPaletteCollection.ItemsSource = _filteredPaletteCommands;
@@ -316,18 +335,31 @@ public partial class DesktopMainPage : ContentPage
     }
 
     // ==================== THEME TOGGLE ====================
-    private void OnToggleThemeClicked(object? sender, EventArgs e)
+    private async void OnToggleThemeClicked(object? sender, EventArgs e)
     {
         if (Application.Current == null) return;
         var current = Application.Current.RequestedTheme;
-        Application.Current.UserAppTheme = current == AppTheme.Dark ? AppTheme.Light : AppTheme.Dark;
+        var next = current == AppTheme.Dark ? AppThemePreference.Light : AppThemePreference.Dark;
+        AppThemeHelper.Apply(next);
         UpdateThemeButtonLabel();
+
+        try
+        {
+            var settings = await _settingsService.LoadAsync();
+            settings.ThemePreference = next;
+            await _settingsService.SaveAsync(settings);
+        }
+        catch
+        {
+            // Theme is already applied and cached in Preferences; ignore transient DB errors.
+        }
     }
 
     private void UpdateThemeButtonLabel()
     {
         var isDark = (Application.Current?.RequestedTheme ?? AppTheme.Light) == AppTheme.Dark;
-        ThemeToggleButton.Text = isDark ? "☀ Light" : "🌙 Dark";
+        ThemeToggleButton.Icon = isDark ? Views.Controls.DuotoneIconKind.Sun : Views.Controls.DuotoneIconKind.Moon;
+        ThemeToggleButton.Text = isDark ? "Light" : "Dark";
     }
 
     // ==================== TOAST & LIBRARY EVENTS ====================
@@ -435,6 +467,133 @@ public partial class DesktopMainPage : ContentPage
         ShowToast($"✓ Removed stale entry: {Path.GetFileName(missingFilePath)}");
     }
 
+    private async void OnMissingTracksPruned(object? sender, IReadOnlyList<TrackItem> removedTracks)
+    {
+        if (string.IsNullOrWhiteSpace(_editViewModel.FilePath) || _editViewModel.HasUnsavedChanges)
+            return;
+
+        if (removedTracks.Any(t => string.Equals(t.FilePath, _editViewModel.FilePath, StringComparison.OrdinalIgnoreCase)))
+        {
+            await _editViewModel.ClearSelectionAsync();
+            _sourcesViewModel.ResetForTrack(null);
+        }
+    }
+
+    // ==================== TRACK CONTEXT MENU (RIGHT-CLICK) ====================
+    private async void OnTrackContextSearchClicked(object? sender, EventArgs e)
+    {
+        if (sender is not MenuFlyoutItem { BindingContext: TrackItem track } || !track.IsFolderAccessible)
+            return;
+
+        _suppressSelectionChanged = true;
+        try
+        {
+            _homeViewModel.SelectedTrack = track;
+            DesktopTracksCollection.SelectedItem = track;
+        }
+        finally
+        {
+            _suppressSelectionChanged = false;
+        }
+
+        await SwitchToTrackAsync(track);
+        OnInlineSearchRequested(this, EventArgs.Empty);
+    }
+
+    private async void OnTrackContextRevealClicked(object? sender, EventArgs e)
+    {
+        if (sender is not MenuFlyoutItem { BindingContext: TrackItem track })
+            return;
+
+        await _homeViewModel.RevealTrackInExplorerAsync(track);
+    }
+
+    private async void OnTrackContextDeleteClicked(object? sender, EventArgs e)
+    {
+        if (sender is not MenuFlyoutItem { BindingContext: TrackItem track })
+            return;
+
+        await DeleteDesktopTrackWithConfirmationAsync(track);
+    }
+
+    private async Task DeleteDesktopTrackWithConfirmationAsync(TrackItem? track)
+    {
+        if (track == null || string.IsNullOrWhiteSpace(track.FilePath))
+            return;
+
+        bool isCurrentlyLoaded = !string.IsNullOrWhiteSpace(_editViewModel.FilePath) &&
+            string.Equals(track.FilePath, _editViewModel.FilePath, StringComparison.OrdinalIgnoreCase);
+
+        var message = _homeViewModel.BuildDeleteConfirmationMessage(
+            track,
+            hasUnsavedEdits: isCurrentlyLoaded && _editViewModel.HasUnsavedChanges);
+
+        var confirmed = await DisplayAlertAsync(
+            "Move File to Recycle Bin?",
+            message,
+            "Move to Recycle Bin",
+            "Cancel");
+
+        if (!confirmed)
+            return;
+
+        int previousIndex = _homeViewModel.Tracks.IndexOf(track);
+        FileDeleteResult result;
+
+        _suppressSelectionChanged = true;
+        try
+        {
+            result = await _homeViewModel.DeleteTrackAsync(track);
+        }
+        finally
+        {
+            _suppressSelectionChanged = false;
+        }
+
+        if (!result.Success)
+        {
+            await DisplayAlertAsync(
+                "Could Not Delete File",
+                result.ErrorMessage ?? "Failed to move the file to the Recycle Bin.",
+                "OK");
+            return;
+        }
+
+        if (isCurrentlyLoaded)
+        {
+            TrackItem? nextTrack = null;
+            if (_homeViewModel.Tracks.Count > 0)
+            {
+                int nextIdx = Math.Clamp(previousIndex < 0 ? 0 : previousIndex, 0, _homeViewModel.Tracks.Count - 1);
+                var candidate = _homeViewModel.Tracks[nextIdx];
+                if (candidate.IsFolderAccessible)
+                    nextTrack = candidate;
+            }
+
+            _suppressSelectionChanged = true;
+            try
+            {
+                _homeViewModel.SelectedTrack = nextTrack;
+                DesktopTracksCollection.SelectedItem = nextTrack;
+            }
+            finally
+            {
+                _suppressSelectionChanged = false;
+            }
+
+            if (nextTrack != null)
+            {
+                await _editViewModel.LoadFileAsync(nextTrack.FilePath);
+                _sourcesViewModel.ResetForTrack(nextTrack.FilePath);
+            }
+            else
+            {
+                await _editViewModel.ClearSelectionAsync();
+                _sourcesViewModel.ResetForTrack(null);
+            }
+        }
+    }
+
     private async void OnRescanLibraryRequested(object? sender, EventArgs e)
     {
         await _homeViewModel.RefreshAsync();
@@ -449,6 +608,7 @@ public partial class DesktopMainPage : ContentPage
     protected override async void OnAppearing()
     {
         base.OnAppearing();
+        UpdateThemeButtonLabel();
         _sourcesViewModel.OnAppearing();
         var pendingPath = HomeViewModel.PendingSelectedFilePath;
 
@@ -473,6 +633,10 @@ public partial class DesktopMainPage : ContentPage
         {
             await _editViewModel.ClearSelectionAsync();
             _sourcesViewModel.ResetForTrack(null);
+        }
+        else if (!string.IsNullOrWhiteSpace(_editViewModel.FilePath))
+        {
+            await _editViewModel.RefreshSettingsAsync();
         }
 
 #if WINDOWS
@@ -664,12 +828,14 @@ public partial class DesktopMainPage : ContentPage
                 if (shouldReload)
                 {
                     await _editViewModel.PlaybackService.ReleaseFileHandleAsync();
+                    var resolvedPath = currentPath;
                     _suppressSelectionChanged = true;
                     try
                     {
                         var updatedTrack = await _homeViewModel.RefreshTrackFromDiskAsync(currentPath);
                         if (updatedTrack != null)
                         {
+                            resolvedPath = updatedTrack.FilePath;
                             DesktopTracksCollection.SelectedItem = updatedTrack;
                         }
                     }
@@ -678,8 +844,8 @@ public partial class DesktopMainPage : ContentPage
                         _suppressSelectionChanged = false;
                     }
 
-                    await _editViewModel.LoadFileAsync(currentPath);
-                    _sourcesViewModel.ResetForTrack(currentPath);
+                    await _editViewModel.LoadFileAsync(resolvedPath);
+                    _sourcesViewModel.ResetForTrack(resolvedPath);
                 }
             }
         }

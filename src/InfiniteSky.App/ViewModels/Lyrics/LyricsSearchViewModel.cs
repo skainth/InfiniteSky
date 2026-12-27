@@ -550,10 +550,16 @@ public partial class LyricsSearchViewModel : ObservableObject, IQueryAttributabl
     {
         if (item == null) return;
 
+        if (item.IsTimeSynced)
+        {
+            ApplySelectedCandidate(item.Candidate);
+        }
+
         var previewRequest = new LyricsPreviewRequest
         {
             TrackFilePath = _request.TrackFilePath,
             Candidate = item.Candidate,
+            AutoPlay = item.IsTimeSynced,
             OnSelected = selected =>
             {
                 ApplySelectedCandidate(selected);

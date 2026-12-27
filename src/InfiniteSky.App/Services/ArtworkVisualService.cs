@@ -115,6 +115,18 @@ public class ArtworkVisualService
         }
     }
 
+    public Task<ArtworkTintPalette> ExtractTintPaletteAsync(byte[]? imageBytes, bool isDarkTheme, CancellationToken ct = default)
+    {
+        if (imageBytes == null || imageBytes.Length == 0)
+            return Task.FromResult(ExtractTintPalette(null, isDarkTheme));
+
+        return Task.Run(() =>
+        {
+            ct.ThrowIfCancellationRequested();
+            return ExtractTintPalette(imageBytes, isDarkTheme);
+        }, ct);
+    }
+
     public ArtworkTintPalette ExtractTintPalette(byte[]? imageBytes, bool isDarkTheme)
     {
         var defaultAccent = isDarkTheme ? Color.FromArgb("#818CF8") : Color.FromArgb("#6366F1");
@@ -126,11 +138,13 @@ public class ArtworkVisualService
 
         try
         {
-            using var bitmap = SKBitmap.Decode(imageBytes);
+            using var bitmap = DecodeDownsampledForTint(imageBytes, targetMaxDim: 64);
             if (bitmap == null || bitmap.Width <= 0 || bitmap.Height <= 0)
                 return new ArtworkTintPalette(defaultAccent, defaultCard, defaultBorder);
 
-            using var small = bitmap.Resize(new SKImageInfo(16, 16), new SKSamplingOptions(SKFilterMode.Linear));
+            using var small = bitmap.Width <= 16 && bitmap.Height <= 16
+                ? bitmap.Copy()
+                : bitmap.Resize(new SKImageInfo(16, 16), new SKSamplingOptions(SKFilterMode.Linear));
             if (small == null)
                 return new ArtworkTintPalette(defaultAccent, defaultCard, defaultBorder);
 
@@ -185,6 +199,35 @@ public class ArtworkVisualService
         {
             return new ArtworkTintPalette(defaultAccent, defaultCard, defaultBorder);
         }
+    }
+
+    private static SKBitmap? DecodeDownsampledForTint(byte[] imageBytes, int targetMaxDim)
+    {
+        try
+        {
+            using var ms = new MemoryStream(imageBytes, writable: false);
+            using var codec = SKCodec.Create(ms);
+            if (codec != null && codec.Info.Width > 0 && codec.Info.Height > 0)
+            {
+                var maxSide = Math.Max(codec.Info.Width, codec.Info.Height);
+                if (maxSide > targetMaxDim)
+                {
+                    var scale = (float)targetMaxDim / maxSide;
+                    var scaled = codec.GetScaledDimensions(scale);
+                    var info = new SKImageInfo(Math.Max(1, scaled.Width), Math.Max(1, scaled.Height));
+                    var bmp = new SKBitmap(info);
+                    if (codec.GetPixels(info, bmp.GetPixels()) == SKCodecResult.Success)
+                        return bmp;
+                    bmp.Dispose();
+                }
+            }
+        }
+        catch
+        {
+            // Fall through to full decode fallback.
+        }
+
+        return SKBitmap.Decode(imageBytes);
     }
 
     private static Color BlendColors(Color baseColor, Color overlay, float amount)

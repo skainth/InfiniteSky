@@ -1,5 +1,43 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
-  <circle cx="52" cy="84" r="14" fill="#818CF8" />
-  <rect x="62" y="34" width="10" height="50" fill="#818CF8" />
-  <path d="M62 34 L94 26 L94 40 L62 48 Z" fill="#C7D2FE" />
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="splashRibbon" x1="15%" y1="35%" x2="85%" y2="65%">
+      <stop offset="0%" stop-color="#0D9488" />
+      <stop offset="30%" stop-color="#2DD4BF" />
+      <stop offset="60%" stop-color="#38BDF8" />
+      <stop offset="100%" stop-color="#0284C7" />
+    </linearGradient>
+    <linearGradient id="splashWave" gradientUnits="userSpaceOnUse" x1="368" y1="512" x2="656" y2="512">
+      <stop offset="0%" stop-color="#14B8A6" />
+      <stop offset="50%" stop-color="#67E8F9" />
+      <stop offset="100%" stop-color="#38BDF8" />
+    </linearGradient>
+  </defs>
+  <path d="M 512 512
+           C 454 410, 392 356, 318 356
+           C 230 356, 174 422, 174 512
+           C 174 602, 230 668, 318 668
+           C 392 668, 454 614, 512 512
+           C 570 410, 632 356, 706 356
+           C 794 356, 850 422, 850 512
+           C 850 602, 794 668, 706 668
+           C 632 668, 570 614, 512 512 Z"
+        fill="none"
+        stroke="url(#splashRibbon)"
+        stroke-width="56"
+        stroke-linecap="round"
+        stroke-linejoin="round" />
+  <g fill="#0F172A" opacity="0.65">
+    <rect x="450" y="370" width="36" height="284" rx="18" />
+    <rect x="494" y="330" width="36" height="364" rx="18" />
+    <rect x="538" y="370" width="36" height="284" rx="18" />
+  </g>
+  <g fill="url(#splashWave)">
+    <rect x="368" y="464" width="24" height="96" rx="12" />
+    <rect x="412" y="430" width="24" height="164" rx="12" />
+    <rect x="456" y="378" width="24" height="268" rx="12" />
+    <rect x="500" y="338" width="24" height="348" rx="12" />
+    <rect x="544" y="378" width="24" height="268" rx="12" />
+    <rect x="588" y="430" width="24" height="164" rx="12" />
+    <rect x="632" y="464" width="24" height="96" rx="12" />
+  </g>
 </svg>

@@ -20,6 +20,12 @@ public partial class FileDetailsPage : ContentPage
         _viewModel.OnAppearing();
     }
 
+    protected override void OnNavigatedTo(NavigatedToEventArgs args)
+    {
+        base.OnNavigatedTo(args);
+        _ = _viewModel.BeginPendingLoadAsync();
+    }
+
     protected override void OnDisappearing()
     {
         base.OnDisappearing();

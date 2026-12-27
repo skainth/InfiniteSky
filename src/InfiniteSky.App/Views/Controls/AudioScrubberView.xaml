@@ -1,29 +1,26 @@
 <?xml version="1.0" encoding="utf-8" ?>
 <ContentView xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
-             xmlns:toolkit="http://schemas.microsoft.com/dotnet/2022/maui/toolkit"
+             xmlns:local="clr-namespace:InfiniteSky.App.Views.Controls"
              x:Class="InfiniteSky.App.Views.Controls.AudioScrubberView">
     <Border Style="{StaticResource CardBorder}" Padding="10,8">
-        <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="8" VerticalOptions="Center">
-            <!-- Hidden MediaElement host (used on Android; Windows uses native WinRT MediaPlayer) -->
-            <toolkit:MediaElement x:Name="HiddenMediaElement"
-                                  Grid.Column="0"
-                                  HeightRequest="1"
-                                  WidthRequest="1"
-                                  Opacity="0"
-                                  InputTransparent="True"
-                                  ShouldShowPlaybackControls="False"
-                                  ShouldAutoPlay="False" />
-
-            <Button x:Name="PlayPauseButton"
+        <Grid x:Name="ScrubberRootGrid" ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="8" VerticalOptions="Center">
+            <Border x:Name="PlayPauseButton"
                     Grid.Column="0"
-                    Text="▶"
                     WidthRequest="38"
                     HeightRequest="38"
-                    CornerRadius="19"
-                    Padding="0"
-                    FontSize="15"
-                    Clicked="OnPlayPauseClicked" />
+                    StrokeThickness="0"
+                    StrokeShape="RoundRectangle 19"
+                    BackgroundColor="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}"
+                    SemanticProperties.Description="Play or pause audio">
+                <Border.GestureRecognizers>
+                    <TapGestureRecognizer Tapped="OnPlayPauseClicked" />
+                </Border.GestureRecognizers>
+                <local:DuotoneIcon x:Name="PlayPauseIcon"
+                                   Icon="Play"
+                                   Size="16"
+                                   Color="White" />
+            </Border>
 
             <Label x:Name="ElapsedLabel"
                    Grid.Column="1"

@@ -1,5 +1,8 @@
 using InfiniteSky.App.Services;
 using InfiniteSky.Core.Interfaces;
+#if !WINDOWS && !ANDROID
+using CommunityToolkit.Maui.Views;
+#endif
 
 namespace InfiniteSky.App.Views.Controls;
 
@@ -8,6 +11,9 @@ public partial class AudioScrubberView : ContentView
     private bool _isDragging;
     private bool _isUpdatingSlider;
     private bool _isSubscribed;
+#if !WINDOWS && !ANDROID
+    private MediaElement? _hiddenMediaElement;
+#endif
 
     public static readonly BindableProperty PlaybackServiceProperty =
         BindableProperty.Create(
@@ -54,6 +60,18 @@ public partial class AudioScrubberView : ContentView
     public AudioScrubberView()
     {
         InitializeComponent();
+#if !WINDOWS && !ANDROID
+        _hiddenMediaElement = new MediaElement
+        {
+            HeightRequest = 1,
+            WidthRequest = 1,
+            Opacity = 0,
+            InputTransparent = true,
+            ShouldShowPlaybackControls = false,
+            ShouldAutoPlay = false
+        };
+        ScrubberRootGrid.Children.Insert(0, _hiddenMediaElement);
+#endif
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
     }
@@ -109,10 +127,12 @@ public partial class AudioScrubberView : ContentView
 
     private void AttachAndSubscribe(IAudioPlaybackService service)
     {
-        if (service is MediaElementPlaybackService mediaService)
+#if !WINDOWS && !ANDROID
+        if (service is MediaElementPlaybackService mediaService && _hiddenMediaElement != null)
         {
-            mediaService.AttachMediaElement(HiddenMediaElement);
+            mediaService.AttachMediaElement(_hiddenMediaElement);
         }
+#endif
 
         if (!_isSubscribed)
         {
@@ -131,10 +151,12 @@ public partial class AudioScrubberView : ContentView
             _isSubscribed = false;
         }
 
-        if (service is MediaElementPlaybackService mediaService)
+#if !WINDOWS && !ANDROID
+        if (service is MediaElementPlaybackService mediaService && _hiddenMediaElement != null)
         {
-            mediaService.DetachMediaElement(HiddenMediaElement);
+            mediaService.DetachMediaElement(_hiddenMediaElement);
         }
+#endif
     }
 
     private void OnUnloaded(object? sender, EventArgs e)
@@ -149,7 +171,7 @@ public partial class AudioScrubberView : ContentView
     {
         MainThread.BeginInvokeOnMainThread(() =>
         {
-            PlayPauseButton.Text = service.IsPlaying ? "⏸" : "▶";
+            PlayPauseIcon.Icon = service.IsPlaying ? DuotoneIconKind.Pause : DuotoneIconKind.Play;
             var totalSec = Math.Max(1.0, service.Duration.TotalSeconds);
             _isUpdatingSlider = true;
             try
@@ -205,7 +227,7 @@ public partial class AudioScrubberView : ContentView
     {
         MainThread.BeginInvokeOnMainThread(() =>
         {
-            PlayPauseButton.Text = isPlaying ? "⏸" : "▶";
+            PlayPauseIcon.Icon = isPlaying ? DuotoneIconKind.Pause : DuotoneIconKind.Play;
         });
     }
 

@@ -126,6 +126,7 @@ public partial class SourcesInspectorViewModel : ObservableObject
     private bool _isSubscribed;
     private bool _suppressEditSync;
     private bool _suppressOffsetSync;
+    private bool _lyricsPreviewDirty;
     private string _loadedTrackPath = string.Empty;
 
     private LrcDocument _syncBaseDocument = new();
@@ -174,7 +175,7 @@ public partial class SourcesInspectorViewModel : ObservableObject
     [ObservableProperty] private string _matchNoticeText = string.Empty;
     [ObservableProperty] private bool _hasMatchNotice;
     [ObservableProperty] private bool _isMatchIdle = true;
-    [ObservableProperty] private string _matchSearchButtonText = "🔍 Search Track";
+    [ObservableProperty] private string _matchSearchButtonText = "Search Track";
     [ObservableProperty] private bool _isManualMatchOpen;
     [ObservableProperty] private string _manualMatchTitle = string.Empty;
     [ObservableProperty] private string _manualMatchArtist = string.Empty;
@@ -324,7 +325,7 @@ public partial class SourcesInspectorViewModel : ObservableObject
         MatchProgress = 0;
         MatchNoticeText = string.Empty;
         HasMatchNotice = false;
-        MatchSearchButtonText = "🔍 Search Track";
+        MatchSearchButtonText = "Search Track";
         IsManualMatchOpen = false;
         IsManualMatchShowing = false;
 
@@ -372,8 +373,30 @@ public partial class SourcesInspectorViewModel : ObservableObject
         }
 
         UpdateEditorStats();
-        RebuildLivePreviewLines(_editVm.LyricsText);
-        LoadSyncDocument(_editVm.LyricsText);
+
+        if (IsLyricsTabActive && IsLyricsResultsMode)
+        {
+            _lyricsPreviewDirty = false;
+            RebuildLivePreviewLines(_editVm.LyricsText);
+        }
+        else
+        {
+            _lyricsPreviewDirty = true;
+            HasLivePreviewLyrics = false;
+            if (LivePreviewLines.Count > 0)
+                LivePreviewLines.Clear();
+        }
+
+        if (IsLyricsTabActive && IsLyricsSyncMode)
+        {
+            LoadSyncDocument(_editVm.LyricsText);
+        }
+        else
+        {
+            if (SyncLines.Count > 0)
+                SyncLines.Clear();
+            HasSyncLines = false;
+        }
 
         HasStaleLyricNotice = _editVm.ExistingLyricTagCount > 0;
         StaleLyricNotice = _editVm.ExistingLyricTagCount > 1
@@ -396,7 +419,15 @@ public partial class SourcesInspectorViewModel : ObservableObject
             try { EditableLyricsText = _editVm.LyricsText ?? string.Empty; }
             finally { _suppressEditSync = false; }
             UpdateEditorStats();
-            RebuildLivePreviewLines(_editVm.LyricsText);
+            if (IsLyricsTabActive && IsLyricsResultsMode)
+            {
+                _lyricsPreviewDirty = false;
+                RebuildLivePreviewLines(_editVm.LyricsText);
+            }
+            else
+            {
+                _lyricsPreviewDirty = true;
+            }
         }
     }
 
@@ -489,9 +520,17 @@ public partial class SourcesInspectorViewModel : ObservableObject
         if (int.TryParse(tabIndexStr, out var idx) && idx >= 0 && idx <= 2)
         {
             ActiveTabIndex = idx;
-            if (idx == 2 && LyricsSubModeIndex == 2 && _editVm != null)
+            if (idx == 2 && _editVm != null)
             {
-                LoadSyncDocument(_editVm.LyricsText);
+                if (LyricsSubModeIndex == 0 && _lyricsPreviewDirty)
+                {
+                    _lyricsPreviewDirty = false;
+                    RebuildLivePreviewLines(_editVm.LyricsText);
+                }
+                else if (LyricsSubModeIndex == 2)
+                {
+                    LoadSyncDocument(_editVm.LyricsText);
+                }
             }
         }
     }
@@ -509,7 +548,12 @@ public partial class SourcesInspectorViewModel : ObservableObject
         ActiveTabIndex = 2;
         LyricsSubModeIndex = idx;
 
-        if (idx == 2 && _editVm != null)
+        if (idx == 0 && _lyricsPreviewDirty && _editVm != null)
+        {
+            _lyricsPreviewDirty = false;
+            RebuildLivePreviewLines(_editVm.LyricsText);
+        }
+        else if (idx == 2 && _editVm != null)
         {
             LoadSyncDocument(_editVm.LyricsText);
         }
@@ -628,7 +672,7 @@ public partial class SourcesInspectorViewModel : ObservableObject
 
             MatchProgress = 1.0;
             PopulateMatchCandidates(found, _editVm.OriginalDurationSeconds);
-            MatchSearchButtonText = "🔍 Re-Identify";
+            MatchSearchButtonText = "Re-Identify";
 
             if (found.Count == 0)
             {
@@ -1025,6 +1069,32 @@ public partial class SourcesInspectorViewModel : ObservableObject
         });
 
         await page.Navigation.PushModalAsync(modal);
+    }
+
+    [RelayCommand]
+    private async Task PreviewSyncedCandidateAsync(LyricCandidateItem? item)
+    {
+        if (item == null || !item.IsTimeSynced || _editVm == null) return;
+
+        PickLyricCandidate(item);
+        LoadSyncDocument(item.Candidate.Content, initialOffsetMs: 0);
+        LyricsSubModeIndex = 2;
+
+        if (SyncActiveLineIndex >= 0)
+        {
+            ScrollSyncLineRequested?.Invoke(this, SyncActiveLineIndex);
+        }
+
+        if (!string.IsNullOrWhiteSpace(_editVm.FilePath) &&
+            !string.Equals(_audioPlayback.CurrentFilePath, _editVm.FilePath, StringComparison.OrdinalIgnoreCase))
+        {
+            await _audioPlayback.LoadAsync(_editVm.FilePath);
+        }
+
+        if (!_audioPlayback.IsPlaying && !string.IsNullOrWhiteSpace(_audioPlayback.CurrentFilePath))
+        {
+            await _audioPlayback.PlayAsync();
+        }
     }
 
     [RelayCommand]

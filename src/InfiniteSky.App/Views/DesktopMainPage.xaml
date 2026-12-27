@@ -7,16 +7,19 @@
              xmlns:controls="clr-namespace:InfiniteSky.App.Views.Controls"
              xmlns:conv="clr-namespace:InfiniteSky.App.Converters"
              x:Class="InfiniteSky.App.Views.DesktopMainPage"
-             Title="InfiniteSky — Music Organizer">
+             Shell.NavBarIsVisible="False"
+             Title="">
 
     <ContentPage.Resources>
         <ResourceDictionary>
             <conv:AudioFormatBadgeConverter x:Key="FormatBadge" />
+            <conv:AudioFormatStyleConverter x:Key="FormatStyle" />
             <conv:BoolToOpacityConverter x:Key="AccessibleOpacity" TrueOpacity="1.0" FalseOpacity="0.45" />
             <conv:StringNotEmptyConverter x:Key="StrNotEmpty" />
             <conv:InverseBoolConverter x:Key="InvBool" />
             <conv:StatusColorConverter x:Key="StatusColor" />
             <conv:DurationFormatConverter x:Key="FmtDuration" />
+            <conv:QualityStatusColorConverter x:Key="QualityColor" />
         </ResourceDictionary>
     </ContentPage.Resources>
 
@@ -65,15 +68,14 @@
             <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
                 <!-- Left Brand -->
                 <HorizontalStackLayout Grid.Column="0" Spacing="8" VerticalOptions="Center">
-                    <Border WidthRequest="22" HeightRequest="22" StrokeShape="RoundRectangle 5" StrokeThickness="0">
+                    <Border WidthRequest="24" HeightRequest="24" StrokeShape="RoundRectangle 6" StrokeThickness="0">
                         <Border.Background>
                             <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
                                 <GradientStop Color="#14B8A6" Offset="0.0" />
                                 <GradientStop Color="#0284C7" Offset="1.0" />
                             </LinearGradientBrush>
                         </Border.Background>
-                        <Label Text="IS" FontSize="11" FontAttributes="Bold" TextColor="White"
-                               HorizontalTextAlignment="Center" VerticalTextAlignment="Center" />
+                        <controls:DuotoneIcon Icon="Brand" Size="14" Color="White" />
                     </Border>
                     <Label Text="InfiniteSky" FontSize="14" FontAttributes="Bold" VerticalTextAlignment="Center" />
                     <Border BackgroundColor="{AppThemeBinding Light={StaticResource Surface2Light}, Dark={StaticResource Surface2Dark}}"
@@ -103,8 +105,12 @@
                         <TapGestureRecognizer Tapped="OnOpenCommandPaletteClicked" />
                     </Border.GestureRecognizers>
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-                        <Label Text="⌘ Command Palette…" FontSize="12" VerticalTextAlignment="Center"
-                               TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                        <HorizontalStackLayout Spacing="6" VerticalOptions="Center">
+                            <controls:DuotoneIcon Icon="Command" Size="14"
+                                                  Color="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                            <Label Text="Command Palette…" FontSize="12" VerticalTextAlignment="Center"
+                                   TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                        </HorizontalStackLayout>
                         <Border Grid.Column="1"
                                 BackgroundColor="{AppThemeBinding Light={StaticResource Surface2Light}, Dark={StaticResource Surface2Dark}}"
                                 Stroke="{AppThemeBinding Light={StaticResource BorderStrongLight}, Dark={StaticResource BorderStrongDark}}"
@@ -125,34 +131,35 @@
                             FontSize="11.5" Padding="9,4" MinimumHeightRequest="28"
                             Style="{StaticResource SecondaryButton}"
                             Clicked="OnToggleSourcesDrawerClicked" />
-                    <Button Text="↻ Refresh" FontSize="11.5" Padding="9,4" MinimumHeightRequest="28"
-                            Style="{StaticResource SecondaryButton}"
-                            ToolTipProperties.Text="Rescan source folders (F5 / Ctrl+R)"
-                            Clicked="OnRefreshMenuClicked" />
-                    <Button Text="+ Folder" FontSize="11.5" Padding="9,4" MinimumHeightRequest="28"
-                            Style="{StaticResource SecondaryButton}"
-                            Clicked="OnAddFolderMenuClicked" />
-                    <Button x:Name="ThemeToggleButton"
-                            Text="🌙 Dark"
-                            FontSize="11.5" Padding="9,4" MinimumHeightRequest="28"
-                            Style="{StaticResource SecondaryButton}"
-                            ToolTipProperties.Text="Switch Light / Dark theme"
-                            Clicked="OnToggleThemeClicked" />
-                    <Button Text="🔑 Sources" FontSize="11.5" Padding="9,4" MinimumHeightRequest="28"
-                            Style="{StaticResource SecondaryButton}"
-                            Clicked="OnSourcesMenuClicked" />
-                    <Button Text="⚙" FontSize="12" Padding="8,4" MinimumHeightRequest="28"
-                            Style="{StaticResource SecondaryButton}"
-                            ToolTipProperties.Text="Settings &amp; Folders"
-                            Clicked="OnSettingsMenuClicked" />
+                    <controls:DuotoneButton Icon="Refresh" IconSize="14" Text="Refresh" FontSize="11.5" ButtonPadding="9,4" MinimumHeightRequest="28"
+                                            ToolTipProperties.Text="Rescan source folders (F5 / Ctrl+R)"
+                                            Clicked="OnRefreshMenuClicked" />
+                    <controls:DuotoneButton Icon="Chart" IconSize="14" ButtonPadding="8,4" MinimumHeightRequest="28"
+                                            ToolTipProperties.Text="Analyze audio quality (detect fake FLAC / upscaled MP3)"
+                                            SemanticProperties.Description="Analyze audio quality"
+                                            Clicked="OnAnalyzeLibraryQualityClicked" />
+                    <controls:DuotoneButton Icon="FolderPlus" IconSize="14" Text="Folder" FontSize="11.5" ButtonPadding="9,4" MinimumHeightRequest="28"
+                                            Clicked="OnAddFolderMenuClicked" />
+                    <controls:DuotoneButton x:Name="ThemeToggleButton"
+                                            Icon="Moon" IconSize="14"
+                                            Text="Dark"
+                                            FontSize="11.5" ButtonPadding="9,4" MinimumHeightRequest="28"
+                                            ToolTipProperties.Text="Switch Light / Dark theme"
+                                            Clicked="OnToggleThemeClicked" />
+                    <controls:DuotoneButton Icon="Key" IconSize="14" Text="Sources" FontSize="11.5" ButtonPadding="9,4" MinimumHeightRequest="28"
+                                            Clicked="OnSourcesMenuClicked" />
+                    <controls:DuotoneButton Icon="Settings" IconSize="14" ButtonPadding="8,4" MinimumHeightRequest="28"
+                                            ToolTipProperties.Text="Settings &amp; Folders"
+                                            SemanticProperties.Description="Settings and Folders"
+                                            Clicked="OnSettingsMenuClicked" />
                 </HorizontalStackLayout>
             </Grid>
         </Border>
 
-        <!-- ==================== 3-COLUMN WORKBENCH BODY (290px | * | 390px) ==================== -->
-        <Grid x:Name="WorkbenchGrid" Grid.Row="1" ColumnDefinitions="290,*,390" ColumnSpacing="0">
+        <!-- ==================== 3-COLUMN WORKBENCH BODY (390px | * | 390px) ==================== -->
+        <Grid x:Name="WorkbenchGrid" Grid.Row="1" ColumnDefinitions="390,*,390" ColumnSpacing="0">
 
-            <!-- ==================== COLUMN 0: LIBRARY (290 px) ==================== -->
+            <!-- ==================== COLUMN 0: LIBRARY (390 px, matches Android width) ==================== -->
             <Border Grid.Column="0"
                     BackgroundColor="{AppThemeBinding Light={StaticResource CardLight}, Dark={StaticResource CardDark}}"
                     Stroke="{AppThemeBinding Light={StaticResource BorderLight}, Dark={StaticResource BorderDark}}"
@@ -262,6 +269,43 @@
                                     </DataTrigger>
                                 </Button.Triggers>
                             </Button>
+                            <!-- Audio Quality Filter Chips (Mock C) -->
+                            <Button Text="✕ Fail" Margin="0,0,4,3" Style="{StaticResource ChipButton}"
+                                    ToolTipProperties.Text="Show flagged fake FLAC / upscaled MP3 tracks"
+                                    Command="{Binding ToggleQualityFilterCommand}" CommandParameter="Fail">
+                                <Button.Triggers>
+                                    <DataTrigger TargetType="Button" Binding="{Binding SelectedQualityFilter}" Value="Fail">
+                                        <Setter Property="BorderColor" Value="{StaticResource DangerRed}" />
+                                        <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource DangerSoftLight}, Dark={StaticResource DangerSoftDark}}" />
+                                        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource DangerRed}, Dark={StaticResource DangerRedDark}}" />
+                                        <Setter Property="FontAttributes" Value="Bold" />
+                                    </DataTrigger>
+                                </Button.Triggers>
+                            </Button>
+                            <Button Text="⚠ Warn" Margin="0,0,4,3" Style="{StaticResource ChipButton}"
+                                    ToolTipProperties.Text="Show suspect audio quality tracks"
+                                    Command="{Binding ToggleQualityFilterCommand}" CommandParameter="Warn">
+                                <Button.Triggers>
+                                    <DataTrigger TargetType="Button" Binding="{Binding SelectedQualityFilter}" Value="Warn">
+                                        <Setter Property="BorderColor" Value="{StaticResource WarningAmber}" />
+                                        <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource WarningSoftLight}, Dark={StaticResource WarningSoftDark}}" />
+                                        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource WarningAmber}, Dark={StaticResource WarningAmberDark}}" />
+                                        <Setter Property="FontAttributes" Value="Bold" />
+                                    </DataTrigger>
+                                </Button.Triggers>
+                            </Button>
+                            <Button Text="✓ Pass" Margin="0,0,4,3" Style="{StaticResource ChipButton}"
+                                    ToolTipProperties.Text="Show verified genuine audio tracks"
+                                    Command="{Binding ToggleQualityFilterCommand}" CommandParameter="Pass">
+                                <Button.Triggers>
+                                    <DataTrigger TargetType="Button" Binding="{Binding SelectedQualityFilter}" Value="Pass">
+                                        <Setter Property="BorderColor" Value="{StaticResource SuccessGreen}" />
+                                        <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource SuccessSoftLight}, Dark={StaticResource SuccessSoftDark}}" />
+                                        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource SuccessGreen}, Dark={StaticResource SuccessGreenDark}}" />
+                                        <Setter Property="FontAttributes" Value="Bold" />
+                                    </DataTrigger>
+                                </Button.Triggers>
+                            </Button>
                         </FlexLayout>
                     </VerticalStackLayout>
 
@@ -281,7 +325,7 @@
                             BackgroundColor="{AppThemeBinding Light={StaticResource PrimaryContainerLight}, Dark={StaticResource PrimaryContainerDark}}"
                             Padding="8,4">
                         <HorizontalStackLayout Spacing="6" VerticalOptions="Center">
-                            <ActivityIndicator IsRunning="{Binding IsRefreshing}" IsVisible="{Binding IsRefreshing}" WidthRequest="12" HeightRequest="12"
+                            <ActivityIndicator IsRunning="{Binding IsScanningOrAnalyzing}" IsVisible="{Binding IsScanningOrAnalyzing}" WidthRequest="12" HeightRequest="12"
                                                Color="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
                             <Label Text="{Binding StatusBannerText}" FontSize="11" FontAttributes="Bold" VerticalTextAlignment="Center" />
                         </HorizontalStackLayout>
@@ -327,13 +371,24 @@
                                     SelectionChanged="OnDesktopTrackSelectionChanged">
                         <CollectionView.ItemTemplate>
                             <DataTemplate x:DataType="models:TrackItem">
-                                <Border Margin="0,2"
-                                        Padding="7"
-                                        StrokeShape="RoundRectangle 8"
+                                <Border Margin="0,4"
+                                        Padding="0"
+                                        StrokeShape="RoundRectangle 12"
                                         StrokeThickness="1"
-                                        Stroke="Transparent"
-                                        BackgroundColor="Transparent"
+                                        Stroke="{AppThemeBinding Light={StaticResource BorderLight}, Dark={StaticResource BorderDark}}"
+                                        BackgroundColor="{AppThemeBinding Light={StaticResource CardLight}, Dark={StaticResource CardDark}}"
                                         Opacity="{Binding IsFolderAccessible, Converter={StaticResource AccessibleOpacity}}">
+                                    <FlyoutBase.ContextFlyout>
+                                        <MenuFlyout>
+                                            <MenuFlyoutItem Text="Search Online"
+                                                            Clicked="OnTrackContextSearchClicked" />
+                                            <MenuFlyoutItem Text="Show in File Explorer"
+                                                            Clicked="OnTrackContextRevealClicked" />
+                                            <MenuFlyoutSeparator />
+                                            <MenuFlyoutItem Text="Delete (Move to Recycle Bin)"
+                                                            Clicked="OnTrackContextDeleteClicked" />
+                                        </MenuFlyout>
+                                    </FlyoutBase.ContextFlyout>
                                     <VisualStateManager.VisualStateGroups>
                                         <VisualStateGroup Name="CommonStates">
                                             <VisualState Name="Normal" />
@@ -351,63 +406,105 @@
                                         </VisualStateGroup>
                                     </VisualStateManager.VisualStateGroups>
 
-                                    <Grid ColumnDefinitions="40,*" ColumnSpacing="9" VerticalOptions="Center">
-                                        <!-- 40x40 Thumbnail -->
-                                        <Border Grid.Column="0" WidthRequest="40" HeightRequest="40" StrokeShape="RoundRectangle 6" StrokeThickness="0">
-                                            <Border.Background>
-                                                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                                                    <GradientStop Color="#0D9488" Offset="0.0" />
-                                                    <GradientStop Color="#0284C7" Offset="1.0" />
-                                                </LinearGradientBrush>
-                                            </Border.Background>
-                                            <Grid>
-                                                <Label Text="♪" FontSize="17" TextColor="#CCFBF1"
-                                                       HorizontalTextAlignment="Center" VerticalTextAlignment="Center"
-                                                       IsVisible="{Binding HasThumbnail, Converter={StaticResource InvBool}}" />
-                                                <Image Source="{Binding ThumbnailPath}" Aspect="AspectFill" IsVisible="{Binding HasThumbnail}" />
-                                            </Grid>
-                                        </Border>
+                                    <Grid>
+                                        <!-- Left-edge vertical red bar for flagged Fail tracks (fake FLAC / upscaled MP3) -->
+                                        <BoxView IsVisible="{Binding IsQualityFail}"
+                                                 WidthRequest="4"
+                                                 HorizontalOptions="Start"
+                                                 VerticalOptions="Fill"
+                                                 Color="{AppThemeBinding Light={StaticResource DangerRed}, Dark={StaticResource DangerRedDark}}" />
 
-                                        <VerticalStackLayout Grid.Column="1" Spacing="2" VerticalOptions="Center">
-                                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4">
-                                                <Label Grid.Column="0" Text="{Binding FileName}"
+                                        <Grid Padding="10" ColumnDefinitions="46,*" ColumnSpacing="9" VerticalOptions="Center">
+                                            <!-- 46x46 Thumbnail (QuestionMark fallback when no album art) -->
+                                            <Border Grid.Column="0" WidthRequest="46" HeightRequest="46" StrokeShape="RoundRectangle 9" StrokeThickness="0">
+                                                <Border.Background>
+                                                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                                        <GradientStop Color="#0D9488" Offset="0.0" />
+                                                        <GradientStop Color="#0284C7" Offset="1.0" />
+                                                    </LinearGradientBrush>
+                                                </Border.Background>
+                                                <Grid>
+                                                    <controls:DuotoneIcon Icon="QuestionMark" Size="21" Color="#CCFBF1"
+                                                                          IsVisible="{Binding HasThumbnail, Converter={StaticResource InvBool}}" />
+                                                    <Image Source="{Binding ThumbnailPath}" Aspect="AspectFill" IsVisible="{Binding HasThumbnail}" />
+                                                </Grid>
+                                            </Border>
+
+                                            <!-- Variation 7 + Style 3: Full-width Row 1 filename; Row 2 combined FLAC/MP3 + kbps pill + Artists; Row 3 cutoff + status tags -->
+                                            <VerticalStackLayout Grid.Column="1" Spacing="3" VerticalOptions="Center">
+                                                <Label Text="{Binding FileName}"
                                                        ToolTipProperties.Text="{Binding FileName}"
-                                                       FontAttributes="Bold" FontSize="12.5" LineBreakMode="TailTruncation" />
-                                                <Label Grid.Column="1" Text="{Binding DurationSeconds, Converter={StaticResource FmtDuration}}"
-                                                       FontSize="10.5" FontFamily="Consolas" VerticalTextAlignment="Center"
-                                                       TextColor="{AppThemeBinding Light={StaticResource TextDimLight}, Dark={StaticResource TextDimDark}}" />
-                                            </Grid>
-                                            <Label FontSize="11" LineBreakMode="TailTruncation"
-                                                   TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}">
-                                                <Label.FormattedText>
-                                                    <FormattedString>
-                                                        <Span Text="{Binding Format, Converter={StaticResource FormatBadge}}" />
-                                                        <Span Text=" • " />
-                                                        <Span Text="{Binding BitrateKbps, StringFormat='{0}k'}" />
-                                                        <Span Text=" • " />
-                                                        <Span Text="{Binding Artists}" />
-                                                    </FormattedString>
-                                                </Label.FormattedText>
-                                            </Label>
+                                                       FontAttributes="Bold" FontSize="13" LineBreakMode="TailTruncation" />
+                                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
+                                                    <Border Grid.Column="0"
+                                                            StrokeShape="RoundRectangle 4"
+                                                            StrokeThickness="1"
+                                                            Stroke="{Binding Format, Converter={StaticResource FormatStyle}, ConverterParameter=badgeBorder}"
+                                                            BackgroundColor="{Binding Format, Converter={StaticResource FormatStyle}, ConverterParameter=badgeBg}"
+                                                            Padding="5,1"
+                                                            VerticalOptions="Center">
+                                                        <HorizontalStackLayout Spacing="3.5" VerticalOptions="Center">
+                                                            <controls:DuotoneIcon Icon="{Binding Format, Converter={StaticResource FormatStyle}, ConverterParameter=icon}"
+                                                                                  Size="11"
+                                                                                  Color="{Binding Format, Converter={StaticResource FormatStyle}, ConverterParameter=iconColor}"
+                                                                                  VerticalOptions="Center" />
+                                                            <Label Text="{Binding Format, Converter={StaticResource FormatBadge}}"
+                                                                   FontSize="9.5"
+                                                                   FontAttributes="Bold"
+                                                                   VerticalOptions="Center"
+                                                                   VerticalTextAlignment="Center"
+                                                                   TextColor="{Binding Format, Converter={StaticResource FormatStyle}, ConverterParameter=badgeText}" />
+                                                            <Label Text="{Binding BitrateKbps, StringFormat='{0} kbps'}"
+                                                                   FontSize="9.5"
+                                                                   FontFamily="Consolas"
+                                                                   Opacity="0.88"
+                                                                   VerticalOptions="Center"
+                                                                   VerticalTextAlignment="Center"
+                                                                   TextColor="{Binding Format, Converter={StaticResource FormatStyle}, ConverterParameter=badgeText}" />
+                                                        </HorizontalStackLayout>
+                                                    </Border>
+                                                    <Label Grid.Column="1"
+                                                           Text="{Binding Artists}"
+                                                           FontSize="11.5"
+                                                           LineBreakMode="TailTruncation"
+                                                           VerticalOptions="Center"
+                                                           VerticalTextAlignment="Center"
+                                                           TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                                                </Grid>
                                             <HorizontalStackLayout Spacing="4" Margin="0,1,0,0">
-                                                <Border IsVisible="{Binding HasEmbeddedArt}" StrokeShape="RoundRectangle 4" StrokeThickness="0"
-                                                        BackgroundColor="{AppThemeBinding Light={StaticResource SuccessSoftLight}, Dark={StaticResource SuccessSoftDark}}" Padding="5,1">
-                                                    <Label Text="Art ✓" FontSize="10" FontAttributes="Bold" TextColor="{AppThemeBinding Light={StaticResource SuccessGreen}, Dark={StaticResource SuccessGreenDark}}" />
+                                                <!-- Compact Cutoff kHz Badge alongside tags -->
+                                                <Border IsVisible="{Binding HasQualityResult}"
+                                                        StrokeShape="RoundRectangle 4"
+                                                        StrokeThickness="1"
+                                                        Stroke="{Binding QualityStatus, Converter={StaticResource QualityColor}, ConverterParameter=badgeBorder}"
+                                                        BackgroundColor="{Binding QualityStatus, Converter={StaticResource QualityColor}, ConverterParameter=badgeBg}"
+                                                        Padding="5,1"
+                                                        VerticalOptions="Center"
+                                                        ToolTipProperties.Text="{Binding QualityProbableSource}">
+                                                    <Label Text="{Binding QualityBadgeText}"
+                                                           FontSize="10"
+                                                           FontFamily="Consolas"
+                                                           FontAttributes="Bold"
+                                                           VerticalOptions="Center"
+                                                           VerticalTextAlignment="Center"
+                                                           HorizontalTextAlignment="Center"
+                                                           TextColor="{Binding QualityStatus, Converter={StaticResource QualityColor}, ConverterParameter=badgeText}" />
                                                 </Border>
                                                 <Border IsVisible="{Binding HasSyncedLyrics}" StrokeShape="RoundRectangle 4" StrokeThickness="0"
-                                                        BackgroundColor="{AppThemeBinding Light={StaticResource PrimaryContainerLight}, Dark={StaticResource PrimaryContainerDark}}" Padding="5,1">
+                                                        BackgroundColor="{AppThemeBinding Light={StaticResource PrimaryContainerLight}, Dark={StaticResource PrimaryContainerDark}}" Padding="5,1" VerticalOptions="Center">
                                                     <Label Text="Synced ♪" FontSize="10" FontAttributes="Bold" TextColor="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
                                                 </Border>
                                                 <Border IsVisible="{Binding HasRegularLyricsOnly}" StrokeShape="RoundRectangle 4" StrokeThickness="0"
-                                                        BackgroundColor="{AppThemeBinding Light={StaticResource InfoSoftLight}, Dark={StaticResource InfoSoftDark}}" Padding="5,1">
+                                                        BackgroundColor="{AppThemeBinding Light={StaticResource InfoSoftLight}, Dark={StaticResource InfoSoftDark}}" Padding="5,1" VerticalOptions="Center">
                                                     <Label Text="Lyrics" FontSize="10" FontAttributes="Bold" TextColor="{AppThemeBinding Light={StaticResource InfoBlue}, Dark={StaticResource InfoBlueDark}}" />
                                                 </Border>
                                                 <Border IsVisible="{Binding NeedsTagging}" StrokeShape="RoundRectangle 4" StrokeThickness="0"
-                                                        BackgroundColor="{AppThemeBinding Light={StaticResource WarningSoftLight}, Dark={StaticResource WarningSoftDark}}" Padding="5,1">
+                                                        BackgroundColor="{AppThemeBinding Light={StaticResource WarningSoftLight}, Dark={StaticResource WarningSoftDark}}" Padding="5,1" VerticalOptions="Center">
                                                     <Label Text="Needs Tags" FontSize="10" FontAttributes="Bold" TextColor="{AppThemeBinding Light={StaticResource WarningAmber}, Dark={StaticResource WarningAmberDark}}" />
                                                 </Border>
                                             </HorizontalStackLayout>
                                         </VerticalStackLayout>
+                                        </Grid>
                                     </Grid>
                                 </Border>
                             </DataTemplate>
@@ -429,10 +526,15 @@
                                                    DragLeave="OnFileDragLeave"
                                                    Drop="OnFileDropped" />
                         </Border.GestureRecognizers>
-                        <Label x:Name="DropZoneLabel"
-                               Text="Drop MP3 / FLAC file here"
-                               FontSize="11.5"
-                               HorizontalTextAlignment="Center" />
+                        <HorizontalStackLayout HorizontalOptions="Center" VerticalOptions="Center" Spacing="6">
+                            <controls:DuotoneIcon Icon="Upload" Size="14"
+                                                  Color="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+                            <Label x:Name="DropZoneLabel"
+                                   Text="Drop MP3 / FLAC file here"
+                                   FontSize="11.5"
+                                   VerticalTextAlignment="Center"
+                                   HorizontalTextAlignment="Center" />
+                        </HorizontalStackLayout>
                     </Border>
                 </Grid>
             </Border>
@@ -470,9 +572,9 @@
                                 <TapGestureRecognizer Command="{Binding OpenSelectedArtLightboxCommand}" />
                             </Border.GestureRecognizers>
                             <Grid>
-                                <Label Text="♪" FontSize="16" HorizontalTextAlignment="Center" VerticalTextAlignment="Center"
-                                       TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}"
-                                       IsVisible="{Binding HasSelectedArt, Converter={StaticResource InvBool}}" />
+                                <controls:DuotoneIcon Icon="MusicNote" Size="16"
+                                                      Color="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}"
+                                                      IsVisible="{Binding HasSelectedArt, Converter={StaticResource InvBool}}" />
                                 <Image Source="{Binding HeaderArtImage}" Aspect="AspectFit" IsVisible="{Binding HasSelectedArt}" />
                             </Grid>
                         </Border>
@@ -481,6 +583,23 @@
                         <VerticalStackLayout Grid.Column="1" Spacing="1" VerticalOptions="Center">
                             <HorizontalStackLayout Spacing="6">
                                 <Label Text="{Binding TitleText, TargetNullValue='Select a track'}" FontSize="14" FontAttributes="Bold" LineBreakMode="TailTruncation" />
+                                <Border IsVisible="{Binding HasQualityResult}"
+                                        StrokeShape="RoundRectangle 10"
+                                        StrokeThickness="1"
+                                        Stroke="{Binding QualityStatus, Converter={StaticResource QualityColor}, ConverterParameter=badgeBorder}"
+                                        BackgroundColor="{Binding QualityStatus, Converter={StaticResource QualityColor}, ConverterParameter=badgeBg}"
+                                        Padding="7,1"
+                                        VerticalOptions="Center"
+                                        ToolTipProperties.Text="{Binding QualityProbableSource}">
+                                    <Border.GestureRecognizers>
+                                        <TapGestureRecognizer Command="{Binding ToggleTechDetailsCommand}" />
+                                    </Border.GestureRecognizers>
+                                    <Label Text="{Binding QualityHeaderPillText}"
+                                           FontSize="10.5"
+                                           FontFamily="Consolas"
+                                           FontAttributes="Bold"
+                                           TextColor="{Binding QualityStatus, Converter={StaticResource QualityColor}, ConverterParameter=badgeText}" />
+                                </Border>
                                 <Border IsVisible="{Binding HasUnsavedChanges}" StrokeShape="RoundRectangle 4" StrokeThickness="0"
                                         BackgroundColor="{AppThemeBinding Light={StaticResource WarningSoftLight}, Dark={StaticResource WarningSoftDark}}" Padding="6,1" VerticalOptions="Center">
                                     <Label Text="Unsaved" FontSize="10" FontAttributes="Bold"
@@ -493,22 +612,19 @@
 
                         <!-- Header Actions: Primary Search + File Details Toggle -->
                         <HorizontalStackLayout Grid.Column="2" Spacing="6" VerticalOptions="Center">
-                            <Button Text="🔍 Search" FontSize="12" Padding="12,5" MinimumHeightRequest="30"
-                                    IsEnabled="{Binding FilePath, Converter={StaticResource StrNotEmpty}}"
-                                    Command="{Binding ReSearchCommand}" />
-                            <Button Text="ℹ Details" FontSize="11.5" Padding="9,5" MinimumHeightRequest="30"
-                                    Style="{StaticResource SecondaryButton}"
-                                    IsEnabled="{Binding FilePath, Converter={StaticResource StrNotEmpty}}"
-                                    Command="{Binding ToggleTechDetailsCommand}">
-                                <Button.Triggers>
-                                    <DataTrigger TargetType="Button" Binding="{Binding IsTechDetailsExpanded}" Value="True">
-                                        <Setter Property="BorderColor" Value="{AppThemeBinding Light={StaticResource AccentBorderLight}, Dark={StaticResource AccentBorderDark}}" />
-                                        <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource PrimaryContainerLight}, Dark={StaticResource PrimaryContainerDark}}" />
-                                        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+                            <controls:DuotoneButton Icon="Search" IconSize="13.5" Text="Search" Variant="Primary" FontSize="12" ButtonPadding="12,5" MinimumHeightRequest="30"
+                                                    IsEnabled="{Binding FilePath, Converter={StaticResource StrNotEmpty}}"
+                                                    Command="{Binding ReSearchCommand}" />
+                            <controls:DuotoneButton Icon="Info" IconSize="13.5" Text="Details" Variant="Secondary" FontSize="11.5" ButtonPadding="9,5" MinimumHeightRequest="30"
+                                                    IsEnabled="{Binding FilePath, Converter={StaticResource StrNotEmpty}}"
+                                                    Command="{Binding ToggleTechDetailsCommand}">
+                                <controls:DuotoneButton.Triggers>
+                                    <DataTrigger TargetType="controls:DuotoneButton" Binding="{Binding IsTechDetailsExpanded}" Value="True">
+                                        <Setter Property="Variant" Value="SoftAccent" />
                                         <Setter Property="FontAttributes" Value="Bold" />
                                     </DataTrigger>
-                                </Button.Triggers>
-                            </Button>
+                                </controls:DuotoneButton.Triggers>
+                            </controls:DuotoneButton>
                         </HorizontalStackLayout>
                     </Grid>
                 </Border>
@@ -519,12 +635,16 @@
                         <!-- Empty State -->
                         <Border IsVisible="{Binding FilePath, Converter={StaticResource StrNotEmpty}, ConverterParameter=invert}"
                                 Style="{StaticResource CardBorder}" Padding="24" Margin="0,24,0,0">
-                            <VerticalStackLayout Spacing="6" HorizontalOptions="Center">
-                                <Label Text="♪" FontSize="28" HorizontalTextAlignment="Center"
-                                       TextColor="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+                            <VerticalStackLayout Spacing="8" HorizontalOptions="Center">
+                                <Border WidthRequest="46" HeightRequest="46" StrokeShape="RoundRectangle 12" StrokeThickness="1" HorizontalOptions="Center"
+                                        BackgroundColor="{AppThemeBinding Light={StaticResource PrimaryContainerLight}, Dark={StaticResource PrimaryContainerDark}}"
+                                        Stroke="{AppThemeBinding Light={StaticResource AccentBorderLight}, Dark={StaticResource AccentBorderDark}}">
+                                    <controls:DuotoneIcon Icon="MusicNote" Size="24"
+                                                          Color="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+                                </Border>
                                 <Label Text="Select a track from the Library or drop an MP3/FLAC file"
                                        FontSize="13.5" FontAttributes="Bold" HorizontalTextAlignment="Center" />
-                                <Label Text="Click 🔍 Search to identify the track and stream Match, Album Art, and Lyrics in the right-hand Sources Inspector."
+                                <Label Text="Click Search to identify the track and stream Match, Album Art, and Lyrics in the right-hand Sources Inspector."
                                        FontSize="12" HorizontalTextAlignment="Center"
                                        TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
                             </VerticalStackLayout>
@@ -568,18 +688,104 @@
                         <VerticalStackLayout IsVisible="{Binding FilePath, Converter={StaticResource StrNotEmpty}}" Spacing="12">
                             <VerticalStackLayout IsVisible="{Binding IsFileMissing, Converter={StaticResource InvBool}}" Spacing="12">
 
-                                <!-- Inline Collapsible File Details & Audio Specs (FR-7) -->
+                                <!-- Inline Collapsible File Details & Audio Specs (FR-7 + Mock C Forensic Spectrogram) -->
                                 <Border IsVisible="{Binding IsTechDetailsExpanded}"
                                         Style="{StaticResource CardBorder}"
                                         Stroke="{AppThemeBinding Light={StaticResource BorderStrongLight}, Dark={StaticResource BorderStrongDark}}"
                                         Padding="12">
-                                    <VerticalStackLayout Spacing="8">
-                                        <Grid ColumnDefinitions="*,Auto">
-                                            <Label Text="FILE DETAILS &amp; AUDIO SPECS" FontSize="11" FontAttributes="Bold"
+                                    <VerticalStackLayout Spacing="10">
+                                        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
+                                            <Label Text="FILE DETAILS &amp; FORENSIC AUDIO QUALITY" FontSize="11" FontAttributes="Bold" VerticalTextAlignment="Center"
                                                    TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
-                                            <Button Grid.Column="1" Text="✕ Close" FontSize="11" Padding="6,2" MinimumHeightRequest="22"
+                                            <controls:DuotoneButton Grid.Column="1" Icon="Chart" IconSize="13" ButtonPadding="7,3" MinimumHeightRequest="24"
+                                                                    ToolTipProperties.Text="Re-analyze audio spectrum"
+                                                                    SemanticProperties.Description="Re-analyze audio spectrum"
+                                                                    IsEnabled="{Binding IsAnalyzingQuality, Converter={StaticResource InvBool}}"
+                                                                    Command="{Binding ReanalyzeQualityCommand}" />
+                                            <Button Grid.Column="2" Text="✕ Close" FontSize="11" Padding="6,2" MinimumHeightRequest="24"
                                                     Style="{StaticResource SubtleButton}" Command="{Binding ToggleTechDetailsCommand}" />
                                         </Grid>
+
+                                        <!-- Analyzing Indicator -->
+                                        <HorizontalStackLayout IsVisible="{Binding IsAnalyzingQuality}" Spacing="8" VerticalOptions="Center">
+                                            <ActivityIndicator IsRunning="{Binding IsAnalyzingQuality}" WidthRequest="14" HeightRequest="14"
+                                                               Color="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+                                            <Label Text="Running FFT spectral quality analysis…" FontSize="11.5"
+                                                   TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                                        </HorizontalStackLayout>
+
+                                        <!-- Mock C Forensic Spectrogram & Verdict Block -->
+                                        <Border IsVisible="{Binding HasQualityResult}"
+                                                StrokeShape="RoundRectangle 8"
+                                                StrokeThickness="1"
+                                                Stroke="{Binding QualityStatus, Converter={StaticResource QualityColor}, ConverterParameter=badgeBorder}"
+                                                BackgroundColor="{Binding QualityStatus, Converter={StaticResource QualityColor}, ConverterParameter=bannerBg}"
+                                                Padding="10">
+                                            <VerticalStackLayout Spacing="8">
+                                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                                    <HorizontalStackLayout Grid.Column="0" Spacing="6" VerticalOptions="Center">
+                                                        <Border StrokeShape="RoundRectangle 5"
+                                                                StrokeThickness="1"
+                                                                Stroke="{Binding QualityStatus, Converter={StaticResource QualityColor}, ConverterParameter=badgeBorder}"
+                                                                BackgroundColor="{Binding QualityStatus, Converter={StaticResource QualityColor}, ConverterParameter=badgeBg}"
+                                                                Padding="6,2">
+                                                            <Label Text="{Binding QualityBadgeText}" FontSize="11" FontAttributes="Bold" FontFamily="Consolas"
+                                                                   TextColor="{Binding QualityStatus, Converter={StaticResource QualityColor}, ConverterParameter=badgeText}" />
+                                                        </Border>
+                                                        <Label Text="{Binding QualityVerdictTitle}" FontSize="12.5" FontAttributes="Bold" VerticalTextAlignment="Center" />
+                                                        <Label Text="{Binding QualityProbableSource, StringFormat='· {0}'}" FontSize="11.5" VerticalTextAlignment="Center"
+                                                               LineBreakMode="TailTruncation"
+                                                               TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                                                    </HorizontalStackLayout>
+                                                    <Label Grid.Column="1" FontSize="11" FontFamily="Consolas" VerticalTextAlignment="Center"
+                                                           Text="{Binding QualityConfidence, StringFormat='{0}% conf.'}"
+                                                           TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                                                </Grid>
+
+                                                <!-- Interactive Spectrum Roll-Off Chart (0–22 kHz) -->
+                                                <Border StrokeShape="RoundRectangle 6"
+                                                        StrokeThickness="1"
+                                                        Stroke="{AppThemeBinding Light={StaticResource BorderLight}, Dark={StaticResource BorderDark}}"
+                                                        BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceLight}, Dark={StaticResource SurfaceDark}}"
+                                                        Padding="8,6">
+                                                    <VerticalStackLayout Spacing="4">
+                                                        <Grid ColumnDefinitions="*,Auto">
+                                                            <Label Text="Average Frequency Spectrum (0 – 22 kHz)" FontSize="10.5" FontAttributes="Bold"
+                                                                   TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                                                            <Label Grid.Column="1" FontSize="10.5" FontFamily="Consolas" FontAttributes="Bold"
+                                                                   Text="{Binding QualityCutoffKhz, StringFormat='Cutoff: {0:F1} kHz'}"
+                                                                   TextColor="{Binding QualityStatus, Converter={StaticResource QualityColor}, ConverterParameter=badgeText}" />
+                                                        </Grid>
+                                                        <controls:SpectrumChartView SpectrumDb="{Binding QualitySpectrumDb}"
+                                                                                    CutoffKhz="{Binding QualityCutoffKhz}"
+                                                                                    NyquistKhz="{Binding QualityNyquistKhz}"
+                                                                                    QualityStatus="{Binding QualityStatus}"
+                                                                                    HeightRequest="124" />
+                                                    </VerticalStackLayout>
+                                                </Border>
+
+                                                <!-- Plain-English Flag Reason -->
+                                                <Label Text="{Binding QualityReason}" FontSize="12" LineBreakMode="WordWrap" />
+
+                                                <!-- Diagnostic Tags -->
+                                                <FlexLayout Wrap="Wrap" AlignItems="Center" BindableLayout.ItemsSource="{Binding QualityDiagnosticTags}">
+                                                    <BindableLayout.ItemTemplate>
+                                                        <DataTemplate x:DataType="vm:QualityDiagnosticTagItem">
+                                                            <Border Margin="0,0,5,4"
+                                                                    StrokeShape="RoundRectangle 5"
+                                                                    StrokeThickness="1"
+                                                                    Stroke="{Binding Status, Converter={StaticResource QualityColor}, ConverterParameter=badgeBorder}"
+                                                                    BackgroundColor="{Binding Status, Converter={StaticResource QualityColor}, ConverterParameter=badgeBg}"
+                                                                    Padding="6,2">
+                                                                <Label Text="{Binding Text}" FontSize="10.5" FontFamily="Consolas"
+                                                                       TextColor="{Binding Status, Converter={StaticResource QualityColor}, ConverterParameter=badgeText}" />
+                                                            </Border>
+                                                        </DataTemplate>
+                                                    </BindableLayout.ItemTemplate>
+                                                </FlexLayout>
+                                            </VerticalStackLayout>
+                                        </Border>
+
                                         <Label Text="{Binding CurrentFileFullPath}" FontSize="11" FontFamily="Consolas" LineBreakMode="MiddleTruncation"
                                                TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
                                         <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto" ColumnSpacing="14" RowSpacing="4">
@@ -951,27 +1157,27 @@
 
                         <!-- Destination Pill + Gated Save Button -->
                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                            <Button Grid.Column="0" HorizontalOptions="Start"
-                                    Text="{Binding DestinationPillText}"
-                                    FontSize="11.5" Padding="10,5" MinimumHeightRequest="30"
-                                    Style="{StaticResource SecondaryButton}"
-                                    IsEnabled="{Binding IsSaving, Converter={StaticResource InvBool}}"
-                                    Command="{Binding PickDestinationCommand}" />
-                            <Button Grid.Column="1"
-                                    Text="{Binding DesktopSaveButtonText}"
-                                    FontSize="12" Padding="14,5" MinimumHeightRequest="30"
-                                    Style="{StaticResource SecondaryButton}"
-                                    IsEnabled="{Binding CanSaveChanges}"
-                                    Command="{Binding SaveChangesCommand}">
-                                <Button.Triggers>
-                                    <DataTrigger TargetType="Button" Binding="{Binding CanSaveChanges}" Value="True">
-                                        <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
-                                        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource OnPrimaryLight}, Dark={StaticResource OnPrimaryDark}}" />
-                                        <Setter Property="BorderWidth" Value="0" />
+                            <controls:DuotoneButton Grid.Column="0" HorizontalOptions="Start"
+                                                    Icon="Folder" IconSize="13.5"
+                                                    Text="{Binding DestinationPillText}"
+                                                    FontSize="11.5" ButtonPadding="10,5" MinimumHeightRequest="30"
+                                                    Variant="Secondary"
+                                                    IsEnabled="{Binding IsSaving, Converter={StaticResource InvBool}}"
+                                                    Command="{Binding ChooseDestinationCommand}" />
+                            <controls:DuotoneButton Grid.Column="1"
+                                                    Icon="Save" IconSize="13.5"
+                                                    Text="{Binding DesktopSaveButtonText}"
+                                                    FontSize="12" ButtonPadding="14,5" MinimumHeightRequest="30"
+                                                    Variant="Secondary"
+                                                    IsEnabled="{Binding CanSaveChanges}"
+                                                    Command="{Binding SaveChangesCommand}">
+                                <controls:DuotoneButton.Triggers>
+                                    <DataTrigger TargetType="controls:DuotoneButton" Binding="{Binding CanSaveChanges}" Value="True">
+                                        <Setter Property="Variant" Value="Primary" />
                                         <Setter Property="FontAttributes" Value="Bold" />
                                     </DataTrigger>
-                                </Button.Triggers>
-                            </Button>
+                                </controls:DuotoneButton.Triggers>
+                            </controls:DuotoneButton>
                         </Grid>
                     </VerticalStackLayout>
                 </Border>
@@ -994,6 +1200,14 @@
                             <!-- Match Tab -->
                             <Grid Grid.Column="0" RowDefinitions="*,2">
                                 <HorizontalStackLayout HorizontalOptions="Center" VerticalOptions="Center" Spacing="5" Padding="4,9">
+                                    <controls:DuotoneIcon Icon="Fingerprint" Size="13.5"
+                                                          Color="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}">
+                                        <controls:DuotoneIcon.Triggers>
+                                            <DataTrigger TargetType="controls:DuotoneIcon" Binding="{Binding IsMatchTabActive}" Value="True">
+                                                <Setter Property="Color" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+                                            </DataTrigger>
+                                        </controls:DuotoneIcon.Triggers>
+                                    </controls:DuotoneIcon>
                                     <Label Text="Match" FontSize="12" FontAttributes="Bold"
                                            TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}">
                                         <Label.Triggers>
@@ -1018,6 +1232,14 @@
                             <!-- Art Tab -->
                             <Grid Grid.Column="1" RowDefinitions="*,2">
                                 <HorizontalStackLayout HorizontalOptions="Center" VerticalOptions="Center" Spacing="5" Padding="4,9">
+                                    <controls:DuotoneIcon Icon="Image" Size="13.5"
+                                                          Color="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}">
+                                        <controls:DuotoneIcon.Triggers>
+                                            <DataTrigger TargetType="controls:DuotoneIcon" Binding="{Binding IsArtTabActive}" Value="True">
+                                                <Setter Property="Color" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+                                            </DataTrigger>
+                                        </controls:DuotoneIcon.Triggers>
+                                    </controls:DuotoneIcon>
                                     <Label Text="Art" FontSize="12" FontAttributes="Bold"
                                            TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}">
                                         <Label.Triggers>
@@ -1042,6 +1264,14 @@
                             <!-- Lyrics Tab -->
                             <Grid Grid.Column="2" RowDefinitions="*,2">
                                 <HorizontalStackLayout HorizontalOptions="Center" VerticalOptions="Center" Spacing="5" Padding="4,9">
+                                    <controls:DuotoneIcon Icon="Lyrics" Size="13.5"
+                                                          Color="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}">
+                                        <controls:DuotoneIcon.Triggers>
+                                            <DataTrigger TargetType="controls:DuotoneIcon" Binding="{Binding IsLyricsTabActive}" Value="True">
+                                                <Setter Property="Color" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+                                            </DataTrigger>
+                                        </controls:DuotoneIcon.Triggers>
+                                    </controls:DuotoneIcon>
                                     <Label Text="Lyrics" FontSize="12" FontAttributes="Bold"
                                            TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}">
                                         <Label.Triggers>
@@ -1070,8 +1300,8 @@
                         <VerticalStackLayout Padding="10" Spacing="10">
                             <!-- Top Action Bar -->
                             <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="6">
-                                <Button Grid.Column="0" Text="{Binding MatchSearchButtonText}" FontSize="11.5" Padding="9,4" MinimumHeightRequest="28"
-                                        Command="{Binding RunUnifiedSearchCommand}" />
+                                <controls:DuotoneButton Grid.Column="0" Icon="Fingerprint" IconSize="13.5" Text="{Binding MatchSearchButtonText}" Variant="Primary" FontSize="11.5" ButtonPadding="9,4" MinimumHeightRequest="28"
+                                                        Command="{Binding RunUnifiedSearchCommand}" />
                                 <Button Grid.Column="1" Text="Manual" FontSize="11.5" Padding="8,4" MinimumHeightRequest="28"
                                         Style="{StaticResource SecondaryButton}" Command="{Binding ToggleManualMatchCommand}" />
                                 <Button Grid.Column="3" FontSize="11" FontFamily="Consolas" Padding="8,3" MinimumHeightRequest="26"
@@ -1121,8 +1351,13 @@
                                     BackgroundColor="{AppThemeBinding Light={StaticResource ControlSurfaceLight}, Dark={StaticResource ControlSurfaceDark}}"
                                     Stroke="{AppThemeBinding Light={StaticResource BorderLight}, Dark={StaticResource BorderDark}}"
                                     StrokeThickness="1" StrokeShape="RoundRectangle 8" Padding="18,16">
-                                <VerticalStackLayout Spacing="6" HorizontalOptions="Center">
-                                    <Label Text="🎯" FontSize="22" HorizontalTextAlignment="Center" />
+                                <VerticalStackLayout Spacing="8" HorizontalOptions="Center">
+                                    <Border WidthRequest="44" HeightRequest="44" StrokeShape="RoundRectangle 11" StrokeThickness="1" HorizontalOptions="Center"
+                                            BackgroundColor="{AppThemeBinding Light={StaticResource PrimaryContainerLight}, Dark={StaticResource PrimaryContainerDark}}"
+                                            Stroke="{AppThemeBinding Light={StaticResource AccentBorderLight}, Dark={StaticResource AccentBorderDark}}">
+                                        <controls:DuotoneIcon Icon="Fingerprint" Size="22"
+                                                              Color="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+                                    </Border>
                                     <Label Text="Inline Sources Inspector" FontSize="12.5" FontAttributes="Bold" HorizontalTextAlignment="Center" />
                                     <Label Text="Click Search to fingerprint the first 120s via AcoustID, identify releases, and stream Art &amp; Lyrics in parallel."
                                            FontSize="11.5" HorizontalTextAlignment="Center"
@@ -1468,15 +1703,28 @@
                                                         <Label Text="{Binding PreviewSnippet}" FontSize="11" MaxLines="2" LineBreakMode="TailTruncation"
                                                                TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
                                                     </VerticalStackLayout>
-                                                    <Button IsVisible="{Binding HasSuggestedOffset}"
-                                                            Text="{Binding SuggestedOffsetButtonText}"
-                                                            HorizontalOptions="Start"
-                                                            FontSize="10.5"
-                                                            Padding="8,3"
-                                                            MinimumHeightRequest="24"
-                                                            Margin="0,3,0,0"
-                                                            Command="{Binding Source={RelativeSource AncestorType={x:Type vm:SourcesInspectorViewModel}}, Path=PreviewCandidateWithSuggestedOffsetCommand}"
-                                                            CommandParameter="{Binding .}" />
+                                                    <FlexLayout IsVisible="{Binding IsTimeSynced}"
+                                                                Wrap="Wrap"
+                                                                JustifyContent="Start"
+                                                                AlignItems="Center"
+                                                                Margin="0,3,0,0">
+                                                        <Button Text="▶ Preview"
+                                                                Style="{StaticResource SecondaryButton}"
+                                                                FontSize="10.5"
+                                                                Padding="8,3"
+                                                                MinimumHeightRequest="24"
+                                                                Margin="0,0,6,2"
+                                                                Command="{Binding Source={RelativeSource AncestorType={x:Type vm:SourcesInspectorViewModel}}, Path=PreviewSyncedCandidateCommand}"
+                                                                CommandParameter="{Binding .}" />
+                                                        <Button IsVisible="{Binding HasSuggestedOffset}"
+                                                                Text="{Binding SuggestedOffsetButtonText}"
+                                                                FontSize="10.5"
+                                                                Padding="8,3"
+                                                                MinimumHeightRequest="24"
+                                                                Margin="0,0,0,2"
+                                                                Command="{Binding Source={RelativeSource AncestorType={x:Type vm:SourcesInspectorViewModel}}, Path=PreviewCandidateWithSuggestedOffsetCommand}"
+                                                                CommandParameter="{Binding .}" />
+                                                    </FlexLayout>
                                                 </VerticalStackLayout>
                                             </Border>
                                         </DataTemplate>
@@ -1771,16 +2019,36 @@
                                     SelectionChanged="OnCommandPaletteItemSelected">
                         <CollectionView.ItemTemplate>
                             <DataTemplate>
-                                <Grid ColumnDefinitions="*,Auto" Padding="10,7" ColumnSpacing="10">
-                                    <Label Grid.Column="0" Text="{Binding Title}" FontSize="12.5" VerticalTextAlignment="Center" />
-                                    <Border Grid.Column="1" IsVisible="{Binding HasShortcut}"
-                                            BackgroundColor="{AppThemeBinding Light={StaticResource Surface2Light}, Dark={StaticResource Surface2Dark}}"
-                                            Stroke="{AppThemeBinding Light={StaticResource BorderStrongLight}, Dark={StaticResource BorderStrongDark}}"
-                                            StrokeThickness="1" StrokeShape="RoundRectangle 4" Padding="6,1">
-                                        <Label Text="{Binding Shortcut}" FontSize="10.5" FontFamily="Consolas"
-                                               TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
-                                    </Border>
-                                </Grid>
+                                <Border Padding="10,7"
+                                        StrokeThickness="0"
+                                        StrokeShape="RoundRectangle 6"
+                                        BackgroundColor="Transparent">
+                                    <VisualStateManager.VisualStateGroups>
+                                        <VisualStateGroup Name="CommonStates">
+                                            <VisualState Name="Normal" />
+                                            <VisualState Name="PointerOver">
+                                                <VisualState.Setters>
+                                                    <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource HoverLight}, Dark={StaticResource HoverDark}}" />
+                                                </VisualState.Setters>
+                                            </VisualState>
+                                            <VisualState Name="Selected">
+                                                <VisualState.Setters>
+                                                    <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource PrimaryContainerLight}, Dark={StaticResource PrimaryContainerDark}}" />
+                                                </VisualState.Setters>
+                                            </VisualState>
+                                        </VisualStateGroup>
+                                    </VisualStateManager.VisualStateGroups>
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                                        <Label Grid.Column="0" Text="{Binding Title}" FontSize="12.5" VerticalTextAlignment="Center" />
+                                        <Border Grid.Column="1" IsVisible="{Binding HasShortcut}"
+                                                BackgroundColor="{AppThemeBinding Light={StaticResource Surface2Light}, Dark={StaticResource Surface2Dark}}"
+                                                Stroke="{AppThemeBinding Light={StaticResource BorderStrongLight}, Dark={StaticResource BorderStrongDark}}"
+                                                StrokeThickness="1" StrokeShape="RoundRectangle 4" Padding="6,1">
+                                            <Label Text="{Binding Shortcut}" FontSize="10.5" FontFamily="Consolas"
+                                                   TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                                        </Border>
+                                    </Grid>
+                                </Border>
                             </DataTemplate>
                         </CollectionView.ItemTemplate>
                     </CollectionView>

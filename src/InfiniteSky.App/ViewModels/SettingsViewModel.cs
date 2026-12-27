@@ -54,6 +54,7 @@ public partial class SettingsViewModel : ObservableObject
         "Replace with -"
     };
 
+    [ObservableProperty] private string _selectedThemeOption = AppThemeHelper.DefaultPreference.ToString();
     [ObservableProperty] private string _selectedTagSeparator = "/";
     [ObservableProperty] private int _selectedInvalidCharStrategyIndex;
     [ObservableProperty] private string _statusMessage = string.Empty;
@@ -106,6 +107,10 @@ public partial class SettingsViewModel : ObservableObject
             foreach (var r in _settings.SmartFolderRules)
                 SmartFolderRules.Add(r);
 
+            var resolvedTheme = AppThemeHelper.Resolve(_settings.ThemePreference);
+            SelectedThemeOption = resolvedTheme.ToString();
+            AppThemeHelper.Apply(resolvedTheme);
+
             SelectedTagSeparator = TagSeparatorOptions.Contains(_settings.TagSeparator)
                 ? _settings.TagSeparator
                 : "/";
@@ -115,6 +120,23 @@ public partial class SettingsViewModel : ObservableObject
         {
             _isLoading = false;
         }
+    }
+
+    [RelayCommand]
+    private async Task SelectThemeOptionAsync(string? option)
+    {
+        if (string.IsNullOrWhiteSpace(option) ||
+            !Enum.TryParse<AppThemePreference>(option, ignoreCase: true, out var parsed))
+        {
+            return;
+        }
+
+        SelectedThemeOption = parsed.ToString();
+        AppThemeHelper.Apply(parsed);
+
+        if (_isLoading) return;
+        _settings.ThemePreference = parsed;
+        await _settingsService.SaveAsync(_settings);
     }
 
     partial void OnSelectedTagSeparatorChanged(string value)

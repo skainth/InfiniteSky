@@ -17,7 +17,7 @@ public partial class EditMetadataPage : ContentPage
     private readonly SourcesInspectorViewModel _sourcesViewModel;
     private Window? _attachedWindow;
     private SheetDetent _sheetDetent = SheetDetent.Collapsed;
-    private bool _isUpdatingSyncSlider;
+    private MobileSourcesSheetBodyView? _sheetBodyView;
     private CancellationTokenSource? _toastCts;
 
 #if ANDROID
@@ -57,6 +57,12 @@ public partial class EditMetadataPage : ContentPage
 #if ANDROID
         AttachAndroidKeyboardListener();
 #endif
+    }
+
+    protected override void OnNavigatedTo(NavigatedToEventArgs args)
+    {
+        base.OnNavigatedTo(args);
+        _ = _viewModel.BeginPendingLoadAsync();
     }
 
     protected override void OnDisappearing()
@@ -145,6 +151,21 @@ public partial class EditMetadataPage : ContentPage
         }
     }
 
+    private void EnsureSheetBodyLoaded()
+    {
+        if (_sheetBodyView != null)
+            return;
+
+        _sheetBodyView = new MobileSourcesSheetBodyView
+        {
+            BindingContext = _sourcesViewModel
+        };
+        _sheetBodyView.SyncSliderUserChanged += (_, val) => _sourcesViewModel.ApplySyncSliderFromUser(val);
+        _sheetBodyView.LightboxRequested += OnOpenLightboxRequested;
+        _sheetBodyView.UpdateSyncSlider(_sourcesViewModel.SyncSliderValue);
+        SheetBodyHost.Content = _sheetBodyView;
+    }
+
     private void ApplySheetDetent(SheetDetent detent)
     {
         _sheetDetent = detent;
@@ -155,17 +176,19 @@ public partial class EditMetadataPage : ContentPage
         {
             case SheetDetent.Collapsed:
                 PeekingSourcesSheet.HeightRequest = 46;
-                SheetBodyContainer.IsVisible = false;
+                SheetBodyHost.IsVisible = false;
                 SheetDetentButton.Text = "▲";
                 break;
             case SheetDetent.Half:
+                EnsureSheetBodyLoaded();
                 PeekingSourcesSheet.HeightRequest = Math.Max(300, viewportHeight * 0.54);
-                SheetBodyContainer.IsVisible = true;
+                SheetBodyHost.IsVisible = true;
                 SheetDetentButton.Text = "▼";
                 break;
             case SheetDetent.Full:
+                EnsureSheetBodyLoaded();
                 PeekingSourcesSheet.HeightRequest = Math.Max(420, viewportHeight * 0.90);
-                SheetBodyContainer.IsVisible = true;
+                SheetBodyHost.IsVisible = true;
                 SheetDetentButton.Text = "▼";
                 break;
         }
@@ -173,35 +196,21 @@ public partial class EditMetadataPage : ContentPage
 
     private void OnSourcesPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(SourcesInspectorViewModel.SyncSliderValue))
+        if (e.PropertyName == nameof(SourcesInspectorViewModel.SyncSliderValue) && _sheetBodyView != null)
         {
             MainThread.BeginInvokeOnMainThread(() =>
             {
-                _isUpdatingSyncSlider = true;
-                try
-                {
-                    MobileSyncSlider.Value = _sourcesViewModel.SyncSliderValue;
-                }
-                finally
-                {
-                    _isUpdatingSyncSlider = false;
-                }
+                _sheetBodyView?.UpdateSyncSlider(_sourcesViewModel.SyncSliderValue);
             });
         }
     }
 
-    private void OnMobileSyncSliderValueChanged(object? sender, ValueChangedEventArgs e)
-    {
-        if (_isUpdatingSyncSlider) return;
-        _sourcesViewModel.ApplySyncSliderFromUser(e.NewValue);
-    }
-
     private void OnScrollSyncLineRequested(object? sender, int index)
     {
-        if (index < 0 || index >= _sourcesViewModel.SyncLines.Count) return;
+        if (_sheetBodyView == null || index < 0 || index >= _sourcesViewModel.SyncLines.Count) return;
         MainThread.BeginInvokeOnMainThread(() =>
         {
-            MobileSyncLinesCollection.ScrollTo(index, position: ScrollToPosition.Center, animate: true);
+            _sheetBodyView?.ScrollToSyncLine(index);
         });
     }
 
@@ -279,13 +288,13 @@ public partial class EditMetadataPage : ContentPage
         return base.OnBackButtonPressed();
     }
 
-    private async void OnOpenLightboxClicked(object? sender, EventArgs e)
+    private async void OnOpenLightboxRequested(object? sender, ArtCandidateDisplayItem? clicked)
     {
         if (_viewModel.ArtCandidates.Count == 0)
             return;
 
         int initialIndex = 0;
-        if (sender is Button btn && btn.CommandParameter is ArtCandidateDisplayItem clicked)
+        if (clicked != null)
         {
             var idx = _viewModel.ArtCandidates.IndexOf(clicked);
             if (idx >= 0) initialIndex = idx;

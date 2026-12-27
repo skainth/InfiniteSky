@@ -38,8 +38,8 @@
                                 </LinearGradientBrush>
                             </Border.Background>
                             <Grid>
-                                <Label Text="♪" FontSize="56" TextColor="#E0E7FF" HorizontalTextAlignment="Center" VerticalTextAlignment="Center"
-                                       IsVisible="{Binding HasAlbumArt, Converter={StaticResource InvBool}}" />
+                                <controls:DuotoneIcon Icon="MusicNote" Size="54" Color="#E0E7FF"
+                                                      IsVisible="{Binding HasAlbumArt, Converter={StaticResource InvBool}}" />
                                 <Image Source="{Binding AlbumArtImage}"
                                        Aspect="AspectFit"
                                        IsVisible="{Binding HasAlbumArt}">

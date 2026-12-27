@@ -28,6 +28,8 @@ public partial class FileDetailsViewModel : ObservableObject, IQueryAttributable
     private LrcDocument? _lrcDocument;
     private int _lastActiveLineIndex = -1;
     private bool _isSubscribed;
+    private int _tintVersion;
+    private string? _pendingNavigationPath;
 
     public IAudioPlaybackService PlaybackService => _playbackService;
 
@@ -102,18 +104,74 @@ public partial class FileDetailsViewModel : ObservableObject, IQueryAttributable
 
     private void ApplyArtworkTint(byte[]? imageBytes)
     {
+        var version = Interlocked.Increment(ref _tintVersion);
         var isDark = Application.Current?.RequestedTheme == AppTheme.Dark;
-        var palette = _artworkVisuals.ExtractTintPalette(imageBytes, isDark);
-        ArtworkAccentColor = palette.AccentColor;
-        HeaderTintBackground = palette.CardTintBackground;
-        HeaderTintBorder = palette.CardTintBorder;
+        if (imageBytes == null || imageBytes.Length == 0)
+        {
+            var fallback = _artworkVisuals.ExtractTintPalette(null, isDark);
+            ArtworkAccentColor = fallback.AccentColor;
+            HeaderTintBackground = fallback.CardTintBackground;
+            HeaderTintBorder = fallback.CardTintBorder;
+            return;
+        }
+
+        _ = Task.Run(() => _artworkVisuals.ExtractTintPalette(imageBytes, isDark))
+            .ContinueWith(t =>
+            {
+                if (!t.IsCompletedSuccessfully || Volatile.Read(ref _tintVersion) != version)
+                    return;
+
+                var palette = t.Result;
+                MainThread.BeginInvokeOnMainThread(() =>
+                {
+                    if (Volatile.Read(ref _tintVersion) != version)
+                        return;
+                    ArtworkAccentColor = palette.AccentColor;
+                    HeaderTintBackground = palette.CardTintBackground;
+                    HeaderTintBorder = palette.CardTintBorder;
+                });
+            }, TaskScheduler.Default);
     }
 
     public void ApplyQueryAttributes(IDictionary<string, object> query)
     {
+        if (query.TryGetValue("Track", out var trackObj) && trackObj is TrackItem track)
+        {
+            PrepopulateFromTrackItem(track);
+        }
+
         if (query.TryGetValue("FilePath", out var pathObj) && pathObj is string path && !string.IsNullOrWhiteSpace(path))
         {
-            _ = LoadFileAsync(path);
+            _pendingNavigationPath = path;
+        }
+    }
+
+    public Task BeginPendingLoadAsync()
+    {
+        var path = _pendingNavigationPath;
+        if (string.IsNullOrWhiteSpace(path))
+            return Task.CompletedTask;
+
+        _pendingNavigationPath = null;
+        return LoadFileAsync(path);
+    }
+
+    private void PrepopulateFromTrackItem(TrackItem track)
+    {
+        FilePath = track.FilePath;
+        FileName = track.FileName;
+        FolderPath = track.FolderPath;
+        TitleDisplay = string.IsNullOrWhiteSpace(track.Title) ? track.FileName : track.Title;
+        ArtistsDisplay = string.IsNullOrWhiteSpace(track.Artists) ? "Unknown Artist" : track.Artists;
+        AlbumDisplay = string.IsNullOrWhiteSpace(track.Album) ? "—" : track.Album;
+        FileSizeBytes = track.FileSizeBytes;
+        FormatDisplay = track.Format == AudioFormat.Flac ? "FLAC" : "MP3";
+        BitrateDisplay = track.BitrateKbps > 0 ? $"{track.BitrateKbps} kbps" : "—";
+
+        if (track.HasThumbnail && !string.IsNullOrWhiteSpace(track.ThumbnailPath) && File.Exists(track.ThumbnailPath))
+        {
+            HasAlbumArt = true;
+            AlbumArtImage = ImageSource.FromFile(track.ThumbnailPath);
         }
     }
 
@@ -218,11 +276,23 @@ public partial class FileDetailsViewModel : ObservableObject, IQueryAttributable
                 : $"{tech.Duration.Minutes:D2}:{tech.Duration.Seconds:D2}";
             EncoderDisplay = string.IsNullOrWhiteSpace(tech.EncoderInfo) ? "—" : tech.EncoderInfo;
 
-            await _playbackService.LoadAsync(path, tech.Duration);
+            _ = PreloadPlaybackAsync(path, tech.Duration);
         }
         finally
         {
             IsBusy = false;
+        }
+    }
+
+    private async Task PreloadPlaybackAsync(string path, TimeSpan duration)
+    {
+        try
+        {
+            await _playbackService.LoadAsync(path, duration);
+        }
+        catch
+        {
+            // Playback preload is best-effort; user tap will retry if needed.
         }
     }
 

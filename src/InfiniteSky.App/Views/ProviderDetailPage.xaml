@@ -2,6 +2,7 @@
 <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:vm="clr-namespace:InfiniteSky.App.ViewModels"
+             xmlns:controls="clr-namespace:InfiniteSky.App.Views.Controls"
              xmlns:conv="clr-namespace:InfiniteSky.App.Converters"
              x:Class="InfiniteSky.App.Views.ProviderDetailPage"
              x:DataType="vm:ProviderDetailViewModel"
@@ -43,10 +44,12 @@
                                Text="{Binding ApiKeyInput}"
                                IsPassword="{Binding IsApiKeyMasked}"
                                Placeholder="Paste your API key" />
-                        <Button Grid.Column="1" Text="👁" WidthRequest="38" Padding="0" Style="{StaticResource SecondaryButton}"
-                                Command="{Binding ToggleApiKeyMaskCommand}" />
-                        <Button Grid.Column="2" Text="📋" WidthRequest="38" Padding="0" Style="{StaticResource SecondaryButton}"
-                                Command="{Binding PasteApiKeyCommand}" />
+                        <controls:DuotoneButton Grid.Column="1" Icon="Eye" IconSize="16" Variant="Secondary" WidthRequest="38" HeightRequest="38" ButtonPadding="0"
+                                                SemanticProperties.Description="Show or hide API key"
+                                                Command="{Binding ToggleApiKeyMaskCommand}" />
+                        <controls:DuotoneButton Grid.Column="2" Icon="Paste" IconSize="16" Variant="Secondary" WidthRequest="38" HeightRequest="38" ButtonPadding="0"
+                                                SemanticProperties.Description="Paste API key from clipboard"
+                                                Command="{Binding PasteApiKeyCommand}" />
                     </Grid>
                     <Label Text="Stored securely in system keystore (Android Keystore / Windows Credential Vault)."
                            FontSize="11"

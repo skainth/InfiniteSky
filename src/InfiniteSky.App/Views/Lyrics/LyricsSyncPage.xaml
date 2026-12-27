@@ -2,6 +2,7 @@
 <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:vm="clr-namespace:InfiniteSky.App.ViewModels.Lyrics"
+             xmlns:controls="clr-namespace:InfiniteSky.App.Views.Controls"
              xmlns:conv="clr-namespace:InfiniteSky.App.Converters"
              x:Class="InfiniteSky.App.Views.Lyrics.LyricsSyncPage"
              x:DataType="vm:LyricsSyncViewModel"
@@ -111,11 +112,12 @@
                                                 </Label.Triggers>
                                             </Label>
 
-                                            <Label Grid.Column="2"
-                                                   Text="🎯"
-                                                   FontSize="13"
-                                                   IsVisible="{Binding IsTargetLine}"
-                                                   VerticalOptions="Center" />
+                                            <controls:DuotoneIcon Grid.Column="2"
+                                                                  Icon="Clock"
+                                                                  Size="15"
+                                                                  Color="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}"
+                                                                  IsVisible="{Binding IsTargetLine}"
+                                                                  VerticalOptions="Center" />
                                         </Grid>
                                     </Border>
                                 </Grid>
