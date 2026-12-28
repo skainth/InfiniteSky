@@ -38,6 +38,7 @@ public enum LibraryHealthFilter
 public class TrackItem : INotifyPropertyChanged
 {
     private string? _thumbnailPath;
+    private string _searchMatchedFolderLabel = string.Empty;
     private AudioQualityStatus _qualityStatus = AudioQualityStatus.Unknown;
     private double _qualityCutoffKhz;
     private double _qualityNyquistKhz = 22.05;
@@ -156,6 +157,26 @@ public class TrackItem : INotifyPropertyChanged
     }
 
     public bool HasThumbnail => !string.IsNullOrWhiteSpace(_thumbnailPath);
+
+    /// <summary>
+    /// Relative folder label populated only when a track matched an active search query via its folder path.
+    /// </summary>
+    public string SearchMatchedFolderLabel
+    {
+        get => _searchMatchedFolderLabel;
+        set
+        {
+            var next = value ?? string.Empty;
+            if (string.Equals(_searchMatchedFolderLabel, next, StringComparison.Ordinal))
+                return;
+            _searchMatchedFolderLabel = next;
+            OnPropertyChanged(nameof(SearchMatchedFolderLabel));
+            OnPropertyChanged(nameof(HasSearchMatchedFolderLabel));
+        }
+    }
+
+    public bool HasSearchMatchedFolderLabel => !string.IsNullOrWhiteSpace(_searchMatchedFolderLabel);
+
     public bool NeedsTagging => string.IsNullOrWhiteSpace(Title) || string.IsNullOrWhiteSpace(Artists);
     public bool HasRegularLyricsOnly => HasLyrics && !HasSyncedLyrics;
     public bool HasQualityResult => QualityStatus != AudioQualityStatus.Unknown;

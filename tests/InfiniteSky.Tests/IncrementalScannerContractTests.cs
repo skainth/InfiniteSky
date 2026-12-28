@@ -786,4 +786,149 @@ public class IncrementalScannerContractTests
         Assert.Equal("Hotel California.mp3", refreshed!.FileName);
         Assert.Equal(Path.GetFullPath(titleCasePath), refreshed.FilePath);
     }
+
+    [Fact]
+    public async Task QueryTracksAsync_SearchMatchesFilePathFolderAndFileNameCaseInsensitively()
+    {
+        using var temp = new TempTestDirectory("SearchPathAndFileName");
+        string dataDir = temp.Combine("appdata");
+        string musicDir = temp.Combine("music");
+
+        string newFolderTrack = TestAudioFileGenerator.CreateMinimalMp3(
+            Path.Combine(musicDir, "new Folder", "Nightcall_Master.mp3"));
+        string nestedTrack = TestAudioFileGenerator.CreateMinimalFlac(
+            Path.Combine(musicDir, "Archive", "New Folder", "02 - Midnight City.flac"));
+        string otherTrack = TestAudioFileGenerator.CreateMinimalMp3(
+            Path.Combine(musicDir, "Rock Classics", "Bohemian Rhapsody.mp3"));
+
+        var settingsService = TestServiceFactory.TryCreateSettingsService(dataDir);
+        var scanner = TestServiceFactory.TryCreateLibraryScanner(dataDir, settingsService);
+        if (settingsService == null || scanner == null) return;
+
+        var settings = await settingsService.LoadAsync();
+        settings.SourceFolders.Add(new SourceFolderConfig { Path = musicDir, IsAccessible = true });
+        await settingsService.SaveAsync(settings);
+
+        var scan = await scanner.ScanAllFoldersAsync();
+        Assert.Equal(3, scan.AddedFiles);
+
+        // Case-insensitive folder path substring matches both "new Folder" and "New Folder"
+        var folderMatches = await scanner.QueryTracksAsync(searchQuery: "New folder");
+        Assert.Equal(2, folderMatches.Count);
+        var directMatch = Assert.Single(folderMatches, t => string.Equals(t.FilePath, Path.GetFullPath(newFolderTrack), StringComparison.OrdinalIgnoreCase));
+        Assert.True(directMatch.HasSearchMatchedFolderLabel);
+        Assert.Equal("new Folder", directMatch.SearchMatchedFolderLabel, ignoreCase: true);
+
+        var nestedMatch = Assert.Single(folderMatches, t => string.Equals(t.FilePath, Path.GetFullPath(nestedTrack), StringComparison.OrdinalIgnoreCase));
+        Assert.True(nestedMatch.HasSearchMatchedFolderLabel);
+        Assert.Equal("Archive / New Folder", nestedMatch.SearchMatchedFolderLabel, ignoreCase: true);
+
+        // Cross-separator path search works regardless of '/' vs '\'
+        var slashPathMatch = Assert.Single(await scanner.QueryTracksAsync(searchQuery: "new folder/nightcall"));
+        Assert.Equal("Nightcall_Master.mp3", slashPathMatch.FileName);
+        Assert.True(slashPathMatch.HasSearchMatchedFolderLabel);
+
+        var backslashPathMatch = Assert.Single(await scanner.QueryTracksAsync(searchQuery: @"archive\new folder"));
+        Assert.Equal("02 - Midnight City.flac", backslashPathMatch.FileName);
+
+        // Case-insensitive filename search still works and does NOT show folder hint
+        var fileNameMatch = Assert.Single(await scanner.QueryTracksAsync(searchQuery: "BOHEMIAN RHAPSODY"));
+        Assert.Equal(Path.GetFullPath(otherTrack), fileNameMatch.FilePath);
+        Assert.False(fileNameMatch.HasSearchMatchedFolderLabel);
+        Assert.Equal(string.Empty, fileNameMatch.SearchMatchedFolderLabel);
+    }
+
+    [Fact]
+    public async Task QueryTracksAsync_SearchIsAccentAndPunctuationTolerant()
+    {
+        using var temp = new TempTestDirectory("SearchAccentPunctuation");
+        string dataDir = temp.Combine("appdata");
+        string musicDir = temp.Combine("music");
+
+        string beyoncePath = TestAudioFileGenerator.CreateMinimalMp3(
+            Path.Combine(musicDir, "Beyoncé - Halo.mp3"));
+        string acdcPath = TestAudioFileGenerator.CreateMinimalMp3(
+            Path.Combine(musicDir, "AC-DC - Back in Black.mp3"));
+        string underscoreFolderPath = TestAudioFileGenerator.CreateMinimalFlac(
+            Path.Combine(musicDir, "New_Folder", "Sigur Rós - Hoppípolla.flac"));
+
+        var tagService = TestServiceFactory.TryCreateTagService();
+        if (tagService != null)
+        {
+            tagService.WriteMetadata(beyoncePath, new TrackMetadata
+            {
+                Title = "Halo",
+                Artists = new List<string> { "Beyoncé" }
+            });
+            tagService.WriteMetadata(acdcPath, new TrackMetadata
+            {
+                Title = "Back in Black",
+                Artists = new List<string> { "AC/DC" }
+            });
+            tagService.WriteMetadata(underscoreFolderPath, new TrackMetadata
+            {
+                Title = "Hoppípolla",
+                Artists = new List<string> { "Sigur Rós" }
+            });
+        }
+
+        var settingsService = TestServiceFactory.TryCreateSettingsService(dataDir);
+        var scanner = TestServiceFactory.TryCreateLibraryScanner(dataDir, settingsService);
+        if (settingsService == null || scanner == null) return;
+
+        var settings = await settingsService.LoadAsync();
+        settings.SourceFolders.Add(new SourceFolderConfig { Path = musicDir, IsAccessible = true });
+        await settingsService.SaveAsync(settings);
+
+        await scanner.ScanAllFoldersAsync();
+
+        var beyonceMatch = Assert.Single(await scanner.QueryTracksAsync(searchQuery: "beyonce"));
+        Assert.Equal(Path.GetFullPath(beyoncePath), beyonceMatch.FilePath);
+
+        var acdcMatch = Assert.Single(await scanner.QueryTracksAsync(searchQuery: "acdc"));
+        Assert.Equal(Path.GetFullPath(acdcPath), acdcMatch.FilePath);
+
+        var sigurMatch = Assert.Single(await scanner.QueryTracksAsync(searchQuery: "sigur ros"));
+        Assert.Equal(Path.GetFullPath(underscoreFolderPath), sigurMatch.FilePath);
+
+        var folderPunctMatch = Assert.Single(await scanner.QueryTracksAsync(searchQuery: "new folder"));
+        Assert.Equal(Path.GetFullPath(underscoreFolderPath), folderPunctMatch.FilePath);
+    }
+
+    [Fact]
+    public async Task GetSubfoldersAsync_DiscoversNestedSubfoldersExcludingRootAndPersistsRecentSearches()
+    {
+        using var temp = new TempTestDirectory("SubfoldersAndRecent");
+        string dataDir = temp.Combine("appdata");
+        string musicDir = temp.Combine("music");
+
+        TestAudioFileGenerator.CreateMinimalMp3(Path.Combine(musicDir, "root_track.mp3"));
+        string subA = Path.Combine(musicDir, "New Folder");
+        string subB = Path.Combine(musicDir, "Archive", "2025");
+        TestAudioFileGenerator.CreateMinimalMp3(Path.Combine(subA, "a.mp3"));
+        TestAudioFileGenerator.CreateMinimalFlac(Path.Combine(subB, "b.flac"));
+
+        var settingsService = TestServiceFactory.TryCreateSettingsService(dataDir);
+        var scanner = TestServiceFactory.TryCreateLibraryScanner(dataDir, settingsService);
+        if (settingsService == null || scanner == null) return;
+
+        var settings = await settingsService.LoadAsync();
+        settings.SourceFolders.Add(new SourceFolderConfig { Path = musicDir, IsAccessible = true });
+        settings.RecentSearches = new List<string> { "New folder", "acdc", "new folder", "  " };
+        await settingsService.SaveAsync(settings);
+
+        var reloaded = await settingsService.LoadAsync();
+        Assert.Equal(new[] { "New folder", "acdc" }, reloaded.RecentSearches);
+
+        await scanner.ScanAllFoldersAsync();
+
+        var subfolders = await scanner.GetSubfoldersAsync(musicDir);
+        Assert.Equal(2, subfolders.Count);
+        Assert.Contains(Path.GetFullPath(subA), subfolders);
+        Assert.Contains(Path.GetFullPath(subB), subfolders);
+        Assert.DoesNotContain(Path.GetFullPath(musicDir), subfolders);
+
+        var onlySubA = Assert.Single(await scanner.QueryTracksAsync(sourceFolderFilter: subA));
+        Assert.Equal("a.mp3", onlySubA.FileName);
+    }
 }

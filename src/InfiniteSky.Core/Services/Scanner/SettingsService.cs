@@ -458,6 +458,13 @@ public class SettingsService : ISettingsService
         settings.DestinationFolders ??= new List<DestinationFolderConfig>();
         settings.SmartFolderRules ??= new List<SmartFolderRule>();
         settings.Providers ??= new List<ProviderConfig>();
+        settings.RecentSearches ??= new List<string>();
+        settings.RecentSearches = settings.RecentSearches
+            .Where(s => !string.IsNullOrWhiteSpace(s))
+            .Select(s => s.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Take(8)
+            .ToList();
 
         var defaults = CreateDefaultProviders();
         if (settings.Providers.Count == 0)

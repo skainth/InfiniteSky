@@ -95,6 +95,7 @@ public class AppSettings
     public List<DestinationFolderConfig> DestinationFolders { get; set; } = new();
     public List<SmartFolderRule> SmartFolderRules { get; set; } = new();
     public List<ProviderConfig> Providers { get; set; } = new();
+    public List<string> RecentSearches { get; set; } = new();
 }
 
 public enum FileCollisionAction

@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.Globalization;
+using System.Text;
 using System.Text.RegularExpressions;
 using InfiniteSky.Core.Interfaces;
 using InfiniteSky.Core.Models;
@@ -487,15 +489,16 @@ public class LibraryScannerService : ILibraryScanner
             _ => filtered
         };
 
+        string? foldedNeedle = null;
+        string? normalizedPathNeedle = null;
+        string? alphaNumNeedle = null;
         if (!string.IsNullOrWhiteSpace(searchQuery))
         {
             var needle = searchQuery.Trim();
-            filtered = filtered.Where(r =>
-                r.FileName.Contains(needle, StringComparison.OrdinalIgnoreCase) ||
-                r.Title.Contains(needle, StringComparison.OrdinalIgnoreCase) ||
-                r.Artists.Contains(needle, StringComparison.OrdinalIgnoreCase) ||
-                r.Album.Contains(needle, StringComparison.OrdinalIgnoreCase) ||
-                r.Genre.Contains(needle, StringComparison.OrdinalIgnoreCase));
+            foldedNeedle = FoldDiacritics(needle);
+            normalizedPathNeedle = FoldDiacritics(needle.Replace('\\', '/'));
+            alphaNumNeedle = FoldAlphaNumeric(foldedNeedle);
+            filtered = filtered.Where(r => MatchesSearchQuery(r, foldedNeedle, normalizedPathNeedle, alphaNumNeedle));
         }
 
         var sorted = sortOrder switch
@@ -523,10 +526,226 @@ public class LibraryScannerService : ILibraryScanner
         foreach (var rec in sorted)
         {
             var (isAccessible, isReadOnly) = ResolveFolderFlags(rec.SourceFolderPath, folderMap);
-            items.Add(rec.ToTrackItem(isAccessible, isReadOnly));
+            var item = rec.ToTrackItem(isAccessible, isReadOnly);
+            if (foldedNeedle != null &&
+                normalizedPathNeedle != null &&
+                alphaNumNeedle != null &&
+                !MatchesMetadataOrFileName(rec, foldedNeedle, alphaNumNeedle) &&
+                MatchesPath(rec, normalizedPathNeedle, alphaNumNeedle))
+            {
+                item.SearchMatchedFolderLabel = ComputeRelativeFolderDisplay(rec.FolderPath, rec.SourceFolderPath);
+            }
+            items.Add(item);
         }
 
         return items;
+    }
+
+    public async Task<List<string>> GetSubfoldersAsync(
+        string? sourceFolderFilter = null,
+        CancellationToken ct = default)
+    {
+        var conn = await _database.GetConnectionAsync(ct).ConfigureAwait(false);
+        var settings = await _settingsService.LoadAsync(ct).ConfigureAwait(false);
+
+        var pathComparer = GetPathComparer();
+        var configuredRoots = new HashSet<string>(pathComparer);
+        foreach (var sf in settings.SourceFolders)
+        {
+            if (!string.IsNullOrWhiteSpace(sf.Path))
+            {
+                configuredRoots.Add(NormalizePath(sf.Path));
+            }
+        }
+
+        var records = await conn.Table<TrackRecord>().ToListAsync().ConfigureAwait(false);
+        ct.ThrowIfCancellationRequested();
+
+        IEnumerable<TrackRecord> filtered = records;
+
+        if (configuredRoots.Count > 0)
+        {
+            filtered = filtered.Where(r =>
+                !string.IsNullOrWhiteSpace(r.SourceFolderPath) &&
+                configuredRoots.Contains(NormalizePath(r.SourceFolderPath)));
+        }
+
+        string? normalizedFilter = null;
+        string? filterPrefix = null;
+        var pathComparison = IsCaseInsensitiveFileSystem()
+            ? StringComparison.OrdinalIgnoreCase
+            : StringComparison.Ordinal;
+
+        if (!string.IsNullOrWhiteSpace(sourceFolderFilter))
+        {
+            normalizedFilter = NormalizePath(sourceFolderFilter);
+            filterPrefix = normalizedFilter.EndsWith(Path.DirectorySeparatorChar)
+                ? normalizedFilter
+                : normalizedFilter + Path.DirectorySeparatorChar;
+
+            filtered = filtered.Where(r =>
+                pathComparer.Equals(NormalizePath(r.SourceFolderPath), normalizedFilter) ||
+                NormalizePath(r.FilePath).StartsWith(filterPrefix, pathComparison));
+        }
+
+        var subfolders = new HashSet<string>(pathComparer);
+        foreach (var rec in filtered)
+        {
+            if (string.IsNullOrWhiteSpace(rec.FolderPath))
+                continue;
+
+            var folderNorm = NormalizePath(rec.FolderPath);
+            var sourceNorm = string.IsNullOrWhiteSpace(rec.SourceFolderPath)
+                ? string.Empty
+                : NormalizePath(rec.SourceFolderPath);
+
+            // Exclude the root folder itself so only actual subfolders are listed.
+            if (!string.IsNullOrWhiteSpace(normalizedFilter))
+            {
+                if (pathComparer.Equals(folderNorm, normalizedFilter))
+                    continue;
+            }
+            else if (!string.IsNullOrEmpty(sourceNorm) && pathComparer.Equals(folderNorm, sourceNorm))
+            {
+                continue;
+            }
+
+            subfolders.Add(folderNorm);
+        }
+
+        return subfolders
+            .OrderBy(p => p, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    private static bool MatchesSearchQuery(
+        TrackRecord record,
+        string foldedNeedle,
+        string normalizedPathNeedle,
+        string alphaNumNeedle) =>
+        MatchesMetadataOrFileName(record, foldedNeedle, alphaNumNeedle) ||
+        MatchesPath(record, normalizedPathNeedle, alphaNumNeedle);
+
+    private static bool MatchesMetadataOrFileName(
+        TrackRecord record,
+        string foldedNeedle,
+        string alphaNumNeedle) =>
+        MatchesTextField(record.FileName, foldedNeedle, alphaNumNeedle) ||
+        MatchesTextField(record.Title, foldedNeedle, alphaNumNeedle) ||
+        MatchesTextField(record.Artists, foldedNeedle, alphaNumNeedle) ||
+        MatchesTextField(record.Album, foldedNeedle, alphaNumNeedle) ||
+        MatchesTextField(record.Genre, foldedNeedle, alphaNumNeedle);
+
+    private static bool MatchesPath(
+        TrackRecord record,
+        string normalizedPathNeedle,
+        string alphaNumNeedle) =>
+        MatchesPathField(record.FilePath, normalizedPathNeedle, alphaNumNeedle) ||
+        MatchesPathField(record.FolderPath, normalizedPathNeedle, alphaNumNeedle);
+
+    private static string ComputeRelativeFolderDisplay(string? folderPath, string? sourceFolderPath)
+    {
+        if (string.IsNullOrWhiteSpace(folderPath))
+            return string.Empty;
+
+        var trimmedFolder = folderPath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        if (!string.IsNullOrWhiteSpace(sourceFolderPath))
+        {
+            var trimmedRoot = sourceFolderPath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            if (trimmedFolder.StartsWith(trimmedRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) ||
+                trimmedFolder.StartsWith(trimmedRoot + Path.AltDirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+            {
+                var rel = trimmedFolder.Substring(trimmedRoot.Length + 1);
+                if (!string.IsNullOrWhiteSpace(rel))
+                    return rel.Replace('\\', '/').Replace("/", " / ");
+            }
+        }
+
+        var leaf = Path.GetFileName(trimmedFolder);
+        return string.IsNullOrWhiteSpace(leaf) ? trimmedFolder : leaf;
+    }
+
+    private static bool MatchesTextField(string? value, string foldedNeedle, string alphaNumNeedle)
+    {
+        if (string.IsNullOrEmpty(value))
+            return false;
+
+        var folded = FoldDiacritics(value);
+        if (folded.Contains(foldedNeedle, StringComparison.Ordinal))
+            return true;
+
+        return alphaNumNeedle.Length >= 2 &&
+               FoldAlphaNumeric(folded).Contains(alphaNumNeedle, StringComparison.Ordinal);
+    }
+
+    private static bool MatchesPathField(string? path, string normalizedPathNeedle, string alphaNumNeedle)
+    {
+        if (string.IsNullOrEmpty(path))
+            return false;
+
+        var foldedPath = FoldDiacritics(path.Replace('\\', '/'));
+        if (foldedPath.Contains(normalizedPathNeedle, StringComparison.Ordinal))
+            return true;
+
+        return alphaNumNeedle.Length >= 2 &&
+               FoldAlphaNumeric(foldedPath).Contains(alphaNumNeedle, StringComparison.Ordinal);
+    }
+
+    internal static string FoldDiacritics(string input)
+    {
+        if (string.IsNullOrEmpty(input))
+            return string.Empty;
+
+        var decomposed = input.Normalize(NormalizationForm.FormD);
+        var sb = new StringBuilder(decomposed.Length);
+        foreach (var ch in decomposed)
+        {
+            var category = CharUnicodeInfo.GetUnicodeCategory(ch);
+            if (category == UnicodeCategory.NonSpacingMark)
+                continue;
+
+            switch (char.ToLowerInvariant(ch))
+            {
+                case 'ø':
+                    sb.Append('o');
+                    break;
+                case 'ł':
+                    sb.Append('l');
+                    break;
+                case 'đ':
+                    sb.Append('d');
+                    break;
+                case 'ß':
+                    sb.Append("ss");
+                    break;
+                case 'æ':
+                    sb.Append("ae");
+                    break;
+                case 'œ':
+                    sb.Append("oe");
+                    break;
+                default:
+                    sb.Append(char.ToLowerInvariant(ch));
+                    break;
+            }
+        }
+
+        return sb.ToString();
+    }
+
+    internal static string FoldAlphaNumeric(string foldedLowerInput)
+    {
+        if (string.IsNullOrEmpty(foldedLowerInput))
+            return string.Empty;
+
+        var sb = new StringBuilder(foldedLowerInput.Length);
+        foreach (var ch in foldedLowerInput)
+        {
+            if (char.IsLetterOrDigit(ch))
+                sb.Append(ch);
+        }
+
+        return sb.ToString();
     }
 
     public async Task<TrackItem?> GetTrackByPathAsync(string filePath, CancellationToken ct = default)
