@@ -7,9 +7,37 @@ public partial class GenreChipPickerView : ContentView
     private CancellationTokenSource? _pendingCloseCts;
     private long _lastDropdownInteractionTicks;
 
+    public static readonly BindableProperty IsCompactBorderlessProperty =
+        BindableProperty.Create(
+            nameof(IsCompactBorderless),
+            typeof(bool),
+            typeof(GenreChipPickerView),
+            defaultValue: false,
+            propertyChanged: OnIsCompactBorderlessChanged);
+
+    public bool IsCompactBorderless
+    {
+        get => (bool)GetValue(IsCompactBorderlessProperty);
+        set => SetValue(IsCompactBorderlessProperty, value);
+    }
+
     public GenreChipPickerView()
     {
         InitializeComponent();
+    }
+
+    private static void OnIsCompactBorderlessChanged(BindableObject bindable, object oldValue, object newValue)
+    {
+        if (bindable is GenreChipPickerView view && newValue is bool compact && compact)
+        {
+            view.InputContainerBorder.StrokeThickness = 0;
+            view.InputContainerBorder.BackgroundColor = Colors.Transparent;
+            view.InputContainerBorder.Padding = new Thickness(0, 2);
+            view.GenreSearchEntry.StyleId = "BorderlessInline";
+            view.GenreSearchEntry.MinimumHeightRequest = 28;
+            view.DropdownToggleButton.MinimumHeightRequest = 28;
+            view.GenreSearchEntry.Handler?.UpdateValue("BorderlessInlineEntry");
+        }
     }
 
     private EditMetadataViewModel? ViewModel => BindingContext as EditMetadataViewModel;

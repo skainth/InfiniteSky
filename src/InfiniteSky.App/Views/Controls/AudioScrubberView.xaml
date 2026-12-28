@@ -3,7 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:local="clr-namespace:InfiniteSky.App.Views.Controls"
              x:Class="InfiniteSky.App.Views.Controls.AudioScrubberView">
-    <Border Style="{StaticResource CardBorder}" Padding="10,8">
+    <Border x:Name="OuterBorder" Style="{StaticResource CardBorder}" Padding="10,8">
         <Grid x:Name="ScrubberRootGrid" ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="8" VerticalOptions="Center">
             <Border x:Name="PlayPauseButton"
                     Grid.Column="0"

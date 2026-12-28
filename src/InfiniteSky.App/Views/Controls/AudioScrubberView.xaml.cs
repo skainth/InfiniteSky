@@ -39,6 +39,20 @@ public partial class AudioScrubberView : ContentView
             defaultValue: null,
             propertyChanged: OnAccentColorChanged);
 
+    public static readonly BindableProperty IsFlatDockedProperty =
+        BindableProperty.Create(
+            nameof(IsFlatDocked),
+            typeof(bool),
+            typeof(AudioScrubberView),
+            defaultValue: false,
+            propertyChanged: OnIsFlatDockedChanged);
+
+    public bool IsFlatDocked
+    {
+        get => (bool)GetValue(IsFlatDockedProperty);
+        set => SetValue(IsFlatDockedProperty, value);
+    }
+
     public Color? AccentColor
     {
         get => (Color?)GetValue(AccentColorProperty);
@@ -109,6 +123,24 @@ public partial class AudioScrubberView : ContentView
         if (bindable is AudioScrubberView view && view.PlaybackService != null)
         {
             view.SyncUiFromService(view.PlaybackService);
+        }
+    }
+
+    private static void OnIsFlatDockedChanged(BindableObject bindable, object oldValue, object newValue)
+    {
+        if (bindable is AudioScrubberView view && newValue is bool flat && flat)
+        {
+            view.OuterBorder.StrokeThickness = 0;
+            view.OuterBorder.StrokeShape = new Microsoft.Maui.Controls.Shapes.Rectangle();
+            view.OuterBorder.Padding = new Thickness(10, 4);
+            view.PlayPauseButton.WidthRequest = 32;
+            view.PlayPauseButton.HeightRequest = 32;
+            view.PlayPauseButton.StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = 16 };
+            view.PlayPauseIcon.Size = 14;
+            view.ElapsedLabel.FontSize = 11;
+            view.ElapsedLabel.FontFamily = "Monospace";
+            view.TotalLabel.FontSize = 11;
+            view.TotalLabel.FontFamily = "Monospace";
         }
     }
 

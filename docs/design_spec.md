@@ -97,34 +97,42 @@ Canonical machine-readable tokens live in [`docs/design_tokens.json`](design_tok
 - **Windows Native Menu Bar & Drag-and-Drop:** Desktop hides the redundant MAUI Shell navigation bar (`Shell.NavBarIsVisible="False"`, `Title=""`, window title `"InfiniteSky"`) so the custom Workbench header bar sits cleanly beneath the native `File` / `Edit` menu bar (`Add Source Folder`, `Rescan Folders Ctrl+R`, `Save Changes Ctrl+S`, `Sources & API Keys`, `Settings & Folders`, `Find in Library Ctrl+F`, `Play/Pause Audio Ctrl+P`). Supports dragging any local `.mp3`/`.flac` file onto the window (including files outside configured source folders, inserted transiently at the top of the list, guarded by the unsaved-changes prompt).
 - **App Icon & Brand Mark:** Uses the **Infinity Soundwave** emblem (teal-to-sky-cyan `∞` ribbon fused with centered vertical equalizer bars on a deep midnight-slate `#0F172A` gradient canvas) across Windows/Android `MauiIcon` (`appicon.svg` + `appiconfg.svg`), `MauiSplashScreen` (`splash.svg`), and the Workbench top-left `Brand` duotone badge.
 
-### 3.2 Android Mobile — 2-Screen + Peeking Bottom Sheet (`390 × 844` Reference)
+### 3.2 Android Mobile — 2-Screen + Mock 3C Power Editor + Peeking Sheet
 
 ```text
-SCREEN 1: LIBRARY                         SCREEN 2: EDITOR + PEEKING SOURCES SHEET
+SCREEN 1: LIBRARY                         SCREEN 2: MOCK 3C EDITOR + PEEKING SHEET
 +----------------------------------+      +----------------------------------+
 | [∞] Infinite Sky      [◐A]  [⚙]  |      | ←  Under Pressure   [◐A] [Save]  |
-| [ 🔍 Search title, artist... ][📊] |      |    Unsaved: Metadata, Art        |
+| [ 🔍 Search title, artist... ][📊] |      |    Queen / David Bowie           |
 | [📁 All ▾][↕ Newest ▾][MP3][FLAC]|      +----------------------------------+
-|  ←→ [Needs Tags][No Art][✕ Fail] |      | ESSENTIAL FIELDS                 |
-|----------------------------------|      | | Title    [______________] [↺]  |
-| [44px] track_07.mp3    [✕ 16.2k] |      | | Artists  [______________] [↺]  |
-|        MP3 • 320 kbps            |      |   Will save as: [A] • [B]        |
-|        [Needs Tags]              |      |   Album  [____________________]  |
-|----------------------------------|      |   Year [____] | Genre [________] |
-| [44px] Golden Hour...  [✓ 21.8k] |      | CREDITS & MORE (expanded)        |
-|        FLAC • 984 kbps           |      | [Art Strip] [Lyrics Strip]       |
-|        [Synced ♪]                |      +----------------------------------+
-|                                  |      | [▶] [-5s][+5s] 01:14 ━━●━━ 04:08 | (Docked Player)
+|  ←→ [Needs Tags][No Art][✕ Fail] |      |  ░░░░[  70%-WIDTH ART  ]░░░░     |
+|----------------------------------|      |  [1000×1000·310KB]         [⤢]   |
+| [48px] track_07.mp3    [✕ 16.2k] |      +----------------------------------+
+|        MP3 • 320 kbps            |      | under_pressure_remastered.flac   |
+|        [Needs Tags]              |      | [FLAC 984k 28.4MB ✓21.8k][Sync][🔍]|
+|----------------------------------|      +----------------------------------+
+| [48px] Golden Hour...  [✓ 21.8k] |      | Title        Under Pressure      |
+|        FLAC • 984 kbps           |      | Artists      Queen / David Bowie |
+|        [Synced ♪]                |      | Album        Hot Space           |
+|                                  |      | Genre        [Rock ×] [Pop ×]    |
+|                                  |      | Album Artist Queen               |
+|                                  |      | LYRICIST       | COMPOSER        |
+|                                  |      | Year 1982      | Track 11 / 11   |
+|                                  |      | Lyrics [Sync]  [Search][Edit][⏱] |
+|                                  |      | Comments     2011 Remaster       |
+|                                  |      | FILE DETAILS & SPECTRUM   [📊][▾]|
 |                                  |      +----------------------------------+
-|                                  |      | [📁 In-place ▾] Save to: .../U.. | (Slim Dest Bar;
-|                                  |      +==================================+  auto-hides on IME)
+|                                  |      | [▶] 01:14 ━━━●━━━━━━━━ 04:08     | (Flat Docked Player)
+|                                  |      +----------------------------------+
+|                                  |      | [📁 In-place ▾] Save to: .../U.. | (36dp pill; IME hides)
+|                                  |      +==================================+
 |                                  |      |           ━━━━━                  | (Peeking Sheet:
-|                                  |      |  Match (3) · Art (5) · Lyrics (5)|  46px / 54% / 90%)
+|                                  |      | [Match (3)] [Art (5)] [Lyrics][▲]|  58dp / 54% / 90%; 36dp tabs)
 +----------------------------------+      +----------------------------------+
 ```
 
 - **Peeking Bottom Sheet Detents:**
-  1. `collapsed` (`46 px`): Handle (`38 × 4 px`) + 3 live-badged tabs (`Match`, `Art`, `Lyrics`). Always reachable in the thumb zone.
+  1. `collapsed` (`58 dp`): Handle (`38 × 4 px`) + 3 live-badged `36 dp` tabs (`Match`, `Art`, `Lyrics`) + `36×36 dp` `▲` toggle. Always reachable in the thumb zone.
   2. `half` (`54%` viewport height): Automatically snaps here when the user taps **`Search`**, **`Find Art`**, or **`Lyrics`**, keeping the top of the Editor visible for context.
   3. `full` (`90%` viewport height): Ideal for browsing art grids, editing LRC text, or using the Lyrics Sync thumb dock.
 - **Soft Keyboard Rule:** When any text `<input>` or `<textarea>` in the Editor is focused on Android, automatically hide the sticky bottom Save bar (and restore it on blur) so inputs, autocomplete dropdowns, and `Will save as:` have unobstructed vertical room.

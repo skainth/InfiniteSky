@@ -17,6 +17,7 @@ public partial class EditMetadataPage : ContentPage
     private readonly SourcesInspectorViewModel _sourcesViewModel;
     private Window? _attachedWindow;
     private SheetDetent _sheetDetent = SheetDetent.Collapsed;
+    private double _lastAllocatedHeight;
     private MobileSourcesSheetBodyView? _sheetBodyView;
     private CancellationTokenSource? _toastCts;
 
@@ -78,8 +79,18 @@ public partial class EditMetadataPage : ContentPage
     protected override void OnSizeAllocated(double width, double height)
     {
         base.OnSizeAllocated(width, height);
-        if (height > 0)
+        if (width > 0)
         {
+            var artSize = Math.Clamp(Math.Round(width * 0.70), 180, 340);
+            if (Math.Abs(HeroArtFrame.WidthRequest - artSize) > 0.5)
+            {
+                HeroArtFrame.WidthRequest = artSize;
+                HeroArtFrame.HeightRequest = artSize;
+            }
+        }
+        if (height > 0 && Math.Abs(_lastAllocatedHeight - height) > 0.5)
+        {
+            _lastAllocatedHeight = height;
             ApplySheetDetent(_sheetDetent);
         }
     }
@@ -109,11 +120,16 @@ public partial class EditMetadataPage : ContentPage
         ApplySheetDetent(subMode == "sync" ? SheetDetent.Full : SheetDetent.Half);
     }
 
-    private void OnOpenArtSheetClicked(object? sender, EventArgs e)
+    private async void OnJumpToSpecsTapped(object? sender, TappedEventArgs e)
     {
-        _sourcesViewModel.SelectTab("1");
-        ApplySheetDetent(SheetDetent.Half);
-        _ = _viewModel.FetchOnlineAlbumArtCommand.ExecuteAsync(null);
+        _viewModel.IsTechDetailsExpanded = true;
+        await Task.Delay(60);
+        await EditorScrollView.ScrollToAsync(SpecsSectionHost, ScrollToPosition.Start, animated: true);
+    }
+
+    private async void OnJumpToLyricsTapped(object? sender, TappedEventArgs e)
+    {
+        await EditorScrollView.ScrollToAsync(LyricsSectionHost, ScrollToPosition.Center, animated: true);
     }
 
     private void OnOpenLyricsEditClicked(object? sender, EventArgs e)
@@ -175,7 +191,7 @@ public partial class EditMetadataPage : ContentPage
         switch (detent)
         {
             case SheetDetent.Collapsed:
-                PeekingSourcesSheet.HeightRequest = 46;
+                PeekingSourcesSheet.HeightRequest = 58;
                 SheetBodyHost.IsVisible = false;
                 SheetDetentButton.Text = "▲";
                 break;

@@ -115,6 +115,42 @@ public class ArtworkVisualService
         }
     }
 
+    public byte[]? CreateBlurredBackdropBytes(byte[]? imageBytes)
+    {
+        if (imageBytes == null || imageBytes.Length == 0)
+            return null;
+
+        try
+        {
+            using var small = DecodeDownsampledForTint(imageBytes, targetMaxDim: 72);
+            if (small == null || small.Width <= 0 || small.Height <= 0)
+                return null;
+
+            const int targetSize = 72;
+            using var surface = SKSurface.Create(new SKImageInfo(targetSize, targetSize));
+            var canvas = surface.Canvas;
+            canvas.Clear(SKColors.Transparent);
+
+            using var img = SKImage.FromBitmap(small);
+            using var paint = new SKPaint
+            {
+                ImageFilter = SKImageFilter.CreateBlur(6f, 6f),
+                IsAntialias = true
+            };
+
+            var dstRect = new SKRect(0, 0, targetSize, targetSize);
+            canvas.DrawImage(img, dstRect, new SKSamplingOptions(SKFilterMode.Linear), paint);
+
+            using var snapshot = surface.Snapshot();
+            using var encoded = snapshot.Encode(SKEncodedImageFormat.Jpeg, 72);
+            return encoded?.ToArray();
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
     public Task<ArtworkTintPalette> ExtractTintPaletteAsync(byte[]? imageBytes, bool isDarkTheme, CancellationToken ct = default)
     {
         if (imageBytes == null || imageBytes.Length == 0)

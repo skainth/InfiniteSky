@@ -378,7 +378,7 @@ public partial class TrackIdentificationViewModel : ObservableObject, IQueryAttr
             }
 
             // Android / full-screen flow: navigate to EditMetadataPage with selected candidate.
-            await Shell.Current.GoToAsync("EditMetadataPage", new Dictionary<string, object>
+            await Shell.Current.GoToAsync("EditMetadataPage", new ShellNavigationQueryParameters
             {
                 ["FilePath"] = FilePath,
                 ["Candidate"] = candidate
@@ -399,7 +399,7 @@ public partial class TrackIdentificationViewModel : ObservableObject, IQueryAttr
             return Shell.Current.GoToAsync("..");
         }
 
-        return Shell.Current.GoToAsync("EditMetadataPage", new Dictionary<string, object>
+        return Shell.Current.GoToAsync("EditMetadataPage", new ShellNavigationQueryParameters
         {
             ["FilePath"] = FilePath
         });

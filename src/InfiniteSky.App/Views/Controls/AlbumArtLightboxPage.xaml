@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8" ?>
 <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:controls="clr-namespace:InfiniteSky.App.Views.Controls"
              x:Class="InfiniteSky.App.Views.Controls.AlbumArtLightboxPage"
              BackgroundColor="#0B0F19"
              Shell.NavBarIsVisible="False">
@@ -18,29 +19,50 @@
                        FontSize="12"
                        TextColor="#94A3B8" />
             </VerticalStackLayout>
-            <Button Grid.Column="1"
-                    Text="✕"
-                    BackgroundColor="#1E293B"
-                    TextColor="White"
-                    WidthRequest="40"
-                    HeightRequest="40"
-                    CornerRadius="20"
-                    Padding="0"
-                    Clicked="OnCloseClicked" />
+            <HorizontalStackLayout Grid.Column="1" Spacing="8" VerticalOptions="Center">
+                <Button x:Name="ZoomBadgeButton"
+                        Text="1.0×"
+                        IsVisible="False"
+                        BackgroundColor="#1E293B"
+                        TextColor="#E2E8F0"
+                        BorderColor="#334155"
+                        BorderWidth="1"
+                        CornerRadius="16"
+                        HeightRequest="32"
+                        Padding="10,0"
+                        FontSize="12"
+                        FontAttributes="Bold"
+                        VerticalOptions="Center"
+                        Clicked="OnResetZoomClicked" />
+                <Button Text="✕"
+                        BackgroundColor="#1E293B"
+                        TextColor="White"
+                        WidthRequest="40"
+                        HeightRequest="40"
+                        CornerRadius="20"
+                        Padding="0"
+                        Clicked="OnCloseClicked" />
+            </HorizontalStackLayout>
         </Grid>
 
-        <!-- Swipeable High-Res Art Carousel -->
+        <!-- Single-Image Zoomable View (bypasses CarouselView touch interception) -->
+        <controls:ZoomableImageView x:Name="SingleArtView"
+                                    Grid.Row="1"
+                                    Padding="12"
+                                    IsVisible="False"
+                                    ZoomChanged="OnSingleArtZoomChanged" />
+
+        <!-- Swipeable High-Res Art Carousel (multi-image) -->
         <CarouselView x:Name="ArtCarousel"
                       Grid.Row="1"
                       Loop="False"
+                      IsVisible="False"
                       PositionChanged="OnCarouselPositionChanged">
             <CarouselView.ItemTemplate>
                 <DataTemplate>
                     <Grid Padding="12" VerticalOptions="Fill" HorizontalOptions="Fill">
-                        <Image Source="{Binding DisplayImageSource}"
-                               Aspect="AspectFit"
-                               HorizontalOptions="Center"
-                               VerticalOptions="Center" />
+                        <controls:ZoomableImageView Source="{Binding DisplayImageSource}"
+                                                    ZoomChanged="OnCarouselItemZoomChanged" />
                     </Grid>
                 </DataTemplate>
             </CarouselView.ItemTemplate>

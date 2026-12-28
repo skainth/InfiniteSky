@@ -151,12 +151,33 @@ public partial class SourcesInspectorViewModel : ObservableObject
     public bool IsArtTabActive => ActiveTabIndex == 1;
     public bool IsLyricsTabActive => ActiveTabIndex == 2;
 
-    [ObservableProperty] private string _matchBadgeText = string.Empty;
-    [ObservableProperty] private bool _hasMatchBadge;
-    [ObservableProperty] private string _artBadgeText = string.Empty;
-    [ObservableProperty] private bool _hasArtBadge;
-    [ObservableProperty] private string _lyricsBadgeText = string.Empty;
-    [ObservableProperty] private bool _hasLyricsBadge;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(MatchTabLabel))]
+    private string _matchBadgeText = string.Empty;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(MatchTabLabel))]
+    private bool _hasMatchBadge;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ArtTabLabel))]
+    private string _artBadgeText = string.Empty;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ArtTabLabel))]
+    private bool _hasArtBadge;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(LyricsTabLabel))]
+    private string _lyricsBadgeText = string.Empty;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(LyricsTabLabel))]
+    private bool _hasLyricsBadge;
+
+    public string MatchTabLabel => HasMatchBadge ? $"Match ({MatchBadgeText})" : "Match";
+    public string ArtTabLabel => HasArtBadge ? $"Art ({ArtBadgeText})" : "Art";
+    public string LyricsTabLabel => HasLyricsBadge ? $"Lyrics ({LyricsBadgeText})" : "Lyrics";
 
     // ==================== AUDITION / PLAYBACK STATE ====================
     [ObservableProperty]

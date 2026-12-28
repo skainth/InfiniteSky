@@ -30,6 +30,7 @@ public partial class FileDetailsViewModel : ObservableObject, IQueryAttributable
     private bool _isSubscribed;
     private int _tintVersion;
     private string? _pendingNavigationPath;
+    private string? _lastAppliedNavigationPath;
 
     public IAudioPlaybackService PlaybackService => _playbackService;
 
@@ -135,13 +136,29 @@ public partial class FileDetailsViewModel : ObservableObject, IQueryAttributable
 
     public void ApplyQueryAttributes(IDictionary<string, object> query)
     {
+        query.TryGetValue("FilePath", out var pathObj);
+        var path = pathObj as string;
+
+        // Ignore stale Shell route query replays (e.g., when dismissing AlbumArtLightboxPage modal).
+        if (!string.IsNullOrWhiteSpace(path) &&
+            string.Equals(_lastAppliedNavigationPath, path, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
         if (query.TryGetValue("Track", out var trackObj) && trackObj is TrackItem track)
         {
+            if (string.IsNullOrWhiteSpace(path) &&
+                string.Equals(_lastAppliedNavigationPath, track.FilePath, StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
             PrepopulateFromTrackItem(track);
         }
 
-        if (query.TryGetValue("FilePath", out var pathObj) && pathObj is string path && !string.IsNullOrWhiteSpace(path))
+        if (!string.IsNullOrWhiteSpace(path))
         {
+            _lastAppliedNavigationPath = path;
             _pendingNavigationPath = path;
         }
     }
@@ -336,7 +353,7 @@ public partial class FileDetailsViewModel : ObservableObject, IQueryAttributable
 
     [RelayCommand]
     public Task ManualEditAsync()
-        => Shell.Current.GoToAsync("EditMetadataPage", new Dictionary<string, object>
+        => Shell.Current.GoToAsync("EditMetadataPage", new ShellNavigationQueryParameters
         {
             ["FilePath"] = FilePath
         });

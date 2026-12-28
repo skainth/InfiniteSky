@@ -7,6 +7,8 @@ public partial class AlbumArtLightboxPage : ContentPage
     private readonly List<LightboxArtItem> _items;
     private readonly Action<AlbumArtCandidate>? _onSelected;
     private int _currentIndex;
+    private ZoomableImageView? _activeZoomView;
+    private bool _isClosing;
 
     public AlbumArtLightboxPage(
         IEnumerable<AlbumArtCandidate> candidates,
@@ -20,17 +22,59 @@ public partial class AlbumArtLightboxPage : ContentPage
         _currentIndex = Math.Clamp(initialIndex, 0, Math.Max(0, _items.Count - 1));
 
         SelectCoverButton.IsVisible = _onSelected != null && _items.Count > 0;
-        ArtCarousel.ItemsSource = _items;
 
-        if (_items.Count > 0)
+        if (_items.Count == 1)
         {
+            SingleArtView.Source = _items[0].DisplayImageSource;
+            SingleArtView.IsVisible = true;
+            ArtCarousel.IsVisible = false;
+            _activeZoomView = SingleArtView;
+            UpdateOverlay(0);
+        }
+        else if (_items.Count > 1)
+        {
+            SingleArtView.IsVisible = false;
+            ArtCarousel.IsVisible = true;
+            ArtCarousel.ItemsSource = _items;
             ArtCarousel.Position = _currentIndex;
             UpdateOverlay(_currentIndex);
         }
     }
 
+    private void OnSingleArtZoomChanged(object? sender, ZoomChangedEventArgs e)
+    {
+        _activeZoomView = SingleArtView;
+        UpdateZoomBadge(e.Scale);
+    }
+
+    private void OnCarouselItemZoomChanged(object? sender, ZoomChangedEventArgs e)
+    {
+        _activeZoomView = sender as ZoomableImageView;
+        ArtCarousel.IsSwipeEnabled = !e.IsZoomedOrPinching;
+        UpdateZoomBadge(e.Scale);
+    }
+
+    private void UpdateZoomBadge(double scale)
+    {
+        ZoomBadgeButton.IsVisible = scale > 1.05;
+        if (ZoomBadgeButton.IsVisible)
+        {
+            ZoomBadgeButton.Text = $"{scale:0.0}×";
+        }
+    }
+
+    private void OnResetZoomClicked(object? sender, EventArgs e)
+    {
+        _activeZoomView?.ResetZoom(animated: true);
+    }
+
     private void OnCarouselPositionChanged(object? sender, PositionChangedEventArgs e)
     {
+        _activeZoomView?.ResetZoom(animated: false);
+        _activeZoomView = null;
+        ArtCarousel.IsSwipeEnabled = true;
+        ZoomBadgeButton.IsVisible = false;
+
         _currentIndex = e.CurrentPosition;
         UpdateOverlay(_currentIndex);
     }
@@ -55,6 +99,9 @@ public partial class AlbumArtLightboxPage : ContentPage
 
     private async void OnSelectCoverClicked(object? sender, EventArgs e)
     {
+        if (_isClosing) return;
+        _isClosing = true;
+
         if (_currentIndex >= 0 && _currentIndex < _items.Count)
         {
             _onSelected?.Invoke(_items[_currentIndex].Candidate);
@@ -65,6 +112,9 @@ public partial class AlbumArtLightboxPage : ContentPage
 
     private async void OnCloseClicked(object? sender, EventArgs e)
     {
+        if (_isClosing) return;
+        _isClosing = true;
+
         await Navigation.PopModalAsync();
     }
 

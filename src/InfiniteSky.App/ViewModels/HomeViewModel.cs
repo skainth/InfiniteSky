@@ -1001,7 +1001,7 @@ public partial class HomeViewModel : ObservableObject, IQueryAttributable
     public async Task OpenTrackDetailsAsync(TrackItem? track)
     {
         if (track == null || !track.IsFolderAccessible) return;
-        await Shell.Current.GoToAsync("FileDetailsPage", new Dictionary<string, object>
+        await Shell.Current.GoToAsync("FileDetailsPage", new ShellNavigationQueryParameters
         {
             ["FilePath"] = track.FilePath,
             ["Track"] = track
@@ -1014,7 +1014,7 @@ public partial class HomeViewModel : ObservableObject, IQueryAttributable
         if (track == null || !track.IsFolderAccessible) return;
         // Prototype B (Android 2-screen flow): open Always-Visible Editor and immediately
         // snap the peeking bottom Sources sheet to half-height + run unified Search.
-        await Shell.Current.GoToAsync("EditMetadataPage", new Dictionary<string, object>
+        await Shell.Current.GoToAsync("EditMetadataPage", new ShellNavigationQueryParameters
         {
             ["FilePath"] = track.FilePath,
             ["Track"] = track,
@@ -1026,7 +1026,7 @@ public partial class HomeViewModel : ObservableObject, IQueryAttributable
     public async Task OpenManualEditAsync(TrackItem? track)
     {
         if (track == null || !track.IsFolderAccessible) return;
-        await Shell.Current.GoToAsync("EditMetadataPage", new Dictionary<string, object>
+        await Shell.Current.GoToAsync("EditMetadataPage", new ShellNavigationQueryParameters
         {
             ["FilePath"] = track.FilePath,
             ["Track"] = track
