@@ -208,6 +208,7 @@ public sealed class AcoustIdMetadataProvider : IMetadataProvider
                     var title = GetString(rec, "title") ?? string.Empty;
                     var candidate = new TrackMatchCandidate
                     {
+                        ProviderId = "acoustid",
                         MatchSource = "Audio Fingerprint",
                         AcoustId = acoustId,
                         MusicBrainzRecordingId = mbid,

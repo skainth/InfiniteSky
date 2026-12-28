@@ -11,10 +11,12 @@ public sealed class CoverArtArchiveProvider : IAlbumArtProvider
 {
     private const string BaseUrl = "https://coverartarchive.org";
     private readonly RateLimitedHttpHelper _http;
+    private readonly MusicBrainzMetadataProvider? _musicBrainz;
 
-    public CoverArtArchiveProvider(RateLimitedHttpHelper http)
+    public CoverArtArchiveProvider(RateLimitedHttpHelper http, MusicBrainzMetadataProvider? musicBrainz = null)
     {
         _http = http;
+        _musicBrainz = musicBrainz;
     }
 
     public string ProviderId => "coverartarchive";
@@ -26,14 +28,27 @@ public sealed class CoverArtArchiveProvider : IAlbumArtProvider
         var results = new List<AlbumArtCandidate>();
         var urlsToTry = new List<string>();
 
-        if (!string.IsNullOrWhiteSpace(query.MusicBrainzReleaseId))
+        var releaseId = query.MusicBrainzReleaseId;
+        var releaseGroupId = query.MusicBrainzReleaseGroupId;
+
+        if (string.IsNullOrWhiteSpace(releaseId) &&
+            string.IsNullOrWhiteSpace(releaseGroupId) &&
+            !string.IsNullOrWhiteSpace(query.MusicBrainzRecordingId) &&
+            _musicBrainz != null)
         {
-            urlsToTry.Add($"{BaseUrl}/release/{Uri.EscapeDataString(query.MusicBrainzReleaseId.Trim())}");
+            (releaseId, releaseGroupId) = await _musicBrainz
+                .ResolveReleaseIdsForRecordingAsync(query.MusicBrainzRecordingId, ct)
+                .ConfigureAwait(false);
         }
 
-        if (!string.IsNullOrWhiteSpace(query.MusicBrainzReleaseGroupId))
+        if (!string.IsNullOrWhiteSpace(releaseId))
         {
-            urlsToTry.Add($"{BaseUrl}/release-group/{Uri.EscapeDataString(query.MusicBrainzReleaseGroupId.Trim())}");
+            urlsToTry.Add($"{BaseUrl}/release/{Uri.EscapeDataString(releaseId.Trim())}");
+        }
+
+        if (!string.IsNullOrWhiteSpace(releaseGroupId))
+        {
+            urlsToTry.Add($"{BaseUrl}/release-group/{Uri.EscapeDataString(releaseGroupId.Trim())}");
         }
 
         if (urlsToTry.Count == 0)
@@ -67,6 +82,7 @@ public sealed class CoverArtArchiveProvider : IAlbumArtProvider
                     .Take(4)
                     .ToList();
 
+                var pending = new List<(string FullUrl, string ThumbUrl, int EstWidth, int EstHeight)>();
                 foreach (var img in orderedImages)
                 {
                     var fullUrl = GetString(img, "image");
@@ -98,22 +114,29 @@ public sealed class CoverArtArchiveProvider : IAlbumArtProvider
                         }
                     }
 
-                    var (contentLength, contentType) = await _http.ProbeHeadAsync(fullUrl, ct).ConfigureAwait(false);
-                    var (format, mimeType) = ResolveFormat(contentType, fullUrl);
+                    pending.Add((fullUrl, thumbUrl ?? fullUrl, estimatedWidth, estimatedHeight));
+                }
 
-                    results.Add(new AlbumArtCandidate
+                // Probe all candidate images in parallel instead of sequentially
+                var probeTasks = pending.Select(async item =>
+                {
+                    var (contentLength, contentType) = await _http.ProbeHeadAsync(item.FullUrl, ct).ConfigureAwait(false);
+                    var (format, mimeType) = ResolveFormat(contentType, item.FullUrl);
+                    return new AlbumArtCandidate
                     {
                         ProviderName = DisplayName,
-                        ImageUrl = fullUrl,
-                        ThumbnailUrl = thumbUrl ?? fullUrl,
-                        Width = estimatedWidth,
-                        Height = estimatedHeight,
+                        ImageUrl = item.FullUrl,
+                        ThumbnailUrl = item.ThumbUrl,
+                        Width = item.EstWidth,
+                        Height = item.EstHeight,
                         FileSizeBytes = contentLength,
                         Format = format,
                         MimeType = mimeType,
                         ProviderPriority = 1
-                    });
-                }
+                    };
+                });
+
+                results.AddRange(await Task.WhenAll(probeTasks).ConfigureAwait(false));
             }
             catch
             {

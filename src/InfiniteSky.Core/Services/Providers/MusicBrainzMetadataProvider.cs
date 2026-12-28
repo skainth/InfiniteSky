@@ -36,26 +36,52 @@ public sealed class MusicBrainzMetadataProvider : IMetadataProvider
         CancellationToken ct = default)
     {
         LastError = null;
-        var queryParts = new List<string>();
-        if (!string.IsNullOrWhiteSpace(title))
-        {
-            queryParts.Add($"recording:\"{EscapeLucene(title.Trim())}\"");
-        }
-        if (!string.IsNullOrWhiteSpace(artist))
-        {
-            queryParts.Add($"artist:\"{EscapeLucene(artist.Trim())}\"");
-        }
-        if (!string.IsNullOrWhiteSpace(album))
-        {
-            queryParts.Add($"release:\"{EscapeLucene(album.Trim())}\"");
-        }
-
-        if (queryParts.Count == 0)
+        var attempts = QueryNormalizationHelper.BuildFallbackTriples(title, artist, album);
+        if (attempts.Count == 0)
         {
             return new List<TrackMatchCandidate>();
         }
 
-        var luceneQuery = string.Join(" AND ", queryParts);
+        // Try exact quoted Lucene first, then normalized, then primary artist without album.
+        for (int i = 0; i < attempts.Count; i++)
+        {
+            ct.ThrowIfCancellationRequested();
+            var (t, a, al) = attempts[i];
+            var queryParts = new List<string>();
+            if (!string.IsNullOrWhiteSpace(t))
+                queryParts.Add($"recording:\"{EscapeLucene(t)}\"");
+            if (!string.IsNullOrWhiteSpace(a))
+                queryParts.Add($"artist:\"{EscapeLucene(a)}\"");
+            if (!string.IsNullOrWhiteSpace(al))
+                queryParts.Add($"release:\"{EscapeLucene(al)}\"");
+
+            if (queryParts.Count == 0) continue;
+
+            var results = await ExecuteRecordingSearchAsync(string.Join(" AND ", queryParts), ct).ConfigureAwait(false);
+            if (results.Count > 0)
+            {
+                return results;
+            }
+        }
+
+        // Final unquoted broad fallback on normalized title + primary artist (handles punctuation/spelling variance)
+        var (lastTitle, lastArtist, _) = attempts[^1];
+        var broadParts = new List<string>();
+        if (!string.IsNullOrWhiteSpace(lastTitle))
+            broadParts.Add($"recording:({EscapeLuceneUnquoted(lastTitle)})");
+        if (!string.IsNullOrWhiteSpace(lastArtist))
+            broadParts.Add($"artist:({EscapeLuceneUnquoted(lastArtist)})");
+
+        if (broadParts.Count > 0)
+        {
+            return await ExecuteRecordingSearchAsync(string.Join(" AND ", broadParts), ct).ConfigureAwait(false);
+        }
+
+        return new List<TrackMatchCandidate>();
+    }
+
+    private async Task<List<TrackMatchCandidate>> ExecuteRecordingSearchAsync(string luceneQuery, CancellationToken ct)
+    {
         var url = $"{BaseUrl}/recording/?query={Uri.EscapeDataString(luceneQuery)}&fmt=json&limit=10";
 
         var (success, statusCode, body) = await _http.GetStringAsync(url, rateLimitMusicBrainz: true, ct: ct)
@@ -70,6 +96,36 @@ public sealed class MusicBrainzMetadataProvider : IMetadataProvider
         }
 
         return ParseRecordingSearchResponse(body);
+    }
+
+    /// <summary>
+    /// Resolves the best official Release ID and Release Group ID for an existing MusicBrainz Recording ID
+    /// so Cover Art Archive can be queried on already-tagged files without running full Track Identification.
+    /// </summary>
+    public async Task<(string? ReleaseId, string? ReleaseGroupId)> ResolveReleaseIdsForRecordingAsync(
+        string recordingId,
+        CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(recordingId))
+            return (null, null);
+
+        var temp = new TrackMatchCandidate { MusicBrainzRecordingId = recordingId.Trim() };
+        var url = $"{BaseUrl}/recording/{Uri.EscapeDataString(recordingId.Trim())}?inc=releases+release-groups&fmt=json";
+        var (success, _, body) = await _http.GetStringAsync(url, rateLimitMusicBrainz: true, ct: ct)
+            .ConfigureAwait(false);
+        if (!success || string.IsNullOrWhiteSpace(body))
+            return (null, null);
+
+        try
+        {
+            using var doc = JsonDocument.Parse(body);
+            ExtractBestRelease(doc.RootElement, temp);
+            return (temp.MusicBrainzReleaseId, temp.MusicBrainzReleaseGroupId);
+        }
+        catch
+        {
+            return (null, null);
+        }
     }
 
     public async Task<TrackMatchCandidate?> EnrichCandidateAsync(
@@ -138,7 +194,8 @@ public sealed class MusicBrainzMetadataProvider : IMetadataProvider
             {
                 var candidate = new TrackMatchCandidate
                 {
-                    MatchSource = "Tag Search",
+                    ProviderId = "musicbrainz",
+                    MatchSource = "MusicBrainz",
                     MusicBrainzRecordingId = GetString(rec, "id"),
                     Title = GetString(rec, "title") ?? string.Empty
                 };
@@ -477,6 +534,17 @@ public sealed class MusicBrainzMetadataProvider : IMetadataProvider
     private static string EscapeLucene(string input)
     {
         return input.Replace("\\", "\\\\").Replace("\"", "\\\"");
+    }
+
+    private static string EscapeLuceneUnquoted(string input)
+    {
+        var special = new[] { "\\", "+", "-", "&&", "||", "!", "(", ")", "{", "}", "[", "]", "^", "\"", "~", "*", "?", ":", "/" };
+        var result = input;
+        foreach (var s in special)
+        {
+            result = result.Replace(s, " ");
+        }
+        return result.Trim();
     }
 
     private static string ToTitleCaseGenre(string value)

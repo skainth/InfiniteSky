@@ -41,7 +41,10 @@ public sealed partial class LyricsAggregatorService : ILyricsAggregator
         bool existingIsSynced = false,
         CancellationToken ct = default)
     {
-        var cacheKey = LyricsCacheStore.BuildCacheKey(query);
+        // Resolve active providers first so the cache key reflects the enabled/configured provider set
+        var (enabledProviders, priorityMap, skippedNotices) = await ResolveActiveProvidersAsync(ct).ConfigureAwait(false);
+        var activeProviderIds = enabledProviders.Select(p => p.ProviderId).ToList();
+        var cacheKey = LyricsCacheStore.BuildCacheKey(query, activeProviderIds);
 
         if (!query.BypassCache)
         {
@@ -61,7 +64,6 @@ public sealed partial class LyricsAggregatorService : ILyricsAggregator
             }
         }
 
-        var (enabledProviders, priorityMap, skippedNotices) = await ResolveActiveProvidersAsync(ct).ConfigureAwait(false);
         var queriedProviders = enabledProviders.Select(p => p.DisplayName).ToList();
 
         // Build ordered query attempts: exact -> normalized title -> primary artist only
@@ -100,7 +102,9 @@ public sealed partial class LyricsAggregatorService : ILyricsAggregator
                 rawCandidates.AddRange(list);
             }
 
-            if (rawCandidates.Count > 0)
+            // Stop early ONLY when we already have a strong non-partial time-synced match
+            // (prevents a partial Musixmatch snippet or mismatched plain lyric from blocking normalized LRCLIB fallbacks).
+            if (HasStrongSyncedCandidate(rawCandidates, query))
             {
                 break;
             }
@@ -299,31 +303,35 @@ public sealed partial class LyricsAggregatorService : ILyricsAggregator
     }
 
     public static string NormalizeTitle(string title)
-    {
-        if (string.IsNullOrWhiteSpace(title)) return string.Empty;
-
-        var result = title.Trim();
-        result = FeatSuffixRegex().Replace(result, string.Empty);
-        result = RemasterOrEditionSuffixRegex().Replace(result, string.Empty);
-        result = MultiSpaceRegex().Replace(result, " ").Trim(' ', '-', '–', '—');
-        return string.IsNullOrWhiteSpace(result) ? title.Trim() : result;
-    }
+        => QueryNormalizationHelper.NormalizeTitle(title);
 
     private static string NormalizeArtist(string artist)
-    {
-        if (string.IsNullOrWhiteSpace(artist)) return string.Empty;
-        var result = FeatSuffixRegex().Replace(artist.Trim(), string.Empty);
-        return MultiSpaceRegex().Replace(result, " ").Trim();
-    }
+        => QueryNormalizationHelper.NormalizeArtist(artist);
 
     public static string ExtractPrimaryArtist(string artist)
-    {
-        if (string.IsNullOrWhiteSpace(artist)) return string.Empty;
+        => QueryNormalizationHelper.ExtractPrimaryArtist(artist);
 
-        var parts = PrimaryArtistSplitRegex().Split(artist.Trim(), 2);
-        return parts.Length > 0 && !string.IsNullOrWhiteSpace(parts[0])
-            ? parts[0].Trim()
-            : artist.Trim();
+    private static bool HasStrongSyncedCandidate(List<LyricCandidate> candidates, LyricsQuery query)
+    {
+        foreach (var c in candidates)
+        {
+            if (!c.IsTimeSynced || c.IsPartial || string.IsNullOrWhiteSpace(c.Content))
+                continue;
+
+            if (query.DurationSeconds.HasValue && query.DurationSeconds.Value > 0 &&
+                c.DurationSeconds.HasValue && c.DurationSeconds.Value > 0 &&
+                Math.Abs(c.DurationSeconds.Value - query.DurationSeconds.Value) > 5.0)
+            {
+                continue;
+            }
+
+            if (ComputeMatchQuality(c, query) >= 0.55)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static void ApplyDurationTolerance(LyricCandidate candidate, double? localDurationSeconds)

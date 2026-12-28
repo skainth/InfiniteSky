@@ -53,7 +53,10 @@ public class TrackMatchCandidate
     public string? Composer { get; set; }
     public double? DurationSeconds { get; set; }
     public double ConfidenceScore { get; set; }
-    public string MatchSource { get; set; } = string.Empty; // "Audio Fingerprint", "Tag Search", "Manual Search"
+    public string MatchSource { get; set; } = string.Empty; // "Audio Fingerprint", "MusicBrainz", "Deezer", "iTunes", "Discogs", "Last.fm"
+    public string ProviderId { get; set; } = string.Empty;
+    public string? ProviderTrackId { get; set; }
+    public string? CoverArtUrl { get; set; }
     public string? MusicBrainzRecordingId { get; set; }
     public string? MusicBrainzReleaseId { get; set; }
     public string? MusicBrainzReleaseGroupId { get; set; }

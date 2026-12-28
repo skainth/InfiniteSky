@@ -36,17 +36,61 @@ public sealed partial class MusixmatchLyricsProvider : ILyricsProvider
             return results;
         }
 
-        // 1. Match the track to obtain Musixmatch track_id, duration, and flags
+        // 1. Match the track to obtain Musixmatch track_id, duration, and flags.
+        // If matcher.track.get misses with album included, retry once without q_album.
+        var (trackId, matchedTitle, matchedArtist, matchedAlbum, durationSeconds, hasSubtitles, hasLyrics) =
+            await MatchTrackAsync(apiKey.Trim(), query, includeAlbum: !string.IsNullOrWhiteSpace(query.Album), ct)
+                .ConfigureAwait(false);
+
+        if (trackId <= 0 && !string.IsNullOrWhiteSpace(query.Album))
+        {
+            (trackId, matchedTitle, matchedArtist, matchedAlbum, durationSeconds, hasSubtitles, hasLyrics) =
+                await MatchTrackAsync(apiKey.Trim(), query, includeAlbum: false, ct)
+                    .ConfigureAwait(false);
+        }
+
+        if (trackId <= 0)
+        {
+            return results;
+        }
+
+        // 2 & 3. Fetch synced subtitles and regular lyrics in parallel to cut latency in half
+        Task<LyricCandidate?>? subTask = hasSubtitles
+            ? FetchSubtitleCandidateAsync(apiKey.Trim(), trackId, matchedTitle, matchedArtist, matchedAlbum, durationSeconds, ct)
+            : null;
+        Task<LyricCandidate?>? lyrTask = (hasLyrics || !hasSubtitles)
+            ? FetchPlainLyricsCandidateAsync(apiKey.Trim(), trackId, matchedTitle, matchedArtist, matchedAlbum, durationSeconds, ct)
+            : null;
+
+        var fetchTasks = new List<Task<LyricCandidate?>>();
+        if (subTask != null) fetchTasks.Add(subTask);
+        if (lyrTask != null) fetchTasks.Add(lyrTask);
+
+        if (fetchTasks.Count > 0)
+        {
+            var fetched = await Task.WhenAll(fetchTasks).ConfigureAwait(false);
+            foreach (var c in fetched)
+            {
+                if (c != null) results.Add(c);
+            }
+        }
+
+        return results;
+    }
+
+    private async Task<(long TrackId, string Title, string Artist, string Album, double? Duration, bool HasSubtitles, bool HasLyrics)>
+        MatchTrackAsync(string apiKey, LyricsQuery query, bool includeAlbum, CancellationToken ct)
+    {
         var matchParams = new List<string>
         {
-            $"apikey={Uri.EscapeDataString(apiKey.Trim())}"
+            $"apikey={Uri.EscapeDataString(apiKey)}"
         };
 
         if (!string.IsNullOrWhiteSpace(query.Title))
             matchParams.Add($"q_track={Uri.EscapeDataString(query.Title.Trim())}");
         if (!string.IsNullOrWhiteSpace(query.Artist))
             matchParams.Add($"q_artist={Uri.EscapeDataString(query.Artist.Trim())}");
-        if (!string.IsNullOrWhiteSpace(query.Album))
+        if (includeAlbum && !string.IsNullOrWhiteSpace(query.Album))
             matchParams.Add($"q_album={Uri.EscapeDataString(query.Album.Trim())}");
         if (!string.IsNullOrWhiteSpace(query.Isrc))
             matchParams.Add($"track_isrc={Uri.EscapeDataString(query.Isrc.Trim())}");
@@ -57,7 +101,7 @@ public sealed partial class MusixmatchLyricsProvider : ILyricsProvider
 
         if (!ok || string.IsNullOrWhiteSpace(body))
         {
-            return results;
+            return (0, query.Title, query.Artist, query.Album ?? string.Empty, null, false, false);
         }
 
         long trackId = 0;
@@ -74,7 +118,7 @@ public sealed partial class MusixmatchLyricsProvider : ILyricsProvider
             if (!TryGetSuccessBody(doc.RootElement, out var msgBody) ||
                 !msgBody.TryGetProperty("track", out var trackEl))
             {
-                return results;
+                return (0, matchedTitle, matchedArtist, matchedAlbum, null, false, false);
             }
 
             if (trackEl.TryGetProperty("track_id", out var idEl) && idEl.TryGetInt64(out var id))
@@ -92,110 +136,119 @@ public sealed partial class MusixmatchLyricsProvider : ILyricsProvider
         }
         catch
         {
-            return results;
+            return (0, matchedTitle, matchedArtist, matchedAlbum, null, false, false);
         }
 
-        if (trackId <= 0)
-        {
-            return results;
-        }
+        return (trackId, matchedTitle, matchedArtist, matchedAlbum, durationSeconds, hasSubtitles, hasLyrics);
+    }
 
-        // 2. Attempt synced subtitles (available on paid plans)
-        if (hasSubtitles)
-        {
-            var subUrl = $"{BaseUrl}/track.subtitle.get?apikey={Uri.EscapeDataString(apiKey.Trim())}&track_id={trackId}&subtitle_format=lrc";
-            var (subOk, _, subBody) = await _http.GetStringAsync(subUrl, rateLimitMusicBrainz: false, ct: ct)
-                .ConfigureAwait(false);
+    private async Task<LyricCandidate?> FetchSubtitleCandidateAsync(
+        string apiKey,
+        long trackId,
+        string matchedTitle,
+        string matchedArtist,
+        string matchedAlbum,
+        double? durationSeconds,
+        CancellationToken ct)
+    {
+        var subUrl = $"{BaseUrl}/track.subtitle.get?apikey={Uri.EscapeDataString(apiKey)}&track_id={trackId}&subtitle_format=lrc";
+        var (subOk, _, subBody) = await _http.GetStringAsync(subUrl, rateLimitMusicBrainz: false, ct: ct)
+            .ConfigureAwait(false);
 
-            if (subOk && !string.IsNullOrWhiteSpace(subBody))
+        if (!subOk || string.IsNullOrWhiteSpace(subBody)) return null;
+
+        try
+        {
+            using var doc = JsonDocument.Parse(subBody);
+            if (TryGetSuccessBody(doc.RootElement, out var msgBody) &&
+                msgBody.TryGetProperty("subtitle", out var subObj))
             {
-                try
+                var lrcBody = GetString(subObj, "subtitle_body")?.Trim();
+                var copyright = GetString(subObj, "lyrics_copyright") ?? GetString(subObj, "subtitle_copyright");
+                var restricted = subObj.TryGetProperty("restricted", out var rEl) && rEl.TryGetInt32(out var rv) && rv == 1;
+
+                if (!string.IsNullOrWhiteSpace(lrcBody))
                 {
-                    using var doc = JsonDocument.Parse(subBody);
-                    if (TryGetSuccessBody(doc.RootElement, out var msgBody) &&
-                        msgBody.TryGetProperty("subtitle", out var subObj))
+                    var isPartial = restricted || IsPartialLyricsText(lrcBody);
+                    var (lyricist, composer) = ExtractCredits(copyright);
+
+                    return new LyricCandidate
                     {
-                        var lrcBody = GetString(subObj, "subtitle_body")?.Trim();
-                        var copyright = GetString(subObj, "lyrics_copyright") ?? GetString(subObj, "subtitle_copyright");
-                        var restricted = subObj.TryGetProperty("restricted", out var rEl) && rEl.TryGetInt32(out var rv) && rv == 1;
-
-                        if (!string.IsNullOrWhiteSpace(lrcBody))
-                        {
-                            var isPartial = restricted || IsPartialLyricsText(lrcBody);
-                            var (lyricist, composer) = ExtractCredits(copyright);
-
-                            results.Add(new LyricCandidate
-                            {
-                                ProviderName = DisplayName,
-                                TrackTitle = matchedTitle,
-                                ArtistName = matchedArtist,
-                                AlbumName = matchedAlbum,
-                                DurationSeconds = durationSeconds,
-                                IsTimeSynced = true,
-                                IsPartial = isPartial,
-                                Content = lrcBody,
-                                LyricistCredit = lyricist,
-                                ComposerCredit = composer
-                            });
-                        }
-                    }
-                }
-                catch
-                {
-                    // Continue to regular lyrics.
+                        ProviderName = DisplayName,
+                        TrackTitle = matchedTitle,
+                        ArtistName = matchedArtist,
+                        AlbumName = matchedAlbum,
+                        DurationSeconds = durationSeconds,
+                        IsTimeSynced = true,
+                        IsPartial = isPartial,
+                        Content = lrcBody,
+                        LyricistCredit = lyricist,
+                        ComposerCredit = composer
+                    };
                 }
             }
         }
-
-        // 3. Fetch regular lyrics
-        if (hasLyrics || results.Count == 0)
+        catch
         {
-            var lyrUrl = $"{BaseUrl}/track.lyrics.get?apikey={Uri.EscapeDataString(apiKey.Trim())}&track_id={trackId}";
-            var (lyrOk, _, lyrBody) = await _http.GetStringAsync(lyrUrl, rateLimitMusicBrainz: false, ct: ct)
-                .ConfigureAwait(false);
+            // Ignore malformed subtitle payload.
+        }
 
-            if (lyrOk && !string.IsNullOrWhiteSpace(lyrBody))
+        return null;
+    }
+
+    private async Task<LyricCandidate?> FetchPlainLyricsCandidateAsync(
+        string apiKey,
+        long trackId,
+        string matchedTitle,
+        string matchedArtist,
+        string matchedAlbum,
+        double? durationSeconds,
+        CancellationToken ct)
+    {
+        var lyrUrl = $"{BaseUrl}/track.lyrics.get?apikey={Uri.EscapeDataString(apiKey)}&track_id={trackId}";
+        var (lyrOk, _, lyrBody) = await _http.GetStringAsync(lyrUrl, rateLimitMusicBrainz: false, ct: ct)
+            .ConfigureAwait(false);
+
+        if (!lyrOk || string.IsNullOrWhiteSpace(lyrBody)) return null;
+
+        try
+        {
+            using var doc = JsonDocument.Parse(lyrBody);
+            if (TryGetSuccessBody(doc.RootElement, out var msgBody) &&
+                msgBody.TryGetProperty("lyrics", out var lyrObj))
             {
-                try
+                var text = GetString(lyrObj, "lyrics_body")?.Trim();
+                var copyright = GetString(lyrObj, "lyrics_copyright");
+                var restricted = lyrObj.TryGetProperty("restricted", out var rEl) && rEl.TryGetInt32(out var rv) && rv == 1;
+
+                if (!string.IsNullOrWhiteSpace(text))
                 {
-                    using var doc = JsonDocument.Parse(lyrBody);
-                    if (TryGetSuccessBody(doc.RootElement, out var msgBody) &&
-                        msgBody.TryGetProperty("lyrics", out var lyrObj))
+                    var isPartial = restricted || IsPartialLyricsText(text);
+                    var (lyricist, composer) = ExtractCredits(copyright);
+
+                    return new LyricCandidate
                     {
-                        var text = GetString(lyrObj, "lyrics_body")?.Trim();
-                        var copyright = GetString(lyrObj, "lyrics_copyright");
-                        var restricted = lyrObj.TryGetProperty("restricted", out var rEl) && rEl.TryGetInt32(out var rv) && rv == 1;
-
-                        if (!string.IsNullOrWhiteSpace(text))
-                        {
-                            var isPartial = restricted || IsPartialLyricsText(text);
-                            var (lyricist, composer) = ExtractCredits(copyright);
-
-                            results.Add(new LyricCandidate
-                            {
-                                ProviderName = DisplayName,
-                                TrackTitle = matchedTitle,
-                                ArtistName = matchedArtist,
-                                AlbumName = matchedAlbum,
-                                DurationSeconds = durationSeconds,
-                                IsTimeSynced = false,
-                                IsPartial = isPartial,
-                                Content = text,
-                                PlainContent = text,
-                                LyricistCredit = lyricist,
-                                ComposerCredit = composer
-                            });
-                        }
-                    }
-                }
-                catch
-                {
-                    // Return what we have.
+                        ProviderName = DisplayName,
+                        TrackTitle = matchedTitle,
+                        ArtistName = matchedArtist,
+                        AlbumName = matchedAlbum,
+                        DurationSeconds = durationSeconds,
+                        IsTimeSynced = false,
+                        IsPartial = isPartial,
+                        Content = text,
+                        PlainContent = text,
+                        LyricistCredit = lyricist,
+                        ComposerCredit = composer
+                    };
                 }
             }
         }
+        catch
+        {
+            // Ignore malformed lyrics payload.
+        }
 
-        return results;
+        return null;
     }
 
     public async Task<(bool Success, string Message)> TestConnectionAsync(CancellationToken ct = default)

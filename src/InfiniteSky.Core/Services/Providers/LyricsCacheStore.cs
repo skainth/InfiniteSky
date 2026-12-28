@@ -38,11 +38,19 @@ public sealed class LyricsCacheStore
         }
     }
 
-    public static string BuildCacheKey(LyricsQuery query)
+    public static string BuildCacheKey(LyricsQuery query, IEnumerable<string>? activeProviderIds = null)
     {
         var durationBucket = query.DurationSeconds.HasValue
             ? ((int)Math.Round(query.DurationSeconds.Value)).ToString()
             : string.Empty;
+
+        var providerSegment = activeProviderIds == null
+            ? string.Empty
+            : string.Join(",", activeProviderIds
+                .Where(p => !string.IsNullOrWhiteSpace(p))
+                .Select(p => p.Trim().ToLowerInvariant())
+                .Distinct()
+                .OrderBy(p => p, StringComparer.Ordinal));
 
         var raw = string.Join("|",
             (query.Title ?? string.Empty).Trim().ToLowerInvariant(),
@@ -50,7 +58,8 @@ public sealed class LyricsCacheStore
             (query.Album ?? string.Empty).Trim().ToLowerInvariant(),
             durationBucket,
             (query.MusicBrainzRecordingId ?? string.Empty).Trim().ToLowerInvariant(),
-            (query.Isrc ?? string.Empty).Trim().ToLowerInvariant());
+            (query.Isrc ?? string.Empty).Trim().ToLowerInvariant(),
+            providerSegment);
 
         var hash = SHA256.HashData(Encoding.UTF8.GetBytes(raw));
         return Convert.ToHexString(hash);

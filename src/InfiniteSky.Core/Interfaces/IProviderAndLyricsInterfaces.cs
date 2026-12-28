@@ -18,6 +18,36 @@ public interface IMetadataProvider
     Task<(bool Success, string Message)> TestConnectionAsync(CancellationToken ct = default);
 }
 
+public class MetadataSearchResult
+{
+    public List<TrackMatchCandidate> Candidates { get; set; } = new();
+    public List<string> QueriedProviders { get; set; } = new();
+    public List<string> DiagnosticErrors { get; set; } = new();
+    public bool UsedFingerprint { get; set; }
+    public bool UsedTagFallback { get; set; }
+    public string? AcoustIdNotice { get; set; }
+}
+
+public interface IMetadataAggregator
+{
+    Task<MetadataSearchResult> IdentifyAsync(
+        FingerprintResult? fingerprint,
+        string? title,
+        string? artist,
+        string? album,
+        double localDurationSeconds = 0,
+        CancellationToken ct = default);
+
+    Task<MetadataSearchResult> SearchByTagsAsync(
+        string? title,
+        string? artist,
+        string? album,
+        double localDurationSeconds = 0,
+        CancellationToken ct = default);
+
+    Task<TrackMatchCandidate> EnrichCandidateAsync(TrackMatchCandidate candidate, CancellationToken ct = default);
+}
+
 public class LyricsQuery
 {
     public string Title { get; set; } = string.Empty;
@@ -72,6 +102,7 @@ public class AlbumArtQuery
     public string Title { get; set; } = string.Empty;
     public string Artist { get; set; } = string.Empty;
     public string? Album { get; set; }
+    public string? MusicBrainzRecordingId { get; set; }
     public string? MusicBrainzReleaseId { get; set; }
     public string? MusicBrainzReleaseGroupId { get; set; }
 }
