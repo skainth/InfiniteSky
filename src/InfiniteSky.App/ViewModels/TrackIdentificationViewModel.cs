@@ -78,7 +78,7 @@ public partial class TrackCandidateDisplayItem : ObservableObject
 public partial class TrackIdentificationViewModel : ObservableObject, IQueryAttributable
 {
     private readonly IFingerprintService _fingerprintService;
-    private readonly IReadOnlyList<IMetadataProvider> _metadataProviders;
+    private readonly IMetadataAggregator _metadataAggregator;
     private readonly ITagService _tagService;
     private readonly IAudioPlaybackService _playbackService;
     private readonly ISecureKeyStore _keyStore;
@@ -119,13 +119,13 @@ public partial class TrackIdentificationViewModel : ObservableObject, IQueryAttr
 
     public TrackIdentificationViewModel(
         IFingerprintService fingerprintService,
-        IEnumerable<IMetadataProvider> metadataProviders,
+        IMetadataAggregator metadataAggregator,
         ITagService tagService,
         IAudioPlaybackService playbackService,
         ISecureKeyStore keyStore)
     {
         _fingerprintService = fingerprintService;
-        _metadataProviders = metadataProviders.ToList();
+        _metadataAggregator = metadataAggregator;
         _tagService = tagService;
         _playbackService = playbackService;
         _keyStore = keyStore;
@@ -192,25 +192,17 @@ public partial class TrackIdentificationViewModel : ObservableObject, IQueryAttr
 
         var found = new List<TrackMatchCandidate>();
         var diagnosticErrors = new List<string>();
+        FingerprintResult? fp = null;
 
-        // Step 1: Audio Fingerprint lookup
-        if (hasAcoustIdKey && _fingerprintService.IsSupported && _metadataProviders.Count > 0)
+        // Step 1: Generate Audio Fingerprint if AcoustID key is configured
+        if (hasAcoustIdKey && _fingerprintService.IsSupported)
         {
             ProgressTitle = "Generating audio fingerprint…";
-            ProgressSubtitle = "Querying AcoustID & MusicBrainz";
+            ProgressSubtitle = "Querying AcoustID & online sources";
 
             try
             {
-                var fp = await _fingerprintService.GenerateFingerprintAsync(path, ct: ct);
-                if (fp != null && !ct.IsCancellationRequested)
-                {
-                    foreach (var provider in _metadataProviders)
-                    {
-                        var matches = await provider.LookupByFingerprintAsync(fp, ct);
-                        found.AddRange(matches);
-                        CollectProviderError(provider, diagnosticErrors);
-                    }
-                }
+                fp = await _fingerprintService.GenerateFingerprintAsync(path, ct: ct);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
@@ -222,22 +214,26 @@ public partial class TrackIdentificationViewModel : ObservableObject, IQueryAttr
             }
         }
 
-        // Step 2: Auto-fallback to tag search
-        if (found.Count == 0 && !ct.IsCancellationRequested && _metadataProviders.Count > 0)
+        // Step 2: Run multi-source identification (AcoustID fingerprint -> parallel MusicBrainz/Deezer/iTunes/Discogs/Last.fm fallback)
+        if (!ct.IsCancellationRequested)
         {
-            ProgressTitle = hasAcoustIdKey
-                ? "No fingerprint match — searching using existing tags…"
+            ProgressTitle = fp != null
+                ? "Identifying track online…"
                 : "Searching online using existing tags…";
             ProgressSubtitle = $"{ManualTitle} {(string.IsNullOrWhiteSpace(ManualArtist) ? "" : "— " + ManualArtist)}";
 
             try
             {
-                foreach (var provider in _metadataProviders)
-                {
-                    var matches = await provider.SearchAsync(ManualTitle, ManualArtist, ManualAlbum, ct);
-                    found.AddRange(matches);
-                    CollectProviderError(provider, diagnosticErrors);
-                }
+                var result = await _metadataAggregator.IdentifyAsync(
+                    fp,
+                    ManualTitle,
+                    ManualArtist,
+                    ManualAlbum,
+                    _localDurationSeconds,
+                    ct);
+
+                found.AddRange(result.Candidates);
+                diagnosticErrors.AddRange(result.DiagnosticErrors);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
@@ -245,7 +241,7 @@ public partial class TrackIdentificationViewModel : ObservableObject, IQueryAttr
             }
             catch (Exception ex)
             {
-                diagnosticErrors.Add(FormatFriendlyNetworkError("MusicBrainz", ex));
+                diagnosticErrors.Add(FormatFriendlyNetworkError("Metadata Search", ex));
             }
         }
 
@@ -322,39 +318,30 @@ public partial class TrackIdentificationViewModel : ObservableObject, IQueryAttr
         ManualSearchStatus = "Searching…";
         try
         {
-            var found = new List<TrackMatchCandidate>();
-            var errors = new List<string>();
-            foreach (var provider in _metadataProviders)
-            {
-                try
-                {
-                    var matches = await provider.SearchAsync(
-                        string.IsNullOrWhiteSpace(ManualTitle) ? null : ManualTitle.Trim(),
-                        string.IsNullOrWhiteSpace(ManualArtist) ? null : ManualArtist.Trim(),
-                        string.IsNullOrWhiteSpace(ManualAlbum) ? null : ManualAlbum.Trim());
-                    found.AddRange(matches);
-                    CollectProviderError(provider, errors);
-                }
-                catch (Exception ex)
-                {
-                    errors.Add(FormatFriendlyNetworkError(provider.DisplayName, ex));
-                }
-            }
+            var result = await _metadataAggregator.SearchByTagsAsync(
+                string.IsNullOrWhiteSpace(ManualTitle) ? null : ManualTitle.Trim(),
+                string.IsNullOrWhiteSpace(ManualArtist) ? null : ManualArtist.Trim(),
+                string.IsNullOrWhiteSpace(ManualAlbum) ? null : ManualAlbum.Trim(),
+                _localDurationSeconds);
 
-            if (found.Count > 0)
+            if (result.Candidates.Count > 0)
             {
-                PopulateCandidates(found);
+                PopulateCandidates(result.Candidates);
                 SetState(stateA: false, stateB: true, stateC: false);
                 ManualSearchStatus = string.Empty;
             }
-            else if (errors.Count > 0)
+            else if (result.DiagnosticErrors.Count > 0)
             {
-                ManualSearchStatus = string.Join(" ", errors.Distinct(StringComparer.OrdinalIgnoreCase));
+                ManualSearchStatus = string.Join(" ", result.DiagnosticErrors.Distinct(StringComparer.OrdinalIgnoreCase));
             }
             else
             {
                 ManualSearchStatus = "No matches found. Try simplifying the title or artist.";
             }
+        }
+        catch (Exception ex)
+        {
+            ManualSearchStatus = FormatFriendlyNetworkError("Metadata Search", ex);
         }
         finally
         {
@@ -371,19 +358,14 @@ public partial class TrackIdentificationViewModel : ObservableObject, IQueryAttr
         try
         {
             var candidate = SelectedCandidate.Candidate;
-            var primaryProvider = _metadataProviders.FirstOrDefault();
-            if (primaryProvider != null)
+            try
             {
-                try
-                {
-                    var enriched = await primaryProvider.EnrichCandidateAsync(candidate);
-                    if (enriched != null)
-                        candidate = enriched;
-                }
-                catch
-                {
-                    // Proceed with base candidate.
-                }
+                using var enrichCts = new CancellationTokenSource(TimeSpan.FromSeconds(6));
+                candidate = await _metadataAggregator.EnrichCandidateAsync(candidate, enrichCts.Token);
+            }
+            catch
+            {
+                // Proceed with base candidate.
             }
 
             // Desktop two-pane mode: apply directly into the right-hand inspector pane and pop back
@@ -421,14 +403,6 @@ public partial class TrackIdentificationViewModel : ObservableObject, IQueryAttr
         {
             ["FilePath"] = FilePath
         });
-    }
-
-    private static void CollectProviderError(IMetadataProvider provider, List<string> errors)
-    {
-        if (provider is AcoustIdMetadataProvider acoust && !string.IsNullOrWhiteSpace(acoust.LastError))
-            errors.Add(acoust.LastError);
-        else if (provider is MusicBrainzMetadataProvider mb && !string.IsNullOrWhiteSpace(mb.LastError))
-            errors.Add(mb.LastError);
     }
 
     private static string FormatFriendlyNetworkError(string providerName, Exception ex)

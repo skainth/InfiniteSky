@@ -10,6 +10,10 @@ public static class AppThemeHelper
 {
     private const string ThemePreferenceKey = "app_theme_preference";
 
+    public static AppThemePreference CurrentPreference { get; private set; } = DefaultPreference;
+
+    public static event EventHandler<AppThemePreference>? ThemePreferenceChanged;
+
     public static AppThemePreference DefaultPreference =>
 #if WINDOWS
         AppThemePreference.Light;
@@ -19,6 +23,30 @@ public static class AppThemeHelper
 
     public static AppThemePreference Resolve(AppThemePreference? stored)
         => stored ?? DefaultPreference;
+
+    public static AppThemePreference CycleNext(AppThemePreference current) => current switch
+    {
+        AppThemePreference.Light => AppThemePreference.Dark,
+        AppThemePreference.Dark => AppThemePreference.System,
+        _ => AppThemePreference.Light
+    };
+
+    public static string GetBadgeLetter(AppThemePreference preference) => preference switch
+    {
+        AppThemePreference.Light => "L",
+        AppThemePreference.Dark => "D",
+        _ => "A"
+    };
+
+    public static string GetToastLabel(AppThemePreference preference)
+    {
+        if (preference == AppThemePreference.System)
+        {
+            var effective = Application.Current?.RequestedTheme == AppTheme.Dark ? "Dark" : "Light";
+            return $"Theme: System ({effective})";
+        }
+        return $"Theme: {preference}";
+    }
 
     /// <summary>
     /// Reads the cached theme preference synchronously during App construction
@@ -32,6 +60,7 @@ public static class AppThemeHelper
             if (!string.IsNullOrWhiteSpace(raw) &&
                 Enum.TryParse<AppThemePreference>(raw, ignoreCase: true, out var parsed))
             {
+                CurrentPreference = parsed;
                 return parsed;
             }
         }
@@ -40,11 +69,15 @@ public static class AppThemeHelper
             // Fall back to platform default if Preferences storage is unavailable.
         }
 
+        CurrentPreference = DefaultPreference;
         return DefaultPreference;
     }
 
     public static void Apply(AppThemePreference preference, bool cacheForStartup = true)
     {
+        var changed = CurrentPreference != preference;
+        CurrentPreference = preference;
+
         if (cacheForStartup)
         {
             try
@@ -57,18 +90,24 @@ public static class AppThemeHelper
             }
         }
 
-        if (Application.Current == null) return;
-
-        var target = preference switch
+        if (Application.Current != null)
         {
-            AppThemePreference.Light => AppTheme.Light,
-            AppThemePreference.Dark => AppTheme.Dark,
-            _ => AppTheme.Unspecified
-        };
+            var target = preference switch
+            {
+                AppThemePreference.Light => AppTheme.Light,
+                AppThemePreference.Dark => AppTheme.Dark,
+                _ => AppTheme.Unspecified
+            };
 
-        if (Application.Current.UserAppTheme != target)
+            if (Application.Current.UserAppTheme != target)
+            {
+                Application.Current.UserAppTheme = target;
+            }
+        }
+
+        if (changed)
         {
-            Application.Current.UserAppTheme = target;
+            ThemePreferenceChanged?.Invoke(null, preference);
         }
     }
 }

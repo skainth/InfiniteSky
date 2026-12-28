@@ -7,6 +7,13 @@ using InfiniteSky.Core.Models;
 
 namespace InfiniteSky.App.ViewModels;
 
+public sealed class SubfolderFilterOption
+{
+    public string DisplayName { get; init; } = "All subfolders";
+    public string? FolderPath { get; init; }
+    public override string ToString() => DisplayName;
+}
+
 public partial class HomeViewModel : ObservableObject, IQueryAttributable
 {
     /// <summary>
@@ -42,6 +49,8 @@ public partial class HomeViewModel : ObservableObject, IQueryAttributable
     public ObservableCollection<TrackItem> Tracks { get; } = new();
     public ObservableCollection<SourceFolderConfig> AccessLostFolders { get; } = new();
     public ObservableCollection<string> SourceFolderOptions { get; } = new() { "All" };
+    public ObservableCollection<SubfolderFilterOption> SubfolderOptions { get; } = new() { new SubfolderFilterOption() };
+    public ObservableCollection<string> RecentSearches { get; } = new();
 
     public IReadOnlyList<string> SortDisplayOptions { get; } = new[]
     {
@@ -53,11 +62,18 @@ public partial class HomeViewModel : ObservableObject, IQueryAttributable
         "Date Modified (Newest)"
     };
 
-    [ObservableProperty] private string _searchQuery = string.Empty;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowRecentSearches))]
+    private string _searchQuery = string.Empty;
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(SelectedSourceFolderShortLabel))]
     [NotifyPropertyChangedFor(nameof(IsSourceFilterActive))]
     private string _selectedSourceFolder = "All";
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsSubfolderFilterActive))]
+    [NotifyPropertyChangedFor(nameof(SelectedSubfolderShortLabel))]
+    private SubfolderFilterOption? _selectedSubfolderOption;
+    [ObservableProperty] private bool _hasSubfolders;
     [ObservableProperty] private string _selectedFormatFilter = "All";
     [ObservableProperty] private string _selectedLyricsFilter = "All";
     [ObservableProperty] private string _selectedHealthFilter = "All";
@@ -103,6 +119,18 @@ public partial class HomeViewModel : ObservableObject, IQueryAttributable
         !string.IsNullOrWhiteSpace(SelectedSourceFolder) &&
         !string.Equals(SelectedSourceFolder, "All", StringComparison.OrdinalIgnoreCase);
 
+    public bool IsSubfolderFilterActive =>
+        !string.IsNullOrWhiteSpace(SelectedSubfolderOption?.FolderPath);
+
+    public string SelectedSubfolderShortLabel =>
+        IsSubfolderFilterActive
+            ? $"{SelectedSubfolderOption!.DisplayName} ▾"
+            : "Subfolders ▾";
+
+    public bool HasRecentSearches => RecentSearches.Count > 0;
+
+    public bool ShowRecentSearches => HasRecentSearches && string.IsNullOrWhiteSpace(SearchQuery);
+
     public string SelectedSourceFolderShortLabel
     {
         get
@@ -145,7 +173,22 @@ public partial class HomeViewModel : ObservableObject, IQueryAttributable
     partial void OnSelectedSourceFolderChanged(string value)
     {
         if (_isInitializing) return;
+        _ = RefreshSubfoldersAndQueryAsync();
+    }
+
+    partial void OnSelectedSubfolderOptionChanged(SubfolderFilterOption? value)
+    {
+        if (_isInitializing) return;
         _ = QueryTracksAsync();
+    }
+
+    partial void OnSelectedTrackChanged(TrackItem? value)
+    {
+        if (_isInitializing || value == null) return;
+        if (!string.IsNullOrWhiteSpace(SearchQuery) && SearchQuery.Trim().Length >= 2)
+        {
+            _ = RecordRecentSearchAsync(SearchQuery);
+        }
     }
 
     partial void OnSelectedFormatFilterChanged(string value)
@@ -233,6 +276,7 @@ public partial class HomeViewModel : ObservableObject, IQueryAttributable
             _settings = await _settingsService.LoadAsync();
             SelectedSortIndex = (int)_settings.LastSortOrder;
             RebuildSourceFolderOptions();
+            LoadRecentSearchesFromSettings();
             await CheckAllSourceFoldersAccessAsync();
 
             // Reconcile externally removed files immediately at launch (Windows & Android)
@@ -254,6 +298,7 @@ public partial class HomeViewModel : ObservableObject, IQueryAttributable
                 }
             }
 
+            await RefreshSubfolderOptionsAsync();
             await QueryTracksAsync();
         }
         finally
@@ -326,6 +371,7 @@ public partial class HomeViewModel : ObservableObject, IQueryAttributable
                 StatusBannerText = string.Empty;
                 if (result.AddedFiles > 0 || result.UpdatedFiles > 0 || result.RemovedFiles > 0)
                 {
+                    await RefreshSubfolderOptionsAsync();
                     await QueryTracksAsync();
                 }
             });
@@ -560,6 +606,220 @@ public partial class HomeViewModel : ObservableObject, IQueryAttributable
                 break;
             }
         }
+    }
+
+    [RelayCommand]
+    private async Task ChooseSubfolderFilterAsync()
+    {
+        var page = Shell.Current?.CurrentPage;
+        if (page == null || SubfolderOptions.Count <= 1) return;
+
+        var options = SubfolderOptions.Select(o => o.DisplayName).ToArray();
+        var picked = await page.DisplayActionSheetAsync("Jump to Subfolder", "Cancel", null, options);
+        if (string.IsNullOrWhiteSpace(picked) || picked == "Cancel") return;
+
+        var match = SubfolderOptions.FirstOrDefault(o => string.Equals(o.DisplayName, picked, StringComparison.Ordinal));
+        if (match != null)
+        {
+            SelectedSubfolderOption = match;
+        }
+    }
+
+    [RelayCommand]
+    private void ClearSubfolderFilter()
+    {
+        SelectedSubfolderOption = SubfolderOptions.FirstOrDefault();
+    }
+
+    [RelayCommand]
+    private async Task SubmitSearchAsync()
+    {
+        _searchDebounceCts?.Cancel();
+        if (!string.IsNullOrWhiteSpace(SearchQuery) && SearchQuery.Trim().Length >= 2)
+        {
+            await RecordRecentSearchAsync(SearchQuery);
+        }
+        await QueryTracksAsync();
+    }
+
+    [RelayCommand]
+    private void ApplyRecentSearch(string? term)
+    {
+        if (string.IsNullOrWhiteSpace(term)) return;
+        SearchQuery = term.Trim();
+    }
+
+    [RelayCommand]
+    private async Task ClearRecentSearchesAsync()
+    {
+        if (RecentSearches.Count == 0) return;
+        RecentSearches.Clear();
+        OnPropertyChanged(nameof(HasRecentSearches));
+        OnPropertyChanged(nameof(ShowRecentSearches));
+        _settings.RecentSearches.Clear();
+        await _settingsService.SaveAsync(_settings);
+    }
+
+    private void LoadRecentSearchesFromSettings()
+    {
+        RecentSearches.Clear();
+        foreach (var item in _settings.RecentSearches.Take(6))
+        {
+            if (!string.IsNullOrWhiteSpace(item))
+                RecentSearches.Add(item.Trim());
+        }
+        OnPropertyChanged(nameof(HasRecentSearches));
+        OnPropertyChanged(nameof(ShowRecentSearches));
+    }
+
+    private async Task RecordRecentSearchAsync(string? rawQuery)
+    {
+        var trimmed = rawQuery?.Trim();
+        if (string.IsNullOrWhiteSpace(trimmed) || trimmed.Length < 2)
+            return;
+
+        await MainThread.InvokeOnMainThreadAsync(() =>
+        {
+            for (int i = RecentSearches.Count - 1; i >= 0; i--)
+            {
+                if (string.Equals(RecentSearches[i], trimmed, StringComparison.OrdinalIgnoreCase))
+                    RecentSearches.RemoveAt(i);
+            }
+            RecentSearches.Insert(0, trimmed);
+            while (RecentSearches.Count > 6)
+            {
+                RecentSearches.RemoveAt(RecentSearches.Count - 1);
+            }
+            OnPropertyChanged(nameof(HasRecentSearches));
+            OnPropertyChanged(nameof(ShowRecentSearches));
+        });
+
+        _settings.RecentSearches = RecentSearches.ToList();
+        try
+        {
+            await _settingsService.SaveAsync(_settings);
+        }
+        catch
+        {
+            // Non-fatal persistence error.
+        }
+    }
+
+    private async Task RefreshSubfoldersAndQueryAsync()
+    {
+        await RefreshSubfolderOptionsAsync();
+        await QueryTracksAsync();
+    }
+
+    private async Task RefreshSubfolderOptionsAsync()
+    {
+        var sourceFilter = string.Equals(SelectedSourceFolder, "All", StringComparison.OrdinalIgnoreCase)
+            ? null
+            : SelectedSourceFolder;
+
+        List<string> discovered;
+        try
+        {
+            discovered = await _scanner.GetSubfoldersAsync(sourceFilter);
+        }
+        catch
+        {
+            return;
+        }
+
+        var previousPath = SelectedSubfolderOption?.FolderPath;
+        var allOption = new SubfolderFilterOption { DisplayName = "All subfolders", FolderPath = null };
+        var desired = new List<SubfolderFilterOption> { allOption };
+
+        var rawLabels = discovered.Select(path => (Path: path, Label: FormatSubfolderDisplayLabel(path, sourceFilter))).ToList();
+        var duplicateLabels = rawLabels
+            .GroupBy(x => x.Label, StringComparer.OrdinalIgnoreCase)
+            .Where(g => g.Count() > 1)
+            .Select(g => g.Key)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var item in rawLabels)
+        {
+            var label = item.Label;
+            if (duplicateLabels.Contains(label))
+            {
+                var owner = FindOwningSourceRoot(item.Path);
+                var ownerLeaf = !string.IsNullOrWhiteSpace(owner)
+                    ? Path.GetFileName(owner.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar))
+                    : null;
+                if (!string.IsNullOrWhiteSpace(ownerLeaf))
+                    label = $"{ownerLeaf} / {label}";
+            }
+
+            desired.Add(new SubfolderFilterOption
+            {
+                DisplayName = label,
+                FolderPath = item.Path
+            });
+        }
+
+        var prevInit = _isInitializing;
+        _isInitializing = true;
+        try
+        {
+            SubfolderOptions.Clear();
+            foreach (var opt in desired)
+            {
+                SubfolderOptions.Add(opt);
+            }
+
+            HasSubfolders = desired.Count > 1;
+            var matched = !string.IsNullOrWhiteSpace(previousPath)
+                ? desired.FirstOrDefault(o => string.Equals(o.FolderPath, previousPath, StringComparison.OrdinalIgnoreCase))
+                : null;
+            SelectedSubfolderOption = matched ?? allOption;
+        }
+        finally
+        {
+            _isInitializing = prevInit;
+        }
+    }
+
+    private string FormatSubfolderDisplayLabel(string folderPath, string? activeSourceFilter)
+    {
+        var root = !string.IsNullOrWhiteSpace(activeSourceFilter)
+            ? activeSourceFilter
+            : FindOwningSourceRoot(folderPath);
+
+        if (!string.IsNullOrWhiteSpace(root))
+        {
+            var trimmedRoot = root.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            var trimmedFolder = folderPath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            if (trimmedFolder.StartsWith(trimmedRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) ||
+                trimmedFolder.StartsWith(trimmedRoot + Path.AltDirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+            {
+                var rel = trimmedFolder.Substring(trimmedRoot.Length + 1);
+                if (!string.IsNullOrWhiteSpace(rel))
+                {
+                    return rel.Replace('\\', '/').Replace("/", " / ");
+                }
+            }
+        }
+
+        var leaf = Path.GetFileName(folderPath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+        return string.IsNullOrWhiteSpace(leaf) ? folderPath : leaf;
+    }
+
+    private string? FindOwningSourceRoot(string folderPath)
+    {
+        string? best = null;
+        foreach (var sf in _settings.SourceFolders)
+        {
+            if (string.IsNullOrWhiteSpace(sf.Path)) continue;
+            var root = sf.Path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            if (folderPath.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) ||
+                folderPath.StartsWith(root + Path.AltDirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+            {
+                if (best == null || root.Length > best.Length)
+                    best = root;
+            }
+        }
+        return best;
     }
 
     [RelayCommand]
@@ -1002,9 +1262,11 @@ public partial class HomeViewModel : ObservableObject, IQueryAttributable
             _ => QualityFilter.All
         };
 
-        var folderFilter = string.Equals(SelectedSourceFolder, "All", StringComparison.OrdinalIgnoreCase)
-            ? null
-            : SelectedSourceFolder;
+        var folderFilter = !string.IsNullOrWhiteSpace(SelectedSubfolderOption?.FolderPath)
+            ? SelectedSubfolderOption.FolderPath
+            : string.Equals(SelectedSourceFolder, "All", StringComparison.OrdinalIgnoreCase)
+                ? null
+                : SelectedSourceFolder;
 
         List<TrackItem> results;
         try
@@ -1096,6 +1358,10 @@ public partial class HomeViewModel : ObservableObject, IQueryAttributable
                     {
                         SelectedTrack = updated;
                     }
+                }
+                else
+                {
+                    existing.SearchMatchedFolderLabel = updated.SearchMatchedFolderLabel;
                 }
             }
         }

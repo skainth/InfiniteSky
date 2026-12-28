@@ -113,7 +113,7 @@ public partial class SourcesInspectorViewModel : ObservableObject
     private static readonly Regex LrcTagRegex = new(@"\[\d{1,2}:\d{2}(?:\.\d{1,3})?\]", RegexOptions.Compiled);
 
     private readonly IFingerprintService _fingerprintService;
-    private readonly IReadOnlyList<IMetadataProvider> _metadataProviders;
+    private readonly IMetadataAggregator _metadataAggregator;
     private readonly ITagService _tagService;
     private readonly ISecureKeyStore _keyStore;
     private readonly ILyricsAggregator _lyricsAggregator;
@@ -257,7 +257,7 @@ public partial class SourcesInspectorViewModel : ObservableObject
 
     public SourcesInspectorViewModel(
         IFingerprintService fingerprintService,
-        IEnumerable<IMetadataProvider> metadataProviders,
+        IMetadataAggregator metadataAggregator,
         ITagService tagService,
         ISecureKeyStore keyStore,
         ILyricsAggregator lyricsAggregator,
@@ -265,7 +265,7 @@ public partial class SourcesInspectorViewModel : ObservableObject
         IAudioPlaybackService audioPlayback)
     {
         _fingerprintService = fingerprintService;
-        _metadataProviders = metadataProviders.ToList();
+        _metadataAggregator = metadataAggregator;
         _tagService = tagService;
         _keyStore = keyStore;
         _lyricsAggregator = lyricsAggregator;
@@ -611,25 +611,16 @@ public partial class SourcesInspectorViewModel : ObservableObject
 
         try
         {
+            FingerprintResult? fp = null;
             var hasAcoustIdKey = await _keyStore.HasKeyAsync("acoustid");
 
-            if (hasAcoustIdKey && _fingerprintService.IsSupported && _metadataProviders.Count > 0)
+            if (hasAcoustIdKey && _fingerprintService.IsSupported)
             {
                 MatchProgress = 0.30;
                 MatchStageText = "Decoding first 120s & generating Chromaprint…";
                 try
                 {
-                    var fp = await _fingerprintService.GenerateFingerprintAsync(targetPath, ct: ct);
-                    if (fp != null && !ct.IsCancellationRequested)
-                    {
-                        MatchProgress = 0.58;
-                        MatchStageText = "Querying AcoustID & MusicBrainz…";
-                        foreach (var provider in _metadataProviders)
-                        {
-                            var matches = await provider.LookupByFingerprintAsync(fp, ct);
-                            found.AddRange(matches);
-                        }
-                    }
+                    fp = await _fingerprintService.GenerateFingerprintAsync(targetPath, ct: ct);
                 }
                 catch (OperationCanceledException) when (ct.IsCancellationRequested)
                 {
@@ -637,55 +628,52 @@ public partial class SourcesInspectorViewModel : ObservableObject
                 }
                 catch
                 {
-                    // Fall through cleanly to tag/filename search
+                    fp = null;
                 }
             }
 
-            if (found.Count == 0 && !ct.IsCancellationRequested && _metadataProviders.Count > 0)
-            {
-                usedTagsFallback = true;
-                MatchProgress = 0.78;
-                MatchStageText = hasAcoustIdKey
-                    ? "No fingerprint match — searching by existing tags…"
-                    : "AcoustID key unset — searching by existing tags…";
+            if (ct.IsCancellationRequested)
+                return;
 
-                foreach (var provider in _metadataProviders)
-                {
-                    try
-                    {
-                        var matches = await provider.SearchAsync(queryTitle, queryArtist, queryAlbum, ct);
-                        found.AddRange(matches);
-                    }
-                    catch (OperationCanceledException) when (ct.IsCancellationRequested)
-                    {
-                        return;
-                    }
-                    catch
-                    {
-                        // Continue with next provider
-                    }
-                }
-            }
+            MatchProgress = 0.62;
+            MatchStageText = fp != null
+                ? "Querying AcoustID & online metadata sources…"
+                : "Searching online metadata sources…";
+
+            var searchResult = await _metadataAggregator.IdentifyAsync(
+                fp,
+                queryTitle,
+                queryArtist,
+                queryAlbum,
+                _editVm.OriginalDurationSeconds,
+                ct);
 
             if (ct.IsCancellationRequested || !string.Equals(_editVm.FilePath, targetPath, StringComparison.OrdinalIgnoreCase))
                 return;
+
+            found = searchResult.Candidates;
+            usedTagsFallback = searchResult.UsedTagFallback;
 
             MatchProgress = 1.0;
             PopulateMatchCandidates(found, _editVm.OriginalDurationSeconds);
             MatchSearchButtonText = "Re-Identify";
 
+            var sourcesLabel = searchResult.QueriedProviders.Count > 0
+                ? string.Join(", ", searchResult.QueriedProviders)
+                : "configured sources";
+
             if (found.Count == 0)
             {
                 HasMatchNotice = true;
-                MatchNoticeText = "No online matches found. Try Manual Search below.";
+                MatchNoticeText = $"No online matches found on {sourcesLabel}. Try Manual Search below.";
                 IsManualMatchOpen = true;
             }
             else if (usedTagsFallback)
             {
                 HasMatchNotice = true;
                 MatchNoticeText = hasAcoustIdKey
-                    ? "Fingerprint missed — matched via existing tags / filename."
-                    : "Matched via tags (add a free AcoustID key in Sources for acoustic fingerprinting).";
+                    ? $"Fingerprint missed — matched via tags across {sourcesLabel}."
+                    : $"Matched via tags across {sourcesLabel} (add a free AcoustID key in Sources for acoustic fingerprinting).";
             }
 
             // Confidence-gated auto-streaming (FR-3.1, FR-4.1): auto-stream Art & Lyrics in parallel
@@ -760,40 +748,32 @@ public partial class SourcesInspectorViewModel : ObservableObject
         IsMatchIdle = false;
         HasMatchNotice = false;
         MatchProgress = 0.5;
-        MatchStageText = $"Searching MusicBrainz for \"{ManualMatchTitle.Trim()}\"…";
+        MatchStageText = $"Searching online sources for \"{ManualMatchTitle.Trim()}\"…";
         RefreshMatchBadge();
 
-        var found = new List<TrackMatchCandidate>();
         try
         {
-            foreach (var provider in _metadataProviders)
-            {
-                try
-                {
-                    var matches = await provider.SearchAsync(
-                        ManualMatchTitle.Trim(),
-                        string.IsNullOrWhiteSpace(ManualMatchArtist) ? null : ManualMatchArtist.Trim(),
-                        string.IsNullOrWhiteSpace(ManualMatchAlbum) ? null : ManualMatchAlbum.Trim(),
-                        ct);
-                    found.AddRange(matches);
-                }
-                catch (OperationCanceledException) when (ct.IsCancellationRequested)
-                {
-                    return;
-                }
-                catch { }
-            }
+            var searchResult = await _metadataAggregator.SearchByTagsAsync(
+                ManualMatchTitle.Trim(),
+                string.IsNullOrWhiteSpace(ManualMatchArtist) ? null : ManualMatchArtist.Trim(),
+                string.IsNullOrWhiteSpace(ManualMatchAlbum) ? null : ManualMatchAlbum.Trim(),
+                _editVm.OriginalDurationSeconds,
+                ct);
 
             if (ct.IsCancellationRequested || !string.Equals(_editVm.FilePath, targetPath, StringComparison.OrdinalIgnoreCase))
                 return;
 
-            PopulateMatchCandidates(found, _editVm.OriginalDurationSeconds);
+            PopulateMatchCandidates(searchResult.Candidates, _editVm.OriginalDurationSeconds);
             IsManualMatchShowing = true;
-            if (found.Count == 0)
+            if (searchResult.Candidates.Count == 0)
             {
                 HasMatchNotice = true;
                 MatchNoticeText = "No matches found for that query. Try shortening the title or omitting album.";
             }
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            return;
         }
         finally
         {
@@ -808,20 +788,14 @@ public partial class SourcesInspectorViewModel : ObservableObject
         if (item == null || _editVm == null) return;
 
         var candidate = item.Candidate;
-        var mb = _metadataProviders.OfType<MusicBrainzMetadataProvider>().FirstOrDefault();
-        if (mb != null && !string.IsNullOrWhiteSpace(candidate.MusicBrainzRecordingId))
+        try
         {
-            try
-            {
-                using var enrichCts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-                var enriched = await mb.EnrichCandidateAsync(candidate, enrichCts.Token);
-                if (enriched != null)
-                    candidate = enriched;
-            }
-            catch
-            {
-                // Keep original candidate on enrichment timeout
-            }
+            using var enrichCts = new CancellationTokenSource(TimeSpan.FromSeconds(6));
+            candidate = await _metadataAggregator.EnrichCandidateAsync(candidate, enrichCts.Token);
+        }
+        catch
+        {
+            // Keep original candidate on enrichment timeout
         }
 
         _editVm.ApplyMatchCandidate(candidate);

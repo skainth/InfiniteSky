@@ -43,7 +43,9 @@ public enum DuotoneIconKind
     QuestionMark,
     Trash,
     WaveLossless,
-    WaveLossy
+    WaveLossy,
+    ArrowLeft,
+    ThemeSystem
 }
 
 /// <summary>
@@ -616,6 +618,28 @@ public sealed class DuotoneIcon : GraphicsView
                     canvas.DrawLine(6.0f, 8.8f, 6.0f, 15.2f);
                     canvas.DrawLine(12.0f, 6.2f, 12.0f, 17.8f);
                     canvas.DrawLine(18.0f, 8.8f, 18.0f, 15.2f);
+                    break;
+
+                case DuotoneIconKind.ArrowLeft:
+                    canvas.DrawLine(19.0f, 12.0f, 5.2f, 12.0f);
+                    canvas.DrawLine(11.4f, 5.8f, 5.2f, 12.0f);
+                    canvas.DrawLine(11.4f, 18.2f, 5.2f, 12.0f);
+                    break;
+
+                case DuotoneIconKind.ThemeSystem:
+                    canvas.DrawCircle(12f, 12f, 8.5f);
+                    var half = new PathF();
+                    half.MoveTo(12f, 3.5f);
+                    for (int i = 0; i <= 16; i++)
+                    {
+                        float deg = -90f + (180f * i / 16f);
+                        float rad = deg * MathF.PI / 180f;
+                        half.LineTo(12f + MathF.Cos(rad) * 8.5f, 12f + MathF.Sin(rad) * 8.5f);
+                    }
+                    half.Close();
+                    canvas.FillColor = stroke.WithAlpha(0.35f);
+                    canvas.FillPath(half);
+                    canvas.DrawLine(12f, 3.5f, 12f, 20.5f);
                     break;
             }
         }

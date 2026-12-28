@@ -65,19 +65,31 @@ public static class MauiProgram
         services.AddSingleton<RateLimitedHttpHelper>(sp =>
             new RateLimitedHttpHelper(sp.GetService<ISettingsService>()));
 
+        // Metadata + Album Art shared singletons (Deezer, iTunes, Discogs, Last.fm serve both roles)
         services.AddSingleton<MusicBrainzMetadataProvider>();
+        services.AddSingleton<AcoustIdMetadataProvider>();
+        services.AddSingleton<DeezerAlbumArtProvider>();
+        services.AddSingleton<ItunesAlbumArtProvider>();
+        services.AddSingleton<DiscogsProvider>();
+        services.AddSingleton<LastFmProvider>();
+
         services.AddSingleton<IMetadataProvider>(sp => sp.GetRequiredService<MusicBrainzMetadataProvider>());
-        services.AddSingleton<IMetadataProvider, AcoustIdMetadataProvider>();
+        services.AddSingleton<IMetadataProvider>(sp => sp.GetRequiredService<AcoustIdMetadataProvider>());
+        services.AddSingleton<IMetadataProvider>(sp => sp.GetRequiredService<DeezerAlbumArtProvider>());
+        services.AddSingleton<IMetadataProvider>(sp => sp.GetRequiredService<ItunesAlbumArtProvider>());
+        services.AddSingleton<IMetadataProvider>(sp => sp.GetRequiredService<DiscogsProvider>());
+        services.AddSingleton<IMetadataProvider>(sp => sp.GetRequiredService<LastFmProvider>());
+        services.AddSingleton<IMetadataAggregator, MetadataAggregatorService>();
 
         services.AddSingleton<ILyricsProvider, LrcLibLyricsProvider>();
         services.AddSingleton<ILyricsProvider, MusixmatchLyricsProvider>();
         services.AddSingleton<ILyricsAggregator, LyricsAggregatorService>();
 
         services.AddSingleton<IAlbumArtProvider, CoverArtArchiveProvider>();
-        services.AddSingleton<IAlbumArtProvider, DeezerAlbumArtProvider>();
-        services.AddSingleton<IAlbumArtProvider, ItunesAlbumArtProvider>();
-        services.AddSingleton<IAlbumArtProvider, DiscogsProvider>();
-        services.AddSingleton<IAlbumArtProvider, LastFmProvider>();
+        services.AddSingleton<IAlbumArtProvider>(sp => sp.GetRequiredService<DeezerAlbumArtProvider>());
+        services.AddSingleton<IAlbumArtProvider>(sp => sp.GetRequiredService<ItunesAlbumArtProvider>());
+        services.AddSingleton<IAlbumArtProvider>(sp => sp.GetRequiredService<DiscogsProvider>());
+        services.AddSingleton<IAlbumArtProvider>(sp => sp.GetRequiredService<LastFmProvider>());
     }
 
     private static void RegisterPlatformServices(IServiceCollection services)

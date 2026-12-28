@@ -214,6 +214,31 @@ public partial class EditMetadataPage : ContentPage
         });
     }
 
+    private void OnThemeCycled(object? sender, string toastLabel)
+    {
+        OnToastRequested(sender, toastLabel);
+    }
+
+    private async void OnTopBarBackClicked(object? sender, EventArgs e)
+    {
+        if (_sheetDetent != SheetDetent.Collapsed)
+        {
+            ApplySheetDetent(SheetDetent.Collapsed);
+            return;
+        }
+
+        if (_viewModel.HasUnsavedChanges)
+        {
+            var discard = await _viewModel.ConfirmDiscardIfDirtyAsync();
+            if (!discard)
+                return;
+
+            _viewModel.HasUnsavedChanges = false;
+        }
+
+        await Shell.Current.GoToAsync("..");
+    }
+
     private void OnToastRequested(object? sender, string message)
     {
         if (string.IsNullOrWhiteSpace(message)) return;

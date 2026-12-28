@@ -10,6 +10,18 @@ namespace InfiniteSky.App.ViewModels;
 
 public sealed record QualityDiagnosticTagItem(AudioQualityStatus Status, string Text);
 
+public partial class GenreOptionItem : ObservableObject
+{
+    public string Name { get; }
+    [ObservableProperty] private bool _isSelected;
+
+    public GenreOptionItem(string name, bool isSelected)
+    {
+        Name = name;
+        _isSelected = isSelected;
+    }
+}
+
 public partial class ArtCandidateDisplayItem : ObservableObject
 {
     public AlbumArtCandidate Candidate { get; }
@@ -59,10 +71,21 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
     private readonly IAudioPlaybackService _playbackService;
     private readonly ArtworkVisualService _artworkVisuals;
     private readonly IReadOnlyList<IAlbumArtProvider> _artProviders;
+    private readonly ISecureKeyStore _keyStore;
 
     private AppSettings _settings = new();
     private TrackMetadata _originalMetadata = new();
     private DateTime _openedLastModifiedUtc;
+    private bool _isSyncingGenres;
+    private CancellationTokenSource? _genreDropdownCts;
+
+    private static readonly string[] BuiltInStandardGenres =
+    {
+        "Pop", "Rock", "Hip-Hop", "Electronic", "R&B", "Bollywood", "Punjabi",
+        "Indie", "Alternative", "Jazz", "Classical", "Soundtrack", "Folk",
+        "Country", "Metal", "Soul", "Reggae", "Blues", "Dance", "Ambient",
+        "Acoustic", "Lo-Fi", "Devotional", "Instrumental"
+    };
     private long _openedFileSizeBytes;
     private string? _selectedDestinationPath;
     private string? _selectedDestinationLabel;
@@ -119,6 +142,8 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
     public ObservableCollection<string> ArtistSuggestions { get; } = new();
     public ObservableCollection<string> AlbumArtistSuggestions { get; } = new();
     public ObservableCollection<string> GenreSuggestions { get; } = new();
+    public ObservableCollection<string> SelectedGenres { get; } = new();
+    public ObservableCollection<GenreOptionItem> GenreDropdownItems { get; } = new();
     public ObservableCollection<DestinationFolderConfig> SmartMatchedFolders { get; } = new();
 
     [ObservableProperty] private string _filePath = string.Empty;
@@ -147,6 +172,9 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
     public bool CanSaveChanges => HasUnsavedChanges && !IsReadOnlyBlocked && !IsSaving;
     public string DesktopSaveButtonText => IsSaving ? "Saving…" : "Save (Ctrl+S)";
     public string MobileSaveButtonText => IsSaving ? "Saving…" : "Save";
+
+    [ObservableProperty] private string _topBarTitle = "Edit Track";
+    [ObservableProperty] private string _topBarSubtitle = string.Empty;
 
     // Essential fields
     [ObservableProperty] private string _titleText = string.Empty;
@@ -213,6 +241,14 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
     [ObservableProperty] private bool _showAlbumArtistSuggestions;
     [ObservableProperty] private bool _showGenreSuggestions;
 
+    // Multi-Genre Chips + Auto-Open Dropdown state
+    [ObservableProperty] private string _genreInputText = string.Empty;
+    [ObservableProperty] private bool _isGenreDropdownOpen;
+    [ObservableProperty] private bool _hasSelectedGenres;
+    [ObservableProperty] private string _customGenreCandidate = string.Empty;
+    [ObservableProperty] private bool _hasCustomGenreCandidate;
+    [ObservableProperty] private string _customGenreActionText = string.Empty;
+
     // Album art state
     [ObservableProperty] private ArtCandidateDisplayItem? _selectedArtCandidate;
     [ObservableProperty] private ImageSource? _selectedArtImage;
@@ -273,7 +309,8 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
         IPlatformFolderService platformFolderService,
         IAudioPlaybackService playbackService,
         ArtworkVisualService artworkVisuals,
-        IEnumerable<IAlbumArtProvider> artProviders)
+        IEnumerable<IAlbumArtProvider> artProviders,
+        ISecureKeyStore keyStore)
     {
         _tagService = tagService;
         _fileWriteService = fileWriteService;
@@ -286,6 +323,7 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
         _playbackService = playbackService;
         _artworkVisuals = artworkVisuals;
         _artProviders = artProviders.ToList();
+        _keyStore = keyStore;
         ApplyArtworkTint(null);
     }
 
@@ -400,6 +438,11 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
         IsFetchingArt = false;
         ArtFetchStatus = string.Empty;
         HasOnlineArtCandidates = false;
+        IsGenreDropdownOpen = false;
+        GenreInputText = string.Empty;
+        HasCustomGenreCandidate = false;
+        CustomGenreCandidate = string.Empty;
+        CustomGenreActionText = string.Empty;
         IsFileMissing = false;
         MissingFileMessage = string.Empty;
         LoadErrorMessage = string.Empty;
@@ -994,10 +1037,306 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
 
     partial void OnGenreTextChanged(string value)
     {
+        if (!_isSyncingGenres)
+        {
+            SyncSelectedGenresFromText(value);
+        }
         RecomputeDiffAndPreviews();
-        if (!_isLoading)
-            _ = UpdateMultiValueSuggestionsAsync(value, isGenre: true, targetCollection: GenreSuggestions, v => ShowGenreSuggestions = v);
     }
+
+    partial void OnGenreInputTextChanged(string value)
+    {
+        if (_isLoading)
+            return;
+
+        if (!IsGenreDropdownOpen && !string.IsNullOrEmpty(value))
+        {
+            IsGenreDropdownOpen = true;
+        }
+
+        _ = RefreshGenreDropdownAsync(value);
+    }
+
+    private void SyncSelectedGenresFromText(string? text)
+    {
+        var parsed = _tagService.ParseMultiValueField(text ?? string.Empty);
+        var unique = new List<string>(parsed.Count);
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var token in parsed)
+        {
+            var trimmed = token.Trim();
+            if (trimmed.Length > 0 && seen.Add(trimmed))
+            {
+                unique.Add(trimmed);
+            }
+        }
+
+        bool changed = unique.Count != SelectedGenres.Count;
+        if (!changed)
+        {
+            for (int i = 0; i < unique.Count; i++)
+            {
+                if (!string.Equals(SelectedGenres[i], unique[i], StringComparison.Ordinal))
+                {
+                    changed = true;
+                    break;
+                }
+            }
+        }
+
+        if (changed)
+        {
+            SelectedGenres.Clear();
+            foreach (var g in unique)
+            {
+                SelectedGenres.Add(g);
+            }
+        }
+
+        HasSelectedGenres = SelectedGenres.Count > 0;
+        SyncGenreDropdownSelectionFlags();
+    }
+
+    private void RebuildGenreTextFromChips()
+    {
+        _isSyncingGenres = true;
+        try
+        {
+            HasSelectedGenres = SelectedGenres.Count > 0;
+            GenreText = _tagService.FormatMultiValueField(SelectedGenres.ToList(), _settings.TagSeparator);
+            SyncGenreDropdownSelectionFlags();
+        }
+        finally
+        {
+            _isSyncingGenres = false;
+        }
+    }
+
+    private void SyncGenreDropdownSelectionFlags()
+    {
+        if (GenreDropdownItems.Count == 0)
+            return;
+
+        var selectedSet = new HashSet<string>(SelectedGenres, StringComparer.OrdinalIgnoreCase);
+        foreach (var item in GenreDropdownItems)
+        {
+            item.IsSelected = selectedSet.Contains(item.Name);
+        }
+    }
+
+    [RelayCommand]
+    public async Task OpenGenreDropdownAsync()
+    {
+        if (!IsGenreDropdownOpen)
+        {
+            IsGenreDropdownOpen = true;
+        }
+        await RefreshGenreDropdownAsync(GenreInputText);
+    }
+
+    [RelayCommand]
+    public void CloseGenreDropdown()
+    {
+        IsGenreDropdownOpen = false;
+    }
+
+    [RelayCommand]
+    private async Task ToggleGenreDropdownAsync()
+    {
+        if (IsGenreDropdownOpen)
+        {
+            IsGenreDropdownOpen = false;
+        }
+        else
+        {
+            await OpenGenreDropdownAsync();
+        }
+    }
+
+    [RelayCommand]
+    public void ToggleGenreOption(string? genreName)
+    {
+        var trimmed = (genreName ?? string.Empty).Trim();
+        if (trimmed.Length == 0)
+            return;
+
+        var existingIndex = -1;
+        for (int i = 0; i < SelectedGenres.Count; i++)
+        {
+            if (string.Equals(SelectedGenres[i], trimmed, StringComparison.OrdinalIgnoreCase))
+            {
+                existingIndex = i;
+                break;
+            }
+        }
+
+        if (existingIndex >= 0)
+        {
+            SelectedGenres.RemoveAt(existingIndex);
+        }
+        else
+        {
+            SelectedGenres.Add(trimmed);
+        }
+
+        var hadFilter = !string.IsNullOrWhiteSpace(GenreInputText);
+        if (hadFilter)
+        {
+            GenreInputText = string.Empty;
+        }
+
+        RebuildGenreTextFromChips();
+
+        if (IsGenreDropdownOpen)
+        {
+            _ = RefreshGenreDropdownAsync(GenreInputText);
+        }
+    }
+
+    [RelayCommand]
+    public void RemoveGenreChip(string? genreName)
+    {
+        var trimmed = (genreName ?? string.Empty).Trim();
+        if (trimmed.Length == 0)
+            return;
+
+        for (int i = SelectedGenres.Count - 1; i >= 0; i--)
+        {
+            if (string.Equals(SelectedGenres[i], trimmed, StringComparison.OrdinalIgnoreCase))
+            {
+                SelectedGenres.RemoveAt(i);
+            }
+        }
+
+        RebuildGenreTextFromChips();
+
+        if (IsGenreDropdownOpen)
+        {
+            _ = RefreshGenreDropdownAsync(GenreInputText);
+        }
+    }
+
+    [RelayCommand]
+    public void AddCustomGenre(string? customText = null)
+    {
+        var raw = (customText ?? GenreInputText ?? string.Empty).Trim();
+        if (raw.Length == 0)
+            return;
+
+        var tokens = _tagService.ParseMultiValueField(raw);
+        bool addedAny = false;
+        foreach (var token in tokens)
+        {
+            var clean = token.Trim();
+            if (clean.Length == 0)
+                continue;
+
+            bool alreadyExists = SelectedGenres.Any(g => string.Equals(g, clean, StringComparison.OrdinalIgnoreCase));
+            if (!alreadyExists)
+            {
+                SelectedGenres.Add(clean);
+                addedAny = true;
+            }
+        }
+
+        GenreInputText = string.Empty;
+        if (addedAny)
+        {
+            RebuildGenreTextFromChips();
+        }
+
+        if (IsGenreDropdownOpen)
+        {
+            _ = RefreshGenreDropdownAsync(string.Empty);
+        }
+    }
+
+    public void CommitGenreInputOrClose()
+    {
+        var trimmed = (GenreInputText ?? string.Empty).Trim();
+        if (trimmed.Length > 0)
+        {
+            AddCustomGenre(trimmed);
+        }
+        else
+        {
+            IsGenreDropdownOpen = false;
+        }
+    }
+
+    private async Task RefreshGenreDropdownAsync(string? filterText)
+    {
+        _genreDropdownCts?.Cancel();
+        _genreDropdownCts?.Dispose();
+        var cts = new CancellationTokenSource();
+        _genreDropdownCts = cts;
+        var token = cts.Token;
+
+        var query = (filterText ?? string.Empty).Trim();
+
+        try
+        {
+            var libraryGenres = await _scanner.SuggestGenresAsync(query, 40, token);
+            if (token.IsCancellationRequested)
+                return;
+
+            var merged = new List<string>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            void TryAdd(string name)
+            {
+                var clean = name.Trim();
+                if (clean.Length == 0) return;
+                if (query.Length > 0 && !clean.Contains(query, StringComparison.OrdinalIgnoreCase))
+                    return;
+                if (seen.Add(clean))
+                    merged.Add(clean);
+            }
+
+            foreach (var g in libraryGenres)
+                TryAdd(g);
+
+            foreach (var g in SelectedGenres)
+                TryAdd(g);
+
+            foreach (var g in BuiltInStandardGenres)
+                TryAdd(g);
+
+            var selectedSet = new HashSet<string>(SelectedGenres, StringComparer.OrdinalIgnoreCase);
+
+            GenreDropdownItems.Clear();
+            foreach (var name in merged)
+            {
+                GenreDropdownItems.Add(new GenreOptionItem(name, selectedSet.Contains(name)));
+            }
+
+            bool hasExactMatch = query.Length > 0 &&
+                (seen.Contains(query) || selectedSet.Contains(query));
+
+            if (query.Length > 0 && !hasExactMatch)
+            {
+                CustomGenreCandidate = query;
+                CustomGenreActionText = $"+ Add \"{query}\"";
+                HasCustomGenreCandidate = true;
+            }
+            else
+            {
+                CustomGenreCandidate = string.Empty;
+                CustomGenreActionText = string.Empty;
+                HasCustomGenreCandidate = false;
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Superseded by newer keystroke
+        }
+        catch
+        {
+            // Non-fatal suggestion lookup failure
+        }
+    }
+
+    partial void OnLyricsLanguageCodeChanged(string value) => RecomputeDiffAndPreviews();
 
     partial void OnKeepExistingArtChanged(bool value)
     {
@@ -1606,6 +1945,7 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
             Title = title.Trim(),
             Artist = artist.Trim(),
             Album = album.Trim(),
+            MusicBrainzRecordingId = _musicBrainzRecordingId,
             MusicBrainzReleaseId = releaseId ?? _musicBrainzReleaseId,
             MusicBrainzReleaseGroupId = releaseGroupId ?? _musicBrainzReleaseGroupId
         };
@@ -1627,14 +1967,25 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
         try
         {
             var latestSettings = await _settingsService.LoadAsync(ct);
+            // Look up by Id across ALL categories so Discogs & Last.fm (Category=Metadata)
+            // properly respect their IsEnabled toggle and Priority order.
             var providerConfigs = latestSettings.Providers
-                .Where(p => p.Category == ProviderCategory.AlbumArt)
-                .ToDictionary(p => p.Id, StringComparer.OrdinalIgnoreCase);
+                .Where(p => !string.IsNullOrWhiteSpace(p.Id))
+                .GroupBy(p => p.Id, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
 
-            var enabledProviders = _artProviders
-                .Where(p => !providerConfigs.TryGetValue(p.ProviderId, out var cfg) || cfg.IsEnabled)
-                .OrderBy(p => providerConfigs.TryGetValue(p.ProviderId, out var cfg) ? cfg.Priority : 99)
-                .ToList();
+            var enabledProviders = new List<IAlbumArtProvider>();
+            foreach (var provider in _artProviders
+                         .OrderBy(p => providerConfigs.TryGetValue(p.ProviderId, out var cfg) ? cfg.Priority : 99))
+            {
+                if (providerConfigs.TryGetValue(provider.ProviderId, out var cfg) && !cfg.IsEnabled)
+                    continue;
+
+                if (provider.RequiresApiKey && !await _keyStore.HasKeyAsync(provider.ProviderId))
+                    continue;
+
+                enabledProviders.Add(provider);
+            }
 
             if (enabledProviders.Count == 0)
             {
@@ -1667,9 +2018,22 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
             if (ct.IsCancellationRequested || !string.Equals(FilePath, targetPath, StringComparison.OrdinalIgnoreCase))
                 return;
 
+            // Resolution-aware ranking: verified reachable covers first -> high-res tier (>=1000px, >=500px) -> provider priority -> pixel area
+            static int ResolutionTier(AlbumArtCandidate a)
+            {
+                var maxDim = Math.Max(a.Width, a.Height);
+                if (maxDim >= 1000) return 0;
+                if (maxDim >= 500) return 1;
+                if (maxDim > 0) return 2;
+                return 3;
+            }
+
             var fetched = batches
                 .SelectMany(b => b)
-                .OrderBy(a => a.ProviderPriority)
+                .OrderBy(a => a.FileSizeBytes is > 0 ? 0 : 1)
+                .ThenBy(ResolutionTier)
+                .ThenBy(a => a.ProviderPriority)
+                .ThenByDescending(a => (long)a.Width * a.Height)
                 .ToList();
 
             var existingUrls = new HashSet<string>(
@@ -2235,14 +2599,18 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
             ? $"CREDITS & MORE ({CreditsChangedCount} changed)"
             : "CREDITS & MORE";
 
+        var origLang = OriginalLyricsLanguageCode;
+        var curLang = string.IsNullOrWhiteSpace(LyricsLanguageCode) ? "eng" : LyricsLanguageCode.Trim();
         var lyricsChanged = !string.Equals(
-            NormalizeLineEndings(LyricsText),
-            NormalizeLineEndings(_originalMetadata.Lyrics),
-            StringComparison.Ordinal);
+                NormalizeLineEndings(LyricsText),
+                NormalizeLineEndings(_originalMetadata.Lyrics),
+                StringComparison.Ordinal)
+            || (!string.IsNullOrWhiteSpace(LyricsText) && !string.Equals(curLang, origLang, StringComparison.OrdinalIgnoreCase));
         var artChanged = RemoveAlbumArt || (!KeepExistingArt && SelectedArtCandidate != null && !SelectedArtCandidate.Candidate.IsExistingEmbedded);
+        var metadataChanged = IsTitleChanged || IsArtistsChanged || IsAlbumChanged || IsYearChanged || IsGenreChanged
+                           || CreditsChangedCount > 0;
 
-        HasUnsavedChanges = IsTitleChanged || IsArtistsChanged || IsAlbumChanged || IsYearChanged || IsGenreChanged
-                         || CreditsChangedCount > 0 || lyricsChanged || artChanged;
+        HasUnsavedChanges = metadataChanged || lyricsChanged || artChanged;
 
         // Inline validation hints
         var trimmedYear = YearText.Trim();
@@ -2337,6 +2705,20 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
         {
             HasUnsavedChanges = true;
         }
+
+        TopBarTitle = !string.IsNullOrWhiteSpace(TitleText)
+            ? TitleText.Trim()
+            : (!string.IsNullOrWhiteSpace(FileNameDisplay) ? FileNameDisplay : "Edit Track");
+
+        var dirtyParts = new List<string>(4);
+        if (metadataChanged) dirtyParts.Add("Metadata");
+        if (artChanged) dirtyParts.Add("Art");
+        if (lyricsChanged) dirtyParts.Add("Lyrics");
+        if (destinationFolderChangedByUser) dirtyParts.Add("Move");
+
+        TopBarSubtitle = dirtyParts.Count > 0
+            ? $"Unsaved: {string.Join(", ", dirtyParts)}"
+            : (!string.IsNullOrWhiteSpace(HeaderTechSummary) ? HeaderTechSummary : FileNameDisplay);
 
         UpdateReadOnlyStatus();
     }

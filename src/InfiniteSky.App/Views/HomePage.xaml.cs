@@ -177,6 +177,11 @@ public partial class HomePage : ContentPage
         }
     }
 
+    private void OnThemeCycled(object? sender, string toastLabel)
+    {
+        OnStatusToastRequested(sender, toastLabel);
+    }
+
     private void OnStatusToastRequested(object? sender, string message)
     {
         if (string.IsNullOrWhiteSpace(message))

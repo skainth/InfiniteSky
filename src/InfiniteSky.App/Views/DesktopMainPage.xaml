@@ -170,11 +170,41 @@
                       RowSpacing="6">
                     <SearchBar x:Name="DesktopSearchBar"
                                Grid.Row="0"
-                               Placeholder="Search title, artist, album… (Ctrl+F)"
+                               Placeholder="Search path, file, title, artist… (Ctrl+F)"
                                FontSize="12"
-                               Text="{Binding SearchQuery}" />
+                               Text="{Binding SearchQuery}"
+                               SearchCommand="{Binding SubmitSearchCommand}" />
 
                     <VerticalStackLayout Grid.Row="1" Spacing="5">
+                        <!-- Recent Searches Quick Strip (auto-hides while typing) -->
+                        <Grid IsVisible="{Binding ShowRecentSearches}" ColumnDefinitions="*,Auto" ColumnSpacing="4">
+                            <ScrollView Grid.Column="0" Orientation="Horizontal" HorizontalScrollBarVisibility="Never">
+                                <HorizontalStackLayout Spacing="4"
+                                                       BindableLayout.ItemsSource="{Binding RecentSearches}">
+                                    <BindableLayout.ItemTemplate>
+                                        <DataTemplate x:DataType="x:String">
+                                            <Button Text="{Binding ., StringFormat='↺ {0}'}"
+                                                    Style="{StaticResource ChipButton}"
+                                                    FontSize="10.5"
+                                                    Padding="7,2"
+                                                    MinimumHeightRequest="24"
+                                                    Command="{Binding Source={RelativeSource AncestorType={x:Type vm:HomeViewModel}}, Path=ApplyRecentSearchCommand}"
+                                                    CommandParameter="{Binding .}" />
+                                        </DataTemplate>
+                                    </BindableLayout.ItemTemplate>
+                                </HorizontalStackLayout>
+                            </ScrollView>
+                            <Button Grid.Column="1"
+                                    Text="Clear"
+                                    FontSize="10"
+                                    Padding="6,2"
+                                    MinimumHeightRequest="24"
+                                    BackgroundColor="Transparent"
+                                    BorderWidth="0"
+                                    TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}"
+                                    Command="{Binding ClearRecentSearchesCommand}" />
+                        </Grid>
+
                         <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="4">
                             <Picker Grid.Column="0" FontSize="11.5" ItemsSource="{Binding SourceFolderOptions}" SelectedItem="{Binding SelectedSourceFolder}" />
                             <Button Grid.Column="1" Text="All" Style="{StaticResource ChipButton}"
@@ -210,6 +240,29 @@
                                     </DataTrigger>
                                 </Button.Triggers>
                             </Button>
+                        </Grid>
+
+                        <!-- Quick Subfolder Jump Picker (visible when subfolders exist) -->
+                        <Grid IsVisible="{Binding HasSubfolders}" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="5">
+                            <controls:DuotoneIcon Grid.Column="0"
+                                                  Icon="Folder"
+                                                  Size="13"
+                                                  VerticalOptions="Center"
+                                                  Color="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                            <Picker Grid.Column="1"
+                                    FontSize="11.5"
+                                    Title="All subfolders"
+                                    ItemsSource="{Binding SubfolderOptions}"
+                                    SelectedItem="{Binding SelectedSubfolderOption}" />
+                            <Button Grid.Column="2"
+                                    Text="✕"
+                                    IsVisible="{Binding IsSubfolderFilterActive}"
+                                    Style="{StaticResource ChipButton}"
+                                    FontSize="10.5"
+                                    Padding="6,2"
+                                    MinimumHeightRequest="24"
+                                    ToolTipProperties.Text="Clear subfolder filter"
+                                    Command="{Binding ClearSubfolderFilterCommand}" />
                         </Grid>
 
                         <!-- Library Health Filter Chips -->
@@ -471,38 +524,61 @@
                                                            VerticalTextAlignment="Center"
                                                            TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
                                                 </Grid>
-                                            <HorizontalStackLayout Spacing="4" Margin="0,1,0,0">
-                                                <!-- Compact Cutoff kHz Badge alongside tags -->
-                                                <Border IsVisible="{Binding HasQualityResult}"
-                                                        StrokeShape="RoundRectangle 4"
-                                                        StrokeThickness="1"
-                                                        Stroke="{Binding QualityStatus, Converter={StaticResource QualityColor}, ConverterParameter=badgeBorder}"
-                                                        BackgroundColor="{Binding QualityStatus, Converter={StaticResource QualityColor}, ConverterParameter=badgeBg}"
-                                                        Padding="5,1"
-                                                        VerticalOptions="Center"
-                                                        ToolTipProperties.Text="{Binding QualityProbableSource}">
-                                                    <Label Text="{Binding QualityBadgeText}"
-                                                           FontSize="10"
-                                                           FontFamily="Consolas"
-                                                           FontAttributes="Bold"
+                                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="5" Margin="0,1,0,0">
+                                                <HorizontalStackLayout Grid.Column="0" Spacing="4" VerticalOptions="Center">
+                                                    <!-- Compact Cutoff kHz Badge alongside tags -->
+                                                    <Border IsVisible="{Binding HasQualityResult}"
+                                                            StrokeShape="RoundRectangle 4"
+                                                            StrokeThickness="1"
+                                                            Stroke="{Binding QualityStatus, Converter={StaticResource QualityColor}, ConverterParameter=badgeBorder}"
+                                                            BackgroundColor="{Binding QualityStatus, Converter={StaticResource QualityColor}, ConverterParameter=badgeBg}"
+                                                            Padding="5,1"
+                                                            VerticalOptions="Center"
+                                                            ToolTipProperties.Text="{Binding QualityProbableSource}">
+                                                        <Label Text="{Binding QualityBadgeText}"
+                                                               FontSize="10"
+                                                               FontFamily="Consolas"
+                                                               FontAttributes="Bold"
+                                                               VerticalOptions="Center"
+                                                               VerticalTextAlignment="Center"
+                                                               HorizontalTextAlignment="Center"
+                                                               TextColor="{Binding QualityStatus, Converter={StaticResource QualityColor}, ConverterParameter=badgeText}" />
+                                                    </Border>
+                                                    <Border IsVisible="{Binding HasSyncedLyrics}" StrokeShape="RoundRectangle 4" StrokeThickness="0"
+                                                            BackgroundColor="{AppThemeBinding Light={StaticResource PrimaryContainerLight}, Dark={StaticResource PrimaryContainerDark}}" Padding="5,1" VerticalOptions="Center">
+                                                        <Label Text="Synced ♪" FontSize="10" FontAttributes="Bold" TextColor="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+                                                    </Border>
+                                                    <Border IsVisible="{Binding HasRegularLyricsOnly}" StrokeShape="RoundRectangle 4" StrokeThickness="0"
+                                                            BackgroundColor="{AppThemeBinding Light={StaticResource InfoSoftLight}, Dark={StaticResource InfoSoftDark}}" Padding="5,1" VerticalOptions="Center">
+                                                        <Label Text="Lyrics" FontSize="10" FontAttributes="Bold" TextColor="{AppThemeBinding Light={StaticResource InfoBlue}, Dark={StaticResource InfoBlueDark}}" />
+                                                    </Border>
+                                                    <Border IsVisible="{Binding NeedsTagging}" StrokeShape="RoundRectangle 4" StrokeThickness="0"
+                                                            BackgroundColor="{AppThemeBinding Light={StaticResource WarningSoftLight}, Dark={StaticResource WarningSoftDark}}" Padding="5,1" VerticalOptions="Center">
+                                                        <Label Text="Needs Tags" FontSize="10" FontAttributes="Bold" TextColor="{AppThemeBinding Light={StaticResource WarningAmber}, Dark={StaticResource WarningAmberDark}}" />
+                                                    </Border>
+                                                </HorizontalStackLayout>
+
+                                                <!-- Option A3: Borderless muted folder label shown only when matched via folder path -->
+                                                <Grid Grid.Column="1"
+                                                      IsVisible="{Binding HasSearchMatchedFolderLabel}"
+                                                      ColumnDefinitions="Auto,*"
+                                                      ColumnSpacing="3"
+                                                      VerticalOptions="Center"
+                                                      ToolTipProperties.Text="{Binding FolderPath}">
+                                                    <controls:DuotoneIcon Grid.Column="0"
+                                                                          Icon="Folder"
+                                                                          Size="11"
+                                                                          VerticalOptions="Center"
+                                                                          Color="{AppThemeBinding Light={StaticResource TextDimLight}, Dark={StaticResource TextDimDark}}" />
+                                                    <Label Grid.Column="1"
+                                                           Text="{Binding SearchMatchedFolderLabel}"
+                                                           FontSize="10.5"
+                                                           LineBreakMode="MiddleTruncation"
                                                            VerticalOptions="Center"
                                                            VerticalTextAlignment="Center"
-                                                           HorizontalTextAlignment="Center"
-                                                           TextColor="{Binding QualityStatus, Converter={StaticResource QualityColor}, ConverterParameter=badgeText}" />
-                                                </Border>
-                                                <Border IsVisible="{Binding HasSyncedLyrics}" StrokeShape="RoundRectangle 4" StrokeThickness="0"
-                                                        BackgroundColor="{AppThemeBinding Light={StaticResource PrimaryContainerLight}, Dark={StaticResource PrimaryContainerDark}}" Padding="5,1" VerticalOptions="Center">
-                                                    <Label Text="Synced ♪" FontSize="10" FontAttributes="Bold" TextColor="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
-                                                </Border>
-                                                <Border IsVisible="{Binding HasRegularLyricsOnly}" StrokeShape="RoundRectangle 4" StrokeThickness="0"
-                                                        BackgroundColor="{AppThemeBinding Light={StaticResource InfoSoftLight}, Dark={StaticResource InfoSoftDark}}" Padding="5,1" VerticalOptions="Center">
-                                                    <Label Text="Lyrics" FontSize="10" FontAttributes="Bold" TextColor="{AppThemeBinding Light={StaticResource InfoBlue}, Dark={StaticResource InfoBlueDark}}" />
-                                                </Border>
-                                                <Border IsVisible="{Binding NeedsTagging}" StrokeShape="RoundRectangle 4" StrokeThickness="0"
-                                                        BackgroundColor="{AppThemeBinding Light={StaticResource WarningSoftLight}, Dark={StaticResource WarningSoftDark}}" Padding="5,1" VerticalOptions="Center">
-                                                    <Label Text="Needs Tags" FontSize="10" FontAttributes="Bold" TextColor="{AppThemeBinding Light={StaticResource WarningAmber}, Dark={StaticResource WarningAmberDark}}" />
-                                                </Border>
-                                            </HorizontalStackLayout>
+                                                           TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                                                </Grid>
+                                            </Grid>
                                         </VerticalStackLayout>
                                         </Grid>
                                     </Grid>
@@ -891,20 +967,7 @@
                                                     <Button Grid.Column="1" Text="↺ Revert" IsVisible="{Binding IsGenreChanged}" FontSize="10.5" Padding="6,1" MinimumHeightRequest="20"
                                                             Style="{StaticResource ChipButton}" Command="{Binding RevertFieldCommand}" CommandParameter="Genre" />
                                                 </Grid>
-                                                <Entry Style="{StaticResource WorkbenchInput}" Text="{Binding GenreText}" Placeholder="Rock / Electronic" />
-                                                <Border IsVisible="{Binding ShowGenreSuggestions}" Style="{StaticResource CardBorder}" Padding="4"
-                                                        Stroke="{AppThemeBinding Light={StaticResource AccentBorderLight}, Dark={StaticResource AccentBorderDark}}">
-                                                    <VerticalStackLayout BindableLayout.ItemsSource="{Binding GenreSuggestions}" Spacing="2">
-                                                        <BindableLayout.ItemTemplate>
-                                                            <DataTemplate x:DataType="x:String">
-                                                                <Button Text="{Binding .}" HorizontalOptions="Fill" FontSize="11.5" Padding="8,3" MinimumHeightRequest="24"
-                                                                        Style="{StaticResource SubtleButton}" BorderWidth="0"
-                                                                        Command="{Binding Source={RelativeSource AncestorType={x:Type vm:EditMetadataViewModel}}, Path=ApplyGenreSuggestionCommand}"
-                                                                        CommandParameter="{Binding .}" />
-                                                            </DataTemplate>
-                                                        </BindableLayout.ItemTemplate>
-                                                    </VerticalStackLayout>
-                                                </Border>
+                                                <controls:GenreChipPickerView />
                                             </VerticalStackLayout>
                                         </Grid>
                                     </Grid>
