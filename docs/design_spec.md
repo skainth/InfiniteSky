@@ -102,22 +102,22 @@ Canonical machine-readable tokens live in [`docs/design_tokens.json`](design_tok
 ```text
 SCREEN 1: LIBRARY                         SCREEN 2: EDITOR + PEEKING SOURCES SHEET
 +----------------------------------+      +----------------------------------+
-| InfiniteSky      [↻] [⌘K] [⚙]   |      | ←  track_07.mp3   [🔍 Search] [ℹ]|
-| [ 🔍 Search title, artist... ][📊] |      +----------------------------------+
-| [📁 All ▾][↕ Newest ▾][MP3][FLAC]|      | ESSENTIAL FIELDS                 |
-|  ←→ [Needs Tags][No Art][✕ Fail] |      | | Title    [______________] [↺]  |
-|----------------------------------|      | | Artists  [______________] [↺]  |
-| [44px] track_07.mp3    [✕ 16.2k] |      |   Will save as: [A] • [B]        |
-|        MP3 • 320 kbps            |      |   Album  [____________________]  |
-|        [Needs Tags]              |      |   Year [____] | Genre [________] |
-|----------------------------------|      | CREDITS & MORE (expanded)        |
-| [44px] Golden Hour...  [✓ 21.8k] |      | [Art Strip] [Lyrics Strip]       |
-|        FLAC • 984 kbps           |      +----------------------------------+
-|        [Synced ♪]                |      | [▶] [-5s][+5s] 01:14 ━━●━━ 04:08 | (Docked Player)
+| [∞] Infinite Sky      [◐A]  [⚙]  |      | ←  Under Pressure   [◐A] [Save]  |
+| [ 🔍 Search title, artist... ][📊] |      |    Unsaved: Metadata, Art        |
+| [📁 All ▾][↕ Newest ▾][MP3][FLAC]|      +----------------------------------+
+|  ←→ [Needs Tags][No Art][✕ Fail] |      | ESSENTIAL FIELDS                 |
+|----------------------------------|      | | Title    [______________] [↺]  |
+| [44px] track_07.mp3    [✕ 16.2k] |      | | Artists  [______________] [↺]  |
+|        MP3 • 320 kbps            |      |   Will save as: [A] • [B]        |
+|        [Needs Tags]              |      |   Album  [____________________]  |
+|----------------------------------|      |   Year [____] | Genre [________] |
+| [44px] Golden Hour...  [✓ 21.8k] |      | CREDITS & MORE (expanded)        |
+|        FLAC • 984 kbps           |      | [Art Strip] [Lyrics Strip]       |
+|        [Synced ♪]                |      +----------------------------------+
+|                                  |      | [▶] [-5s][+5s] 01:14 ━━●━━ 04:08 | (Docked Player)
 |                                  |      +----------------------------------+
-|                                  |      | Save to: .../Title - Artist.mp3  | (Sticky Save Bar;
-|                                  |      | [📁 In-place v]          [Save]  |  auto-hides on IME)
-|                                  |      +==================================+
+|                                  |      | [📁 In-place ▾] Save to: .../U.. | (Slim Dest Bar;
+|                                  |      +==================================+  auto-hides on IME)
 |                                  |      |           ━━━━━                  | (Peeking Sheet:
 |                                  |      |  Match (3) · Art (5) · Lyrics (5)|  46px / 54% / 90%)
 +----------------------------------+      +----------------------------------+

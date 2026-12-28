@@ -33,9 +33,9 @@ flowchart LR
 
 ```text
 +------------------------------------------+
-|  Music Organizer            [+ Folder] ⚙ |
+|  [∞] Infinite Sky              [◐A] [⚙]  |
 +------------------------------------------+
-| [ 🔍 Search filename, title... ] [📊]      |
+| [ 🔍 Search path, file, title... ] [📊]      |
 +------------------------------------------+
 | [📁 All ▾][↕ Date Added ▾][All][MP3][FLAC]|
 |   ←→ [Needs Tags][No Art][✕ Fail][⚠ Warn][✓ Pass] |
@@ -65,7 +65,7 @@ flowchart LR
   - **Android:** Swipe any track row **right-to-left** to reveal a red `Delete` swipe action (`SwipeView` `Mode="Reveal"`). Tapping `Delete` opens a permanent-delete confirmation dialog (`Delete File Permanently?` showing filename, folder path, size, and quality badge) before deleting on disk and refreshing MediaStore.
   - **Windows Desktop:** Right-click any Library track row to open a native context menu (`Search Online`, `Show in File Explorer`, `Delete (Move to Recycle Bin)`). Selecting Delete (or triggering it via `Ctrl+K`) opens a confirmation dialog (`Move File to Recycle Bin?`) before moving the file to the Windows Recycle Bin and advancing Editor selection in place.
 - **Track row visuals (Polished Card + Variation 7 + Style 3 Format+Bitrate Pill):** Polished rounded card shell (`12 px` outer padding, `10 px` card padding, `12 px` corner radius, `8 px` card gap) with a **`4 px` left-edge vertical red bar** on **`Fail`** tracks only (fake FLAC / upscaled MP3), `46–48 px` rounded cached album art thumbnail (`9 px` radius; teal-blue gradient `?` fallback when art is missing), full-width Row 1 filename spanning over the Search button, Row 2 combined waveform **`FLAC <N> kbps`** (violet light / soft sky-cyan dark) / **`MP3 <N> kbps`** (slate light / crisp frost dark) micro-pill beside `Artists`, and Row 3 pairing the monospaced cutoff badge (`✓ 21.8k`, `⚠ 18.1k`, `✕ 16.2k`) with metadata completeness pills (`Synced ♪` / `Lyrics`, `Needs Tags`; no `Art ✓` pill since art is visible on the thumbnail).
-- **Compact Single-Row Scrollable Filter Strip (Android):** Combines Source (`📁 All ▾`), Sort (`↕ Date Added ▾`), Format (`All`, `MP3`, `FLAC`), Library Health (`Needs Tags`, `No Art`, `No Lyrics`, `Unsynced Lyrics`), and Audio Quality (`✕ Fail`, `⚠ Warn`, `✓ Pass`) pills into one horizontally scrollable row so 2–3 additional tracks appear above the fold on phone screens, paired with an icon-only **`📊`** Analyze button beside the search bar (and in the Windows top bar). Active filters use an accent/status border + bold label.
+- **Compact Single-Row Scrollable Filter Strip (Android):** Combines Source (`📁 All ▾`), Subfolder (`📁 Subfolders ▾`, visible when subfolders exist), Sort (`↕ Date Added ▾`), Format (`All`, `MP3`, `FLAC`), Library Health (`Needs Tags`, `No Art`, `No Lyrics`, `Unsynced Lyrics`), and Audio Quality (`✕ Fail`, `⚠ Warn`, `✓ Pass`) pills into one horizontally scrollable row so 2–3 additional tracks appear above the fold on phone screens, paired with an icon-only **`📊`** Analyze button beside the search bar (and in the Windows top bar), plus a conditional recent-searches chip strip below the search bar when empty. Active filters use an accent/status border + bold label.
 - **Access Lost banner:** Shown only when a granted folder becomes unavailable (revoked Android All Files Access permission or externally deleted/moved folder); its files appear greyed out until restored.
 
 ---
@@ -188,7 +188,8 @@ flowchart LR
 
 ```text
 +------------------------------------------+
-| ←  Edit Metadata             [Re-Search] |
+| ←  Under Pressure          [◐A] [💾 Save]|
+|    Unsaved: Metadata, Art                |
 +------------------------------------------+
 | [STICKY] [ ▶ ] 00:42 ━━●━━━━━━ 04:08 (♪) |
 +------------------------------------------+
@@ -234,12 +235,11 @@ flowchart LR
 | | (Tap to edit or switch lyric source) | |
 | +--------------------------------------+ |
 +==========================================+
-| [STICKY BOTTOM BAR]                      |
-| 📁 [✨ Rock Classics ▾]   [ Save Changes ]|
-| Under Pressure - Queen, David Bowie.flac |
+| [SLIM DESTINATION BAR]                   |
+| 📁 [✨ Rock Classics ▾] Save to: .../U.. |
 +==========================================+
 ```
-- **Sticky Bottom Save & Destination Bar:** Always visible at the bottom of the screen with the live resulting filename, a tappable destination pill (`📁 In-place ▾` or `✨ Rock Classics ▾` opening a quick destination bottom sheet), and the **`Save`** button (secondary style, **enabled only when `CanSaveChanges == true`**). While a save is in progress on both **Windows** and **Android**, an inline loading indicator (`ActivityIndicator` + live safe-write stage text) appears in the sticky bar, the button label updates to **`Saving…`**, and Save/Destination controls lock until completion. On Android, **automatically hides while the soft keyboard is open** (and reappears when dismissed) so inputs, autocomplete dropdowns, and `Will save as:` stay unobstructed.
+- **Always-Visible Top Bar Save & Theme Toggle (Android):** The custom Editor top bar (`Shell.NavBarIsVisible="False"`) pins Back (`←`), track title + live unsaved-category subtitle (`Unsaved: Metadata, Art, Lyrics`), the cycling **Light / Dark / System** button (`ThemeCycleButton`, `L`/`D`/`A` badge), and the **`Save`** pill (`CanSaveChanges == true` switches it from dimmed secondary to primary teal; while saving, displays **`Saving…`** plus a slim save-progress strip directly below the top bar). Because the top bar sits outside `RootOverlayGrid`, both **Save** and **Theme** remain visible even when the Android soft keyboard is open or the `Sources` bottom sheet is expanded to 54% or 90%. The slim bottom bar houses the destination pill (`📁 In-place ▾` or `✨ Rock Classics ▾`) and `Save to:` path and still auto-hides while the soft keyboard is open.
 - **Unsaved Changes Guard:** Pressing Back (`←`) after making edits prompts `Discard unsaved changes?` (`[Keep Editing]` / `[Discard]`).
 - **Essential Fields vs. Collapsible Credits & More:** Keeps the top of the screen focused on core tags (`Title`, `Artists`, `Album`, and a compact side-by-side **`Year` + `Genre`** row — `76 dp` 4-digit `YYYY` Year input with optional `↺` revert beside `*` flex Genre input, with full-width Year validation error and Genre auto-suggest dropdown below the row — to save vertical space on mobile); `Credits & More` (`Album Artist`, `Track`, `Lyricist`, `Composer`, `Comments`) starts **expanded by default** and remains collapsible.
 - **Album Art Previews & Full-Screen Lightbox (`⤢`):** All album art previews (art tile grid, Editor header/summary previews, File Details hero art, and the swipeable full-screen lightbox) display the **full image in its original aspect ratio** (`AspectFit`, no cropping). Tapping `⤢` or clicking the cover preview opens the full-screen lightbox with full visual clarity, dimensions, file size, source, and `[Select This Cover]`.
@@ -247,7 +247,7 @@ flowchart LR
 - **Parsed Artists Preview:** Read-only preview (`Will save as: [Queen] • [David Bowie]`) right below the Artists input so accidental separator splits are caught before saving.
 - **3 MB Album Art Auto-Resize Notice:** Any selected artwork over 3 MB shows an inline notice confirming it will be automatically resized (≤ 1200 px width, proportional height) to stay under 3 MB before saving.
 - **Smart Folder Rule Suggestion:** If a Smart Folder Rule matches (e.g., `Genre = Rock`), the destination pill pre-suggests that folder with a `✨` badge (tap the pill to switch back to In-place or another folder).
-- **Artists, Album Artist & Genre plain text input + Auto-Suggest (v1):** Enter multiple values separated by `/`, `,`, or `;`. Typing triggers an inline autocomplete dropdown from the local library cache, matching the active segment after the last separator (e.g., `Queen/Dav` or `Queen; Dav` → completes `David Bowie`). When saving, the app writes MP3 tags using the configured separator (default `/`), writes multiple Vorbis tags in FLAC, and always joins multiple artists with `, ` for the filename. *(Interactive chips planned for v2.)*
+- **Artists & Album Artist Auto-Suggest + Multi-Genre Chips Dropdown:** `Artists` and `Album Artist` use plain text inputs separated by `/`, `,`, or `;` with inline segment autocomplete from the local library cache. **`Genre`** uses `GenreChipPickerView` on both Desktop and Mobile: selected genres render as removable chips (`[Rock ×] [Electronic ×]`) with an inline input + chevron (`▾`/`▲`) that **auto-opens** a multi-select dropdown (library genres by frequency + built-in standard genres) immediately on focus, plus live filtering and a `+ Add "<custom>"` manual-entry option (Enter or `Done` commits custom text). When saving, the app writes MP3 tags using the configured separator (default `/`), writes multiple Vorbis tags in FLAC, and always joins multiple artists with `, ` for the filename.
 - **Lyrics `[🔍 Search / Choose]` & `[⏱ Sync]` buttons:** Opens **Screen 5 (Lyrics Search / Select / Edit)** to compare multi-source results (time-synced first, regular below) or edit the text directly; `[⏱ Sync]` jumps to **Screen 6 (Lyrics Sync Adjustment)** when time-synced lyrics are active.
 - **Sticky Audio Scrubber:** Pinned at the top of the Edit screen while scrolling through metadata and lyrics.
 
@@ -606,7 +606,7 @@ flowchart LR
 - **Zero-Modal Inline Search Pipeline:** Clicking **`🔍 Search`** runs staged acoustic fingerprinting (`120 s` Chromaprint via `fpcalc.exe` → AcoustID/MusicBrainz, auto-falling back to tag search) directly in the `Match` tab and auto-streams `Art` and `Lyrics` in parallel for the top match — never pushing modal pages on Desktop.
 - **Pull Whole or Cherry-Pick:** Match cards support **`Apply All`** (`Ctrl+Enter` for top match) AND per-field **`→`** buttons (Title, Artists, Album, Album Artist, Year, Track, Genre, Lyricist, Composer). Changed fields show a `3 px` left accent bar + inline **`↺ Revert`** button.
 - **Command Palette (`Ctrl+K`) & Shortcuts:** `Ctrl+K` Command Palette, `Ctrl+F` Library search, `Ctrl+S` Save, `Ctrl+Enter` Apply Top Match, `Ctrl+1/2/3` Switch Sources tabs, `Alt+↓`/`Alt+↑` Next/Prev track, `F5` Refresh (instant active-track reload from disk + incremental folder rescan), `Space`/`Ctrl+P` Play/Pause, `Esc` Close overlay.
-- **Desktop Parity, Complete Paths & Recovery:** Left pane renders Access-Lost recovery banners (`Re-grant` / `Retry` / `Remove`) and drag-and-drop; center pane renders inline auto-suggest dropdowns (`Artists`, `Genre`, `Album Artist`), read-only amber warning banners, missing-file recovery cards, and the sticky bottom bar showing full `Current:` and `Save to:` paths with a floating bottom-right toast.
+- **Desktop Parity, Complete Paths & Recovery:** Left pane renders Access-Lost recovery banners (`Re-grant` / `Retry` / `Remove`) and drag-and-drop; center pane renders inline auto-suggest dropdowns (`Artists`, `Album Artist`), the **Multi-Genre Chips + Auto-Open Dropdown** (`GenreChipPickerView`), read-only amber warning banners, missing-file recovery cards, and the sticky bottom bar showing full `Current:` and `Save to:` paths with a floating bottom-right toast.
 
 ---
 
