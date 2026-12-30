@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using InfiniteSky.Core.Interfaces;
+using InfiniteSky.Core.Services.Security;
 
 namespace InfiniteSky.Core.Services.Providers;
 
@@ -15,6 +16,7 @@ public sealed class RateLimitedHttpHelper : IDisposable
     private const string AppNameVersion = "InfiniteSky/1.0.0";
     private const string DefaultContactEmail = "contact@infinitesky.app";
     private const int MaxRetries = 3;
+    private const int MaxRedirects = 5;
     private static readonly TimeSpan MusicBrainzMinInterval = TimeSpan.FromMilliseconds(1050);
 
     private readonly HttpClient _httpClient;
@@ -36,7 +38,7 @@ public sealed class RateLimitedHttpHelper : IDisposable
         }
         else
         {
-            _httpClient = new HttpClient
+            _httpClient = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false })
             {
                 Timeout = TimeSpan.FromSeconds(20)
             };
@@ -91,17 +93,16 @@ public sealed class RateLimitedHttpHelper : IDisposable
                 await WaitForMusicBrainzSlotAsync(ct).ConfigureAwait(false);
             }
 
-            using var request = requestFactory();
-            if (!request.Headers.Contains("User-Agent"))
+            using var initialRequest = requestFactory();
+            if (!initialRequest.Headers.Contains("User-Agent"))
             {
-                request.Headers.TryAddWithoutValidation("User-Agent", userAgent);
+                initialRequest.Headers.TryAddWithoutValidation("User-Agent", userAgent);
             }
 
             HttpResponseMessage response;
             try
             {
-                response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct)
-                    .ConfigureAwait(false);
+                response = await SendWithSafeRedirectsAsync(initialRequest, ct).ConfigureAwait(false);
             }
             catch (HttpRequestException) when (attempt < MaxRetries)
             {
@@ -144,7 +145,10 @@ public sealed class RateLimitedHttpHelper : IDisposable
             return req;
         }, rateLimitMusicBrainz, ct).ConfigureAwait(false);
 
-        var body = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+        var body = await UrlSecurityHelper.ReadBoundedStringAsync(
+            response.Content,
+            UrlSecurityHelper.DefaultMaxTextResponseBytes,
+            ct).ConfigureAwait(false);
         return (response.IsSuccessStatusCode, response.StatusCode, body);
     }
 
@@ -165,7 +169,10 @@ public sealed class RateLimitedHttpHelper : IDisposable
             return req;
         }, rateLimitMusicBrainz, ct).ConfigureAwait(false);
 
-        var body = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+        var body = await UrlSecurityHelper.ReadBoundedStringAsync(
+            response.Content,
+            UrlSecurityHelper.DefaultMaxTextResponseBytes,
+            ct).ConfigureAwait(false);
         return (response.IsSuccessStatusCode, response.StatusCode, body);
     }
 
@@ -209,11 +216,88 @@ public sealed class RateLimitedHttpHelper : IDisposable
                 return null;
             }
 
-            return await response.Content.ReadAsByteArrayAsync(ct).ConfigureAwait(false);
+            return await UrlSecurityHelper.ReadBoundedBytesAsync(
+                response.Content,
+                UrlSecurityHelper.DefaultMaxImageResponseBytes,
+                ct).ConfigureAwait(false);
         }
         catch
         {
             return null;
+        }
+    }
+
+    private async Task<HttpResponseMessage> SendWithSafeRedirectsAsync(
+        HttpRequestMessage initialRequest,
+        CancellationToken ct)
+    {
+        var currentUri = initialRequest.RequestUri
+            ?? throw new InvalidOperationException("Request URI is required.");
+        if (!string.Equals(currentUri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
+            throw new HttpRequestException("Only HTTPS requests are permitted.");
+
+        var currentMethod = initialRequest.Method;
+        var currentRequest = initialRequest;
+        bool ownsCurrentRequest = false;
+        var originalHost = currentUri.DnsSafeHost;
+
+        try
+        {
+            for (int hop = 0; hop <= MaxRedirects; hop++)
+            {
+                var response = await _httpClient
+                    .SendAsync(currentRequest, HttpCompletionOption.ResponseHeadersRead, ct)
+                    .ConfigureAwait(false);
+
+                if (!UrlSecurityHelper.IsRedirectStatusCode(response.StatusCode))
+                    return response;
+
+                var location = response.Headers.Location;
+                if (location == null || hop == MaxRedirects)
+                    return response;
+
+                var nextUri = location.IsAbsoluteUri ? location : new Uri(currentUri, location);
+                if (!string.Equals(nextUri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
+                {
+                    response.Dispose();
+                    throw new HttpRequestException("Blocked redirect to non-HTTPS URL.");
+                }
+
+                var nextMethod = response.StatusCode == HttpStatusCode.SeeOther
+                    ? HttpMethod.Get
+                    : currentMethod;
+                var nextReq = new HttpRequestMessage(nextMethod, nextUri);
+                var sameHost = string.Equals(originalHost, nextUri.DnsSafeHost, StringComparison.OrdinalIgnoreCase);
+
+                foreach (var header in initialRequest.Headers)
+                {
+                    if (!sameHost && string.Equals(header.Key, "Authorization", StringComparison.OrdinalIgnoreCase))
+                        continue;
+
+                    nextReq.Headers.TryAddWithoutValidation(header.Key, header.Value);
+                }
+
+                if (nextMethod != HttpMethod.Get && nextMethod != HttpMethod.Head && initialRequest.Content != null)
+                {
+                    nextReq.Content = initialRequest.Content;
+                }
+
+                response.Dispose();
+                if (ownsCurrentRequest)
+                    currentRequest.Dispose();
+
+                currentUri = nextUri;
+                currentMethod = nextMethod;
+                currentRequest = nextReq;
+                ownsCurrentRequest = true;
+            }
+
+            throw new HttpRequestException("Request exceeded maximum redirect hops.");
+        }
+        finally
+        {
+            if (ownsCurrentRequest)
+                currentRequest.Dispose();
         }
     }
 

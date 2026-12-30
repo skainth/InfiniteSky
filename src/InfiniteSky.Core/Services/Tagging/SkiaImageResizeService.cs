@@ -10,7 +10,20 @@ namespace InfiniteSky.Core.Services.Tagging;
 /// </summary>
 public sealed class SkiaImageResizeService : IImageResizeService
 {
+    public const int MaxImageDimensionPx = 12_000;
+    public const long MaxImagePixels = 64_000_000L;
+    public const long MaxInputImageBytes = 25L * 1024 * 1024;
+
     private static readonly int[] JpegQualitySteps = { 92, 85, 78, 70, 62, 54, 45, 35 };
+
+    public static bool IsSafeImageDimensions(int width, int height)
+    {
+        return width > 0
+            && height > 0
+            && width <= MaxImageDimensionPx
+            && height <= MaxImageDimensionPx
+            && (long)width * height <= MaxImagePixels;
+    }
 
     public (int Width, int Height) GetImageDimensions(byte[] imageBytes)
     {
@@ -42,11 +55,11 @@ public sealed class SkiaImageResizeService : IImageResizeService
 
     public (byte[] Bytes, string MimeType, string FormatLabel, int Width, int Height)? NormalizeToEmbeddableImage(byte[] rawBytes)
     {
-        if (rawBytes is null || rawBytes.Length == 0)
+        if (rawBytes is null || rawBytes.Length == 0 || rawBytes.LongLength > MaxInputImageBytes)
             return null;
 
         var (w, h) = GetImageDimensions(rawBytes);
-        if (w <= 0 || h <= 0)
+        if (!IsSafeImageDimensions(w, h))
             return null;
 
         // Already standard JPEG -> preserve original bytes untouched
@@ -121,8 +134,14 @@ public sealed class SkiaImageResizeService : IImageResizeService
             };
         }
 
+        if (imageBytes.LongLength > MaxInputImageBytes)
+            throw new InvalidOperationException("Album art image exceeds the maximum supported input size (25 MB).");
+
         var originalSize = imageBytes.LongLength;
         var (origWidth, origHeight) = GetImageDimensions(imageBytes);
+        if (!IsSafeImageDimensions(origWidth, origHeight))
+            throw new InvalidOperationException("Album art image dimensions exceed safe decoding limits.");
+
         var normalizedMime = NormalizeMimeType(mimeType, imageBytes);
 
         if (imageBytes.Length <= maxBytes)

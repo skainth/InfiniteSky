@@ -28,9 +28,11 @@ public class LibraryScannerService : ILibraryScanner
     public TimeSpan QualityAnalysisFileTimeout { get; set; } = TimeSpan.FromSeconds(15);
 
     private static readonly char[] MultiValueSeparators = ['/', ',', ';'];
+    private const int MaxScanRecursionDepth = 32;
     private static readonly Regex LrcTimestampRegex = new(
         @"\[\d{1,2}:\d{2}(?:\.\d{1,3})?\]",
-        RegexOptions.Compiled);
+        RegexOptions.Compiled,
+        TimeSpan.FromMilliseconds(500));
 
     private readonly LibraryDatabase _database;
     private readonly ISettingsService _settingsService;
@@ -1632,13 +1634,23 @@ public class LibraryScannerService : ILibraryScanner
 
     private static IEnumerable<string> EnumerateAudioFilesRecursive(string rootPath, CancellationToken ct)
     {
-        var pending = new Stack<string>();
-        pending.Push(rootPath);
+        var pathComparer = OperatingSystem.IsWindows() || OperatingSystem.IsAndroid()
+            ? StringComparer.OrdinalIgnoreCase
+            : StringComparer.Ordinal;
+        var visitedDirs = new HashSet<string>(pathComparer);
+        var pending = new Stack<(string Path, int Depth)>();
+
+        var normalizedRoot = NormalizePath(rootPath);
+        if (!string.IsNullOrEmpty(normalizedRoot))
+        {
+            visitedDirs.Add(normalizedRoot);
+            pending.Push((normalizedRoot, 0));
+        }
 
         while (pending.Count > 0)
         {
             ct.ThrowIfCancellationRequested();
-            var currentDir = pending.Pop();
+            var (currentDir, depth) = pending.Pop();
 
             IEnumerable<string> files;
             try
@@ -1659,6 +1671,9 @@ public class LibraryScannerService : ILibraryScanner
                 }
             }
 
+            if (depth >= MaxScanRecursionDepth)
+                continue;
+
             IEnumerable<string> subDirs;
             try
             {
@@ -1671,7 +1686,23 @@ public class LibraryScannerService : ILibraryScanner
 
             foreach (var subDir in subDirs)
             {
-                pending.Push(subDir);
+                ct.ThrowIfCancellationRequested();
+                try
+                {
+                    // Guard against directory symlinks / NTFS junctions causing infinite loops or root escapes.
+                    if ((System.IO.File.GetAttributes(subDir) & FileAttributes.ReparsePoint) != 0)
+                        continue;
+
+                    var normalizedSub = NormalizePath(subDir);
+                    if (!string.IsNullOrEmpty(normalizedSub) && visitedDirs.Add(normalizedSub))
+                    {
+                        pending.Push((normalizedSub, depth + 1));
+                    }
+                }
+                catch (Exception ex) when (ex is UnauthorizedAccessException or DirectoryNotFoundException or IOException)
+                {
+                    continue;
+                }
             }
         }
     }

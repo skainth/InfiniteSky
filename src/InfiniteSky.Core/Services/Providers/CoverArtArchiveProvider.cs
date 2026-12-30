@@ -1,6 +1,7 @@
 using System.Text.Json;
 using InfiniteSky.Core.Interfaces;
 using InfiniteSky.Core.Models;
+using InfiniteSky.Core.Services.Security;
 
 namespace InfiniteSky.Core.Services.Providers;
 
@@ -85,8 +86,10 @@ public sealed class CoverArtArchiveProvider : IAlbumArtProvider
                 var pending = new List<(string FullUrl, string ThumbUrl, int EstWidth, int EstHeight)>();
                 foreach (var img in orderedImages)
                 {
-                    var fullUrl = GetString(img, "image");
-                    if (string.IsNullOrWhiteSpace(fullUrl) || !seenUrls.Add(fullUrl))
+                    var rawFullUrl = GetString(img, "image");
+                    if (!UrlSecurityHelper.TryUpgradeTrustedProviderUrl(rawFullUrl, out var fullUrl) ||
+                        string.IsNullOrWhiteSpace(fullUrl) ||
+                        !seenUrls.Add(fullUrl))
                     {
                         continue;
                     }
@@ -97,10 +100,14 @@ public sealed class CoverArtArchiveProvider : IAlbumArtProvider
 
                     if (img.TryGetProperty("thumbnails", out var thumbs) && thumbs.ValueKind == JsonValueKind.Object)
                     {
-                        thumbUrl = GetString(thumbs, "500")
+                        var rawThumb = GetString(thumbs, "500")
                             ?? GetString(thumbs, "large")
                             ?? GetString(thumbs, "250")
                             ?? GetString(thumbs, "small");
+                        if (UrlSecurityHelper.TryUpgradeTrustedProviderUrl(rawThumb, out var safeThumb))
+                        {
+                            thumbUrl = safeThumb;
+                        }
 
                         if (GetString(thumbs, "1200") != null)
                         {
@@ -173,7 +180,7 @@ public sealed class CoverArtArchiveProvider : IAlbumArtProvider
         }
         catch (Exception ex)
         {
-            return (false, $"Connection failed: {ex.Message}");
+            return (false, $"Connection failed: {ErrorSanitizer.SanitizeMessage(ex.Message)}");
         }
     }
 

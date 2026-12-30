@@ -17,17 +17,20 @@ public sealed partial class LrcParserService : ILrcParser
     // Matches one or more leading line timestamps: [mm:ss], [mm:ss.xx], [mm:ss.xxx], or [mm:ss:xx]
     private static readonly Regex LineTimestampRegex = new(
         @"\[(?<min>\d{1,3}):(?<sec>\d{2})(?:[\.:](?<frac>\d{1,3}))?\]",
-        RegexOptions.Compiled);
+        RegexOptions.Compiled,
+        TimeSpan.FromMilliseconds(500));
 
     // Matches inline enhanced LRC timestamps: <mm:ss.xx>, <mm:ss.xxx>, or <mm:ss>
     private static readonly Regex InlineTimestampRegex = new(
         @"<(?<min>\d{1,3}):(?<sec>\d{2})(?:[\.:](?<frac>\d{1,3}))?>",
-        RegexOptions.Compiled);
+        RegexOptions.Compiled,
+        TimeSpan.FromMilliseconds(500));
 
     // Matches metadata tags like [ar:Queen], [ti:Under Pressure], [offset:+300]
     private static readonly Regex MetadataTagRegex = new(
         @"^\s*\[(?<key>[a-zA-Z][a-zA-Z0-9_\-]*):(?<value>.*)\]\s*$",
-        RegexOptions.Compiled);
+        RegexOptions.Compiled,
+        TimeSpan.FromMilliseconds(500));
 
     public LrcDocument Parse(string lrcText)
     {

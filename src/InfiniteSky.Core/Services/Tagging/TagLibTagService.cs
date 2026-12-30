@@ -52,6 +52,11 @@ public sealed partial class TagLibTagService : ITagService
         "N/A"
     };
 
+    private static readonly Regex SlashExceptionsRegex = new(
+        $@"(?<![\p{{L}}\p{{N}}])(?:{string.Join("|", SlashExceptions.OrderByDescending(s => s.Length).Select(Regex.Escape))})(?![\p{{L}}\p{{N}}])",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled,
+        TimeSpan.FromMilliseconds(500));
+
     private static readonly string[] FlacLyricKeys = { "LYRICS", "UNSYNCEDLYRICS", "UNSYNCED LYRICS" };
 
     private readonly IImageResizeService _imageResizeService;
@@ -70,13 +75,13 @@ public sealed partial class TagLibTagService : ITagService
         _imageResizeService = imageResizeService ?? throw new ArgumentNullException(nameof(imageResizeService));
     }
 
-    [GeneratedRegex(@"\[\d{1,3}:\d{2}(?:[.:]\d{1,3})?\]", RegexOptions.Compiled)]
+    [GeneratedRegex(@"\[\d{1,3}:\d{2}(?:[.:]\d{1,3})?\]", RegexOptions.Compiled, matchTimeoutMilliseconds: 500)]
     private static partial Regex LrcTimestampRegex();
 
-    [GeneratedRegex(@"^\s*\[offset\s*:[^\]]*\]\s*(\r?\n)?", RegexOptions.IgnoreCase | RegexOptions.Multiline | RegexOptions.Compiled)]
+    [GeneratedRegex(@"^\s*\[offset\s*:[^\]]*\]\s*(\r?\n)?", RegexOptions.IgnoreCase | RegexOptions.Multiline | RegexOptions.Compiled, matchTimeoutMilliseconds: 500)]
     private static partial Regex LrcOffsetHeaderRegex();
 
-    [GeneratedRegex(@"(?<!\d)(\d{4})(?!\d)", RegexOptions.Compiled)]
+    [GeneratedRegex(@"(?<!\d)(\d{4})(?!\d)", RegexOptions.Compiled, matchTimeoutMilliseconds: 500)]
     private static partial Regex FourDigitYearRegex();
 
     public TrackMetadata ReadMetadata(string filePath)
@@ -197,21 +202,15 @@ public sealed partial class TagLibTagService : ITagService
         if (string.IsNullOrWhiteSpace(rawValue))
             return result;
 
-        var working = rawValue;
         var placeholders = new List<(string Token, string Original)>();
 
         // Protect well-known slash-containing names (e.g., AC/DC, Pop/Rock) before splitting on '/'.
-        for (var i = 0; i < SlashExceptions.Length; i++)
+        var working = SlashExceptionsRegex.Replace(rawValue, match =>
         {
-            var exception = SlashExceptions[i];
-            var pattern = $@"(?<![\p{{L}}\p{{N}}]){Regex.Escape(exception)}(?![\p{{L}}\p{{N}}])";
-            working = Regex.Replace(working, pattern, match =>
-            {
-                var token = $"\uE000{placeholders.Count}\uE001";
-                placeholders.Add((token, match.Value));
-                return token;
-            }, RegexOptions.IgnoreCase);
-        }
+            var token = $"\uE000{placeholders.Count}\uE001";
+            placeholders.Add((token, match.Value));
+            return token;
+        });
 
         var parts = working.Split(new[] { '/', ',', ';' }, StringSplitOptions.RemoveEmptyEntries);
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);

@@ -1,6 +1,7 @@
 using System.Text.Json;
 using InfiniteSky.Core.Interfaces;
 using InfiniteSky.Core.Models;
+using InfiniteSky.Core.Services.Security;
 
 namespace InfiniteSky.Core.Services.Providers;
 
@@ -274,7 +275,7 @@ public sealed class LastFmProvider : IAlbumArtProvider, IMetadataProvider
         }
         catch (Exception ex)
         {
-            return (false, $"Connection failed: {ex.Message}");
+            return (false, $"Connection failed: {ErrorSanitizer.SanitizeMessage(ex.Message)}");
         }
     }
 
@@ -404,9 +405,11 @@ public sealed class LastFmProvider : IAlbumArtProvider, IMetadataProvider
             foreach (var img in images.EnumerateArray())
             {
                 var size = GetString(img, "size") ?? string.Empty;
-                var imgUrl = GetString(img, "#text");
-                if (string.IsNullOrWhiteSpace(imgUrl) ||
-                    imgUrl.Contains(PlaceholderHash, StringComparison.OrdinalIgnoreCase))
+                var rawImgUrl = GetString(img, "#text");
+                if (string.IsNullOrWhiteSpace(rawImgUrl) ||
+                    rawImgUrl.Contains(PlaceholderHash, StringComparison.OrdinalIgnoreCase) ||
+                    !UrlSecurityHelper.TryUpgradeTrustedProviderUrl(rawImgUrl, out var imgUrl) ||
+                    string.IsNullOrWhiteSpace(imgUrl))
                 {
                     continue;
                 }

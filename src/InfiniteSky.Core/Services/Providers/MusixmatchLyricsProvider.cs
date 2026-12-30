@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using InfiniteSky.Core.Interfaces;
 using InfiniteSky.Core.Models;
+using InfiniteSky.Core.Services.Security;
 
 namespace InfiniteSky.Core.Services.Providers;
 
@@ -290,7 +291,7 @@ public sealed partial class MusixmatchLyricsProvider : ILyricsProvider
         }
         catch (Exception ex)
         {
-            return (false, $"Connection failed: {ex.Message}");
+            return (false, $"Connection failed: {ErrorSanitizer.SanitizeMessage(ex.Message)}");
         }
     }
 
@@ -373,12 +374,12 @@ public sealed partial class MusixmatchLyricsProvider : ILyricsProvider
             : null;
     }
 
-    [GeneratedRegex(@"Writer\(s\):\s*([^\r\n]+)", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"Writer\(s\):\s*([^\r\n]+)", RegexOptions.IgnoreCase, matchTimeoutMilliseconds: 500)]
     private static partial Regex WriterRegex();
 
-    [GeneratedRegex(@"Lyricist\(s\):\s*([^\r\n]+)", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"Lyricist\(s\):\s*([^\r\n]+)", RegexOptions.IgnoreCase, matchTimeoutMilliseconds: 500)]
     private static partial Regex LyricistRegex();
 
-    [GeneratedRegex(@"Composer\(s\):\s*([^\r\n]+)", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"Composer\(s\):\s*([^\r\n]+)", RegexOptions.IgnoreCase, matchTimeoutMilliseconds: 500)]
     private static partial Regex ComposerRegex();
 }

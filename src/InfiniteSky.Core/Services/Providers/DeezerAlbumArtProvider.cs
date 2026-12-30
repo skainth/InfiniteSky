@@ -1,6 +1,7 @@
 using System.Text.Json;
 using InfiniteSky.Core.Interfaces;
 using InfiniteSky.Core.Models;
+using InfiniteSky.Core.Services.Security;
 
 namespace InfiniteSky.Core.Services.Providers;
 
@@ -208,13 +209,17 @@ public sealed class DeezerAlbumArtProvider : IAlbumArtProvider, IMetadataProvide
                         continue;
                     }
 
-                    var coverXl = GetString(album, "cover_xl") ?? GetString(album, "cover_big");
-                    var coverThumb = GetString(album, "cover_medium") ?? GetString(album, "cover_small") ?? coverXl;
+                    var rawCoverXl = GetString(album, "cover_xl") ?? GetString(album, "cover_big");
+                    var rawCoverThumb = GetString(album, "cover_medium") ?? GetString(album, "cover_small") ?? rawCoverXl;
 
-                    if (string.IsNullOrWhiteSpace(coverXl) || !seenUrls.Add(coverXl))
+                    if (!UrlSecurityHelper.TryUpgradeTrustedProviderUrl(rawCoverXl, out var coverXl) ||
+                        string.IsNullOrWhiteSpace(coverXl) ||
+                        !seenUrls.Add(coverXl))
                     {
                         continue;
                     }
+
+                    UrlSecurityHelper.TryUpgradeTrustedProviderUrl(rawCoverThumb, out var coverThumb);
 
                     int dim = coverXl.Contains("1000x1000", StringComparison.OrdinalIgnoreCase) ? 1000 : 500;
                     pending.Add((coverXl, coverThumb ?? coverXl, dim));
@@ -274,7 +279,7 @@ public sealed class DeezerAlbumArtProvider : IAlbumArtProvider, IMetadataProvide
         }
         catch (Exception ex)
         {
-            return (false, $"Connection failed: {ex.Message}");
+            return (false, $"Connection failed: {ErrorSanitizer.SanitizeMessage(ex.Message)}");
         }
     }
 
@@ -346,7 +351,9 @@ public sealed class DeezerAlbumArtProvider : IAlbumArtProvider, IMetadataProvide
                 if (item.TryGetProperty("album", out var albumObj) && albumObj.ValueKind == JsonValueKind.Object)
                 {
                     albumTitle = GetString(albumObj, "title") ?? string.Empty;
-                    coverUrl = GetString(albumObj, "cover_xl") ?? GetString(albumObj, "cover_big");
+                    var rawCover = GetString(albumObj, "cover_xl") ?? GetString(albumObj, "cover_big");
+                    if (UrlSecurityHelper.TryUpgradeTrustedProviderUrl(rawCover, out var safeCover))
+                        coverUrl = safeCover;
                 }
 
                 double? duration = item.TryGetProperty("duration", out var durEl) && durEl.TryGetDouble(out var d) && d > 0

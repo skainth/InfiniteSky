@@ -14,12 +14,26 @@ namespace InfiniteSky.Core.Services.Scanner;
 public class SettingsService : ISettingsService
 {
     private const string SettingsRecordKey = "default";
-    private const int ExportSchemaVersion = 1;
-    private const int Pbkdf2Iterations = 100_000;
+    private const int ExportSchemaVersion = 2;
+    private const int Pbkdf2Iterations = 600_000;
+    private const int MinDecryptIterations = 100_000;
+    private const int MaxDecryptIterations = 2_000_000;
+    private const int MinExportPassphraseLength = 8;
+    private const int MaxImportJsonChars = 1_048_576;
+    private const int MaxImportedDestinations = 200;
+    private const int MaxImportedRules = 500;
+    private const int MaxCiphertextBytes = 65_536;
+    private const string ExpectedAlgorithm = "AES-256-GCM";
+    private const string ExpectedKdf = "PBKDF2-SHA256";
     private const int SaltSizeBytes = 16;
     private const int NonceSizeBytes = 12;
     private const int TagSizeBytes = 16;
     private const int KeySizeBytes = 32;
+
+    private static readonly HashSet<string> AllowedApiKeyProviderIds = CreateDefaultProviders()
+        .Where(p => p.RequiresApiKey && !string.IsNullOrWhiteSpace(p.Id))
+        .Select(p => p.Id)
+        .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
     private static readonly JsonSerializerOptions StorageJsonOptions = new()
     {
@@ -137,10 +151,17 @@ public class SettingsService : ISettingsService
                     nameof(passphrase));
             }
 
+            if (passphrase.Length < MinExportPassphraseLength)
+            {
+                throw new ArgumentException(
+                    $"Passphrase must be at least {MinExportPassphraseLength} characters when exporting API keys.",
+                    nameof(passphrase));
+            }
+
             var keysToExport = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             if (_secureKeyStore != null)
             {
-                foreach (var provider in settings.Providers.Where(p => p.RequiresApiKey))
+                foreach (var provider in settings.Providers.Where(p => p.RequiresApiKey && AllowedApiKeyProviderIds.Contains(p.Id)))
                 {
                     ct.ThrowIfCancellationRequested();
                     var key = await _secureKeyStore.GetKeyAsync(provider.Id).ConfigureAwait(false);
@@ -151,7 +172,8 @@ public class SettingsService : ISettingsService
                 }
             }
 
-            encryptedKeys = EncryptApiKeys(keysToExport, passphrase);
+            encryptedKeys = await Task.Run(() => EncryptApiKeys(keysToExport, passphrase, ExportSchemaVersion), ct)
+                .ConfigureAwait(false);
         }
 
         var envelope = new SettingsExportEnvelope
@@ -200,6 +222,12 @@ public class SettingsService : ISettingsService
         string? passphrase = null,
         CancellationToken ct = default)
     {
+        if (string.IsNullOrEmpty(json))
+            throw new ArgumentException("Settings JSON must not be empty.", nameof(json));
+
+        if (json.Length > MaxImportJsonChars)
+            throw new FormatException("Settings export JSON exceeds maximum allowed size (1 MB).");
+
         if (string.IsNullOrWhiteSpace(json))
             throw new ArgumentException("Settings JSON must not be empty.", nameof(json));
 
@@ -227,7 +255,9 @@ public class SettingsService : ISettingsService
                     nameof(passphrase));
             }
 
-            decryptedKeys = DecryptApiKeys(envelope.EncryptedApiKeys, passphrase);
+            decryptedKeys = await Task.Run(
+                () => DecryptApiKeys(envelope.EncryptedApiKeys, passphrase, envelope.SchemaVersion),
+                ct).ConfigureAwait(false);
         }
 
         var current = await LoadAsync(ct).ConfigureAwait(false);
@@ -258,7 +288,7 @@ public class SettingsService : ISettingsService
             var mergedDestinations = new List<DestinationFolderConfig>();
             var seenLabels = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-            foreach (var imported in envelope.DestinationFolders.OrderBy(d => d.SortOrder))
+            foreach (var imported in envelope.DestinationFolders.OrderBy(d => d.SortOrder).Take(MaxImportedDestinations))
             {
                 var label = imported.Label?.Trim();
                 if (string.IsNullOrWhiteSpace(label) || !seenLabels.Add(label))
@@ -287,6 +317,7 @@ public class SettingsService : ISettingsService
         if (envelope.SmartFolderRules != null)
         {
             current.SmartFolderRules = envelope.SmartFolderRules
+                .Take(MaxImportedRules)
                 .Select(r => new SmartFolderRule
                 {
                     Id = string.IsNullOrWhiteSpace(r.Id) ? Guid.NewGuid().ToString("N") : r.Id,
@@ -321,7 +352,9 @@ public class SettingsService : ISettingsService
             foreach (var kvp in decryptedKeys)
             {
                 ct.ThrowIfCancellationRequested();
-                if (!string.IsNullOrWhiteSpace(kvp.Key) && !string.IsNullOrWhiteSpace(kvp.Value))
+                if (!string.IsNullOrWhiteSpace(kvp.Key) &&
+                    AllowedApiKeyProviderIds.Contains(kvp.Key) &&
+                    !string.IsNullOrWhiteSpace(kvp.Value))
                 {
                     await _secureKeyStore.SetKeyAsync(kvp.Key, kvp.Value).ConfigureAwait(false);
                 }
@@ -515,9 +548,13 @@ public class SettingsService : ISettingsService
         return separator is "/" or "," or ";" ? separator : "/";
     }
 
+    private static byte[] BuildAssociatedData(int schemaVersion, string algorithm, string kdf, int iterations)
+        => Encoding.UTF8.GetBytes($"v{schemaVersion}|{algorithm}|{kdf}|{iterations}");
+
     private static EncryptedApiKeysPayload EncryptApiKeys(
         Dictionary<string, string> keys,
-        string passphrase)
+        string passphrase,
+        int schemaVersion)
     {
         var salt = RandomNumberGenerator.GetBytes(SaltSizeBytes);
         var nonce = RandomNumberGenerator.GetBytes(NonceSizeBytes);
@@ -531,11 +568,12 @@ public class SettingsService : ISettingsService
         var plaintext = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(keys, StorageJsonOptions));
         var ciphertext = new byte[plaintext.Length];
         var tag = new byte[TagSizeBytes];
+        var aad = BuildAssociatedData(schemaVersion, ExpectedAlgorithm, ExpectedKdf, Pbkdf2Iterations);
 
         try
         {
             using var aesGcm = new AesGcm(derivedKey, TagSizeBytes);
-            aesGcm.Encrypt(nonce, plaintext, ciphertext, tag);
+            aesGcm.Encrypt(nonce, plaintext, ciphertext, tag, aad);
         }
         finally
         {
@@ -545,8 +583,8 @@ public class SettingsService : ISettingsService
 
         return new EncryptedApiKeysPayload
         {
-            Algorithm = "AES-256-GCM",
-            Kdf = "PBKDF2-SHA256",
+            Algorithm = ExpectedAlgorithm,
+            Kdf = ExpectedKdf,
             Iterations = Pbkdf2Iterations,
             SaltBase64 = Convert.ToBase64String(salt),
             NonceBase64 = Convert.ToBase64String(nonce),
@@ -557,9 +595,16 @@ public class SettingsService : ISettingsService
 
     private static Dictionary<string, string> DecryptApiKeys(
         EncryptedApiKeysPayload payload,
-        string passphrase)
+        string passphrase,
+        int schemaVersion)
     {
-        if (payload.Iterations < 10_000)
+        if (!string.Equals(payload.Algorithm, ExpectedAlgorithm, StringComparison.Ordinal))
+            throw new CryptographicException("Unsupported encryption algorithm in settings export.");
+
+        if (!string.Equals(payload.Kdf, ExpectedKdf, StringComparison.Ordinal))
+            throw new CryptographicException("Unsupported key derivation function in settings export.");
+
+        if (payload.Iterations < MinDecryptIterations || payload.Iterations > MaxDecryptIterations)
             throw new CryptographicException("Invalid PBKDF2 iteration count in encrypted API keys payload.");
 
         byte[] salt;
@@ -578,7 +623,10 @@ public class SettingsService : ISettingsService
             throw new CryptographicException("Corrupted encrypted API keys payload.", ex);
         }
 
-        if (nonce.Length != NonceSizeBytes || tag.Length != TagSizeBytes || salt.Length == 0)
+        if (salt.Length != SaltSizeBytes ||
+            nonce.Length != NonceSizeBytes ||
+            tag.Length != TagSizeBytes ||
+            ciphertext.Length > MaxCiphertextBytes)
             throw new CryptographicException("Invalid cryptographic parameters in encrypted API keys payload.");
 
         var derivedKey = Rfc2898DeriveBytes.Pbkdf2(
@@ -592,7 +640,15 @@ public class SettingsService : ISettingsService
         try
         {
             using var aesGcm = new AesGcm(derivedKey, TagSizeBytes);
-            aesGcm.Decrypt(nonce, ciphertext, tag, plaintext);
+            if (schemaVersion >= 2)
+            {
+                var aad = BuildAssociatedData(schemaVersion, payload.Algorithm, payload.Kdf, payload.Iterations);
+                aesGcm.Decrypt(nonce, ciphertext, tag, plaintext, aad);
+            }
+            else
+            {
+                aesGcm.Decrypt(nonce, ciphertext, tag, plaintext);
+            }
 
             var json = Encoding.UTF8.GetString(plaintext);
             return JsonSerializer.Deserialize<Dictionary<string, string>>(json, StorageJsonOptions)

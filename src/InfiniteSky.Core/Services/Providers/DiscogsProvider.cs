@@ -1,6 +1,7 @@
 using System.Text.Json;
 using InfiniteSky.Core.Interfaces;
 using InfiniteSky.Core.Models;
+using InfiniteSky.Core.Services.Security;
 
 namespace InfiniteSky.Core.Services.Providers;
 
@@ -212,16 +213,19 @@ public sealed class DiscogsProvider : IAlbumArtProvider, IMetadataProvider
 
                 foreach (var item in items.EnumerateArray())
                 {
-                    var coverUrl = GetString(item, "cover_image");
-                    var thumbUrl = GetString(item, "thumb") ?? coverUrl;
+                    var rawCoverUrl = GetString(item, "cover_image");
+                    var rawThumbUrl = GetString(item, "thumb") ?? rawCoverUrl;
 
-                    if (string.IsNullOrWhiteSpace(coverUrl) ||
-                        coverUrl.Contains("spacer.gif", StringComparison.OrdinalIgnoreCase) ||
+                    if (string.IsNullOrWhiteSpace(rawCoverUrl) ||
+                        rawCoverUrl.Contains("spacer.gif", StringComparison.OrdinalIgnoreCase) ||
+                        !UrlSecurityHelper.TryUpgradeTrustedProviderUrl(rawCoverUrl, out var coverUrl) ||
+                        string.IsNullOrWhiteSpace(coverUrl) ||
                         !seenUrls.Add(coverUrl))
                     {
                         continue;
                     }
 
+                    UrlSecurityHelper.TryUpgradeTrustedProviderUrl(rawThumbUrl, out var thumbUrl);
                     pending.Add((coverUrl, thumbUrl ?? coverUrl));
                     if (pending.Count >= 4)
                     {
@@ -287,7 +291,7 @@ public sealed class DiscogsProvider : IAlbumArtProvider, IMetadataProvider
         }
         catch (Exception ex)
         {
-            return (false, $"Connection failed: {ex.Message}");
+            return (false, $"Connection failed: {ErrorSanitizer.SanitizeMessage(ex.Message)}");
         }
     }
 
@@ -373,9 +377,14 @@ public sealed class DiscogsProvider : IAlbumArtProvider, IMetadataProvider
                 }
 
                 var trackTitle = !string.IsNullOrWhiteSpace(queryTitle) ? queryTitle.Trim() : parsedAlbum;
-                var coverUrl = GetString(item, "cover_image");
-                if (!string.IsNullOrWhiteSpace(coverUrl) && coverUrl.Contains("spacer.gif", StringComparison.OrdinalIgnoreCase))
-                    coverUrl = null;
+                var rawCoverUrl = GetString(item, "cover_image");
+                string? coverUrl = null;
+                if (!string.IsNullOrWhiteSpace(rawCoverUrl) &&
+                    !rawCoverUrl.Contains("spacer.gif", StringComparison.OrdinalIgnoreCase) &&
+                    UrlSecurityHelper.TryUpgradeTrustedProviderUrl(rawCoverUrl, out var safeCoverUrl))
+                {
+                    coverUrl = safeCoverUrl;
+                }
 
                 var confidence = QueryNormalizationHelper.ComputeMetadataConfidence(
                     trackTitle, parsedArtist, parsedAlbum, queryTitle, queryArtist, queryAlbum);

@@ -149,15 +149,15 @@ public static partial class QueryNormalizationHelper
         return list;
     }
 
-    [GeneratedRegex(@"\s*[\(\[]\s*(?:feat\.?|ft\.?|featuring)\s+[^\)\]]+[\)\]]|\s+(?:feat\.?|ft\.?|featuring)\s+.+$", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"\s*[\(\[]\s*(?:feat\.?|ft\.?|featuring)\s+[^\)\]]+[\)\]]|\s+(?:feat\.?|ft\.?|featuring)\s+.+$", RegexOptions.IgnoreCase, matchTimeoutMilliseconds: 500)]
     private static partial Regex FeatSuffixRegex();
 
-    [GeneratedRegex(@"\s*(?:-\s*(?:Remastered(?:\s+\d{4})?|Radio Edit|Single Version|Live(?:\s+at\s+.+)?|Acoustic|Deluxe Edition|Bonus Track|Official\s+(?:Music\s+)?Video|Official\s+Audio|Lyric\s+Video)|[\(\[]\s*(?:Remastered(?:\s+\d{4})?|\d{4}\s+Remaster(?:ed)?|Live(?:\s+at\s+[^\)\]]+)?|Radio Edit|Single Version|Deluxe(?:\s+Edition)?|Explicit|Clean|Album Version|Bonus Track|Official\s+(?:Music\s+)?Video|Official\s+Audio|Lyric\s+Video|Audio|HD|4K)\s*[\)\]])", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"\s*(?:-\s*(?:Remastered(?:\s+\d{4})?|Radio Edit|Single Version|Live(?:\s+at\s+.+)?|Acoustic|Deluxe Edition|Bonus Track|Official\s+(?:Music\s+)?Video|Official\s+Audio|Lyric\s+Video)|[\(\[]\s*(?:Remastered(?:\s+\d{4})?|\d{4}\s+Remaster(?:ed)?|Live(?:\s+at\s+[^\)\]]+)?|Radio Edit|Single Version|Deluxe(?:\s+Edition)?|Explicit|Clean|Album Version|Bonus Track|Official\s+(?:Music\s+)?Video|Official\s+Audio|Lyric\s+Video|Audio|HD|4K)\s*[\)\]])", RegexOptions.IgnoreCase, matchTimeoutMilliseconds: 500)]
     private static partial Regex RemasterOrEditionSuffixRegex();
 
-    [GeneratedRegex(@"\s*(?:,|/|;|&|\bfeat\.?\b|\bft\.?\b|\bfeaturing\b|\bx\b)\s*", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"\s*(?:,|/|;|&|\bfeat\.?\b|\bft\.?\b|\bfeaturing\b|\bx\b)\s*", RegexOptions.IgnoreCase, matchTimeoutMilliseconds: 500)]
     private static partial Regex PrimaryArtistSplitRegex();
 
-    [GeneratedRegex(@"\s{2,}")]
+    [GeneratedRegex(@"\s{2,}", RegexOptions.None, matchTimeoutMilliseconds: 500)]
     private static partial Regex MultiSpaceRegex();
 }

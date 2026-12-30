@@ -91,9 +91,18 @@ public sealed class SafeFileWriteService : IFileWriteService
             : request.DestinationFolderPath.Trim();
         var originalExt = originalInfo.Extension.ToLowerInvariant();
 
-        // 3. Build desired filename and target path.
+        // 3. Build desired filename and target path with strict directory containment check.
         var desiredFileName = ResolveDesiredFileName(request, originalInfo.Name, originalExt);
         var targetPath = Path.Combine(targetDir, desiredFileName);
+        if (!IsPathContainedInDirectory(targetPath, targetDir))
+        {
+            return new FileWriteResult
+            {
+                Status = FileWriteStatus.Failed,
+                ErrorMessage = "Target filename must stay within the destination folder."
+            };
+        }
+
         var isSamePath = ArePathsEquivalent(request.OriginalFilePath, targetPath);
 
         // When saving as a copy due to external change, never overwrite the original or an existing file.
@@ -368,13 +377,42 @@ public sealed class SafeFileWriteService : IFileWriteService
         return string.Equals(fullA, fullB, comparison);
     }
 
+    private bool IsPathContainedInDirectory(string candidatePath, string directoryPath)
+    {
+        if (string.IsNullOrWhiteSpace(candidatePath) || string.IsNullOrWhiteSpace(directoryPath))
+            return false;
+
+        try
+        {
+            var fullCandidate = Path.GetFullPath(candidatePath);
+            var fullDir = Path.GetFullPath(directoryPath);
+            var dirWithSep = fullDir.EndsWith(Path.DirectorySeparatorChar) || fullDir.EndsWith(Path.AltDirectorySeparatorChar)
+                ? fullDir
+                : fullDir + Path.DirectorySeparatorChar;
+
+            var isCaseInsensitive = _platformFolderService.IsWindows ||
+                                    _platformFolderService.IsAndroid ||
+                                    OperatingSystem.IsWindows() ||
+                                    OperatingSystem.IsAndroid();
+            var comparison = isCaseInsensitive
+                ? StringComparison.OrdinalIgnoreCase
+                : StringComparison.Ordinal;
+
+            return fullCandidate.StartsWith(dirWithSep, comparison);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
     private static async Task CopyFileAsync(string sourcePath, string destinationPath, CancellationToken ct)
     {
         const int bufferSize = 81920;
         await using var source = new FileStream(
             sourcePath, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize, useAsync: true);
         await using var destination = new FileStream(
-            destinationPath, FileMode.Create, FileAccess.Write, FileShare.None, bufferSize, useAsync: true);
+            destinationPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, bufferSize, useAsync: true);
 
         await source.CopyToAsync(destination, bufferSize, ct).ConfigureAwait(false);
         await destination.FlushAsync(ct).ConfigureAwait(false);

@@ -1,6 +1,7 @@
 using System.Text.Json;
 using InfiniteSky.Core.Interfaces;
 using InfiniteSky.Core.Models;
+using InfiniteSky.Core.Services.Security;
 
 namespace InfiniteSky.Core.Services.Providers;
 
@@ -92,21 +93,22 @@ public sealed class ItunesAlbumArtProvider : IAlbumArtProvider, IMetadataProvide
                 foreach (var item in items.EnumerateArray())
                 {
                     var rawUrl = GetString(item, "artworkUrl100") ?? GetString(item, "artworkUrl60");
-                    if (string.IsNullOrWhiteSpace(rawUrl))
+                    if (!UrlSecurityHelper.TryUpgradeTrustedProviderUrl(rawUrl, out var safeRawUrl) ||
+                        string.IsNullOrWhiteSpace(safeRawUrl))
                     {
                         continue;
                     }
 
-                    var highResUrl = UpgradeItunesArtworkUrl(rawUrl, 1200);
-                    var fallback600Url = UpgradeItunesArtworkUrl(rawUrl, 600);
-                    var thumbUrl = UpgradeItunesArtworkUrl(rawUrl, 400);
+                    var highResUrl = UpgradeItunesArtworkUrl(safeRawUrl, 1200);
+                    var fallback600Url = UpgradeItunesArtworkUrl(safeRawUrl, 600);
+                    var thumbUrl = UpgradeItunesArtworkUrl(safeRawUrl, 400);
 
                     if (!seenUrls.Add(highResUrl))
                     {
                         continue;
                     }
 
-                    pending.Add((rawUrl, highResUrl, fallback600Url, thumbUrl));
+                    pending.Add((safeRawUrl, highResUrl, fallback600Url, thumbUrl));
                     if (pending.Count >= 4)
                     {
                         break;
@@ -177,7 +179,7 @@ public sealed class ItunesAlbumArtProvider : IAlbumArtProvider, IMetadataProvide
         }
         catch (Exception ex)
         {
-            return (false, $"Connection failed: {ex.Message}");
+            return (false, $"Connection failed: {ErrorSanitizer.SanitizeMessage(ex.Message)}");
         }
     }
 
@@ -235,6 +237,7 @@ public sealed class ItunesAlbumArtProvider : IAlbumArtProvider, IMetadataProvide
                 var genreName = GetString(item, "primaryGenreName");
                 var releaseDate = GetString(item, "releaseDate");
                 var rawArt = GetString(item, "artworkUrl100") ?? GetString(item, "artworkUrl60");
+                UrlSecurityHelper.TryUpgradeTrustedProviderUrl(rawArt, out var safeRawArt);
 
                 string? trackId = null;
                 if (item.TryGetProperty("trackId", out var idEl))
@@ -273,7 +276,7 @@ public sealed class ItunesAlbumArtProvider : IAlbumArtProvider, IMetadataProvide
                     TrackNumber = trackNum,
                     TrackTotal = trackCount,
                     DurationSeconds = duration,
-                    CoverArtUrl = string.IsNullOrWhiteSpace(rawArt) ? null : UpgradeItunesArtworkUrl(rawArt, 1200),
+                    CoverArtUrl = string.IsNullOrWhiteSpace(safeRawArt) ? null : UpgradeItunesArtworkUrl(safeRawArt, 1200),
                     ConfidenceScore = confidence
                 };
 
