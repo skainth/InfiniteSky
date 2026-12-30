@@ -270,6 +270,7 @@ public partial class DesktopMainPage : ContentPage
             new CommandPaletteItem { Title = "Select Next Track", Shortcut = "Alt+↓", Execute = () => _ = SelectAdjacentTrackAsync(+1) },
             new CommandPaletteItem { Title = "Select Previous Track", Shortcut = "Alt+↑", Execute = () => _ = SelectAdjacentTrackAsync(-1) },
             new CommandPaletteItem { Title = "Focus Library Search", Shortcut = "Ctrl+F", Execute = () => DesktopSearchBar.Focus() },
+            new CommandPaletteItem { Title = "Jump to Subfolder…", Shortcut = "", Execute = () => { if (_homeViewModel.HasSubfolders) _ = _homeViewModel.ChooseSubfolderFilterCommand.ExecuteAsync(null); } },
             new CommandPaletteItem { Title = "Delete Current Track (Move to Recycle Bin)", Shortcut = "", Execute = () => _ = DeleteDesktopTrackWithConfirmationAsync(_homeViewModel.SelectedTrack) },
             new CommandPaletteItem { Title = "Refresh / Rescan Folders", Shortcut = "F5", Execute = () => OnRefreshMenuClicked(this, EventArgs.Empty) },
             new CommandPaletteItem { Title = "Toggle Dark / Light Theme", Shortcut = "", Execute = () => OnToggleThemeClicked(this, EventArgs.Empty) },
@@ -640,6 +641,7 @@ public partial class DesktopMainPage : ContentPage
         }
 
 #if WINDOWS
+        InfiniteSky.App.Platforms.Windows.WindowsSubfolderPickerDialog.SetAnchor(DesktopSubfolderTriggerButton);
         AttachWindowsKeyboardHandler();
         AttachWindowsNativeDragDrop();
         AttachWindowsClosingGuard();

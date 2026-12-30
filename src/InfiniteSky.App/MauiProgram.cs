@@ -22,7 +22,11 @@ public static class MauiProgram
         builder
             .UseMauiApp<App>()
             .UseMauiCommunityToolkit()
-            .UseMauiCommunityToolkitMediaElement(isAndroidForegroundServiceEnabled: false);
+            .UseMauiCommunityToolkitMediaElement(isAndroidForegroundServiceEnabled: false)
+            .ConfigureMauiHandlers(handlers =>
+            {
+                handlers.AddHandler<Views.Controls.GenreAutoCompleteView, Handlers.GenreAutoCompleteHandler>();
+            });
 
 #if DEBUG
         builder.Logging.AddDebug();
@@ -106,6 +110,7 @@ public static class MauiProgram
     {
         services.AddSingleton<IAudioPlaybackService, MediaElementPlaybackService>();
         services.AddSingleton<ArtworkVisualService>();
+        services.AddSingleton<TrackPreloadService>();
 
 #if ANDROID
         services.AddSingleton<IPlatformFolderService, Platforms.Android.AndroidPlatformFolderService>();

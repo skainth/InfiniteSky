@@ -12,8 +12,6 @@
 
     <ContentPage.Resources>
         <ResourceDictionary>
-            <conv:AudioFormatBadgeConverter x:Key="FormatBadge" />
-            <conv:AudioFormatStyleConverter x:Key="FormatStyle" />
             <conv:BoolToOpacityConverter x:Key="AccessibleOpacity" TrueOpacity="1.0" FalseOpacity="0.45" />
             <conv:StringNotEmptyConverter x:Key="StrNotEmpty" />
             <conv:InverseBoolConverter x:Key="InvBool" />
@@ -242,25 +240,35 @@
                             </Button>
                         </Grid>
 
-                        <!-- Quick Subfolder Jump Picker (visible when subfolders exist) -->
-                        <Grid IsVisible="{Binding HasSubfolders}" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="5">
-                            <controls:DuotoneIcon Grid.Column="0"
-                                                  Icon="Folder"
-                                                  Size="13"
-                                                  VerticalOptions="Center"
-                                                  Color="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
-                            <Picker Grid.Column="1"
-                                    FontSize="11.5"
-                                    Title="All subfolders"
-                                    ItemsSource="{Binding SubfolderOptions}"
-                                    SelectedItem="{Binding SelectedSubfolderOption}" />
-                            <Button Grid.Column="2"
+                        <!-- Quick Subfolder Jump Trigger (opens native WinUI 3 Breadcrumb Drill-Down Flyout) -->
+                        <Grid IsVisible="{Binding HasSubfolders}" ColumnDefinitions="*,Auto" ColumnSpacing="5">
+                            <controls:DuotoneButton x:Name="DesktopSubfolderTriggerButton"
+                                                    Grid.Column="0"
+                                                    Icon="Folder"
+                                                    IconSize="13"
+                                                    Text="{Binding SelectedSubfolderDesktopLabel}"
+                                                    ButtonPadding="9,4"
+                                                    FontSize="11.5"
+                                                    MinimumHeightRequest="28"
+                                                    CornerRadius="6"
+                                                    HorizontalOptions="Fill"
+                                                    Variant="Secondary"
+                                                    ToolTipProperties.Text="{Binding SelectedSubfolderTooltip}"
+                                                    Command="{Binding ChooseSubfolderFilterCommand}">
+                                <controls:DuotoneButton.Triggers>
+                                    <DataTrigger TargetType="controls:DuotoneButton" Binding="{Binding IsSubfolderFilterActive}" Value="True">
+                                        <Setter Property="Variant" Value="SoftAccent" />
+                                        <Setter Property="FontAttributes" Value="Bold" />
+                                    </DataTrigger>
+                                </controls:DuotoneButton.Triggers>
+                            </controls:DuotoneButton>
+                            <Button Grid.Column="1"
                                     Text="✕"
                                     IsVisible="{Binding IsSubfolderFilterActive}"
                                     Style="{StaticResource ChipButton}"
                                     FontSize="10.5"
                                     Padding="6,2"
-                                    MinimumHeightRequest="24"
+                                    MinimumHeightRequest="28"
                                     ToolTipProperties.Text="Clear subfolder filter"
                                     Command="{Binding ClearSubfolderFilterCommand}" />
                         </Grid>
@@ -483,39 +491,16 @@
                                                 </Grid>
                                             </Border>
 
-                                            <!-- Variation 7 + Style 3: Full-width Row 1 filename; Row 2 combined FLAC/MP3 + kbps pill + Artists; Row 3 cutoff + status tags -->
+                                            <!-- Variation 7 + Mock 3 Split Hi-Res Cap: Full-width Row 1 filename; Row 2 dual-zone FLAC/MP3 + kbps pill + Artists; Row 3 cutoff + status tags -->
                                             <VerticalStackLayout Grid.Column="1" Spacing="3" VerticalOptions="Center">
                                                 <Label Text="{Binding FileName}"
                                                        ToolTipProperties.Text="{Binding FileName}"
                                                        FontAttributes="Bold" FontSize="13" LineBreakMode="TailTruncation" />
                                                 <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
-                                                    <Border Grid.Column="0"
-                                                            StrokeShape="RoundRectangle 4"
-                                                            StrokeThickness="1"
-                                                            Stroke="{Binding Format, Converter={StaticResource FormatStyle}, ConverterParameter=badgeBorder}"
-                                                            BackgroundColor="{Binding Format, Converter={StaticResource FormatStyle}, ConverterParameter=badgeBg}"
-                                                            Padding="5,1"
-                                                            VerticalOptions="Center">
-                                                        <HorizontalStackLayout Spacing="3.5" VerticalOptions="Center">
-                                                            <controls:DuotoneIcon Icon="{Binding Format, Converter={StaticResource FormatStyle}, ConverterParameter=icon}"
-                                                                                  Size="11"
-                                                                                  Color="{Binding Format, Converter={StaticResource FormatStyle}, ConverterParameter=iconColor}"
-                                                                                  VerticalOptions="Center" />
-                                                            <Label Text="{Binding Format, Converter={StaticResource FormatBadge}}"
-                                                                   FontSize="9.5"
-                                                                   FontAttributes="Bold"
-                                                                   VerticalOptions="Center"
-                                                                   VerticalTextAlignment="Center"
-                                                                   TextColor="{Binding Format, Converter={StaticResource FormatStyle}, ConverterParameter=badgeText}" />
-                                                            <Label Text="{Binding BitrateKbps, StringFormat='{0} kbps'}"
-                                                                   FontSize="9.5"
-                                                                   FontFamily="Consolas"
-                                                                   Opacity="0.88"
-                                                                   VerticalOptions="Center"
-                                                                   VerticalTextAlignment="Center"
-                                                                   TextColor="{Binding Format, Converter={StaticResource FormatStyle}, ConverterParameter=badgeText}" />
-                                                        </HorizontalStackLayout>
-                                                    </Border>
+                                                    <controls:FormatBitratePill Grid.Column="0"
+                                                                                Format="{Binding Format}"
+                                                                                BitrateKbps="{Binding BitrateKbps}"
+                                                                                VerticalOptions="Center" />
                                                     <Label Grid.Column="1"
                                                            Text="{Binding Artists}"
                                                            FontSize="11.5"
@@ -967,7 +952,13 @@
                                                     <Button Grid.Column="1" Text="↺ Revert" IsVisible="{Binding IsGenreChanged}" FontSize="10.5" Padding="6,1" MinimumHeightRequest="20"
                                                             Style="{StaticResource ChipButton}" Command="{Binding RevertFieldCommand}" CommandParameter="Genre" />
                                                 </Grid>
-                                                <controls:GenreChipPickerView />
+                                                <controls:GenreAutoCompleteView Text="{Binding GenreText, Mode=TwoWay}"
+                                                                                Suggestions="{Binding CachedGenreSuggestions}"
+                                                                                Placeholder="Select or type genre…"
+                                                                                FontSize="12.5"
+                                                                                TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}"
+                                                                                PlaceholderColor="{AppThemeBinding Light={StaticResource TextDimLight}, Dark={StaticResource TextDimDark}}"
+                                                                                InputBackgroundColor="{AppThemeBinding Light={StaticResource InputBgLight}, Dark={StaticResource InputBgDark}}" />
                                             </VerticalStackLayout>
                                         </Grid>
                                     </Grid>

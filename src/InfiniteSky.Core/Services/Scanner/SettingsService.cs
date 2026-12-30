@@ -38,6 +38,7 @@ public class SettingsService : ISettingsService
 
     private readonly LibraryDatabase _database;
     private readonly ISecureKeyStore? _secureKeyStore;
+    private volatile string? _cachedSettingsJson;
 
     public SettingsService(LibraryDatabase database, ISecureKeyStore? secureKeyStore = null)
     {
@@ -47,6 +48,24 @@ public class SettingsService : ISettingsService
 
     public async Task<AppSettings> LoadAsync(CancellationToken ct = default)
     {
+        var cachedJson = _cachedSettingsJson;
+        if (!string.IsNullOrWhiteSpace(cachedJson))
+        {
+            try
+            {
+                var cached = JsonSerializer.Deserialize<AppSettings>(cachedJson, StorageJsonOptions);
+                if (cached != null)
+                {
+                    NormalizeAndSeedDefaults(cached);
+                    return cached;
+                }
+            }
+            catch (JsonException)
+            {
+                _cachedSettingsJson = null;
+            }
+        }
+
         var conn = await _database.GetConnectionAsync(ct).ConfigureAwait(false);
         var record = await conn.FindAsync<AppSettingsRecord>(SettingsRecordKey).ConfigureAwait(false);
 
@@ -72,6 +91,10 @@ public class SettingsService : ISettingsService
         {
             await SaveAsync(settings, ct).ConfigureAwait(false);
         }
+        else
+        {
+            _cachedSettingsJson = JsonSerializer.Serialize(settings, StorageJsonOptions);
+        }
 
         return settings;
     }
@@ -94,6 +117,7 @@ public class SettingsService : ISettingsService
         };
 
         await conn.InsertOrReplaceAsync(record).ConfigureAwait(false);
+        _cachedSettingsJson = json;
     }
 
     public async Task<string> ExportSettingsJsonAsync(

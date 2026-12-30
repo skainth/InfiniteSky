@@ -35,6 +35,7 @@ internal static class AndroidMediaNotificationController
     private static TimeSpan _position;
     private static TimeSpan _duration;
     private static int _metadataLoadVersion;
+    private static bool _metadataLoadedForCurrentTrack;
     private static bool _notificationPermissionRequested;
 
     public static IAudioPlaybackService? PlaybackService
@@ -77,6 +78,7 @@ internal static class AndroidMediaNotificationController
 
             if (!sameFile)
             {
+                _metadataLoadedForCurrentTrack = false;
                 _trackInfo = new AndroidTrackNotificationInfo(
                     filePath,
                     fallbackTitle,
@@ -98,9 +100,8 @@ internal static class AndroidMediaNotificationController
         if (shouldRefreshService)
         {
             SendServiceAction(AndroidMediaPlaybackService.ActionUpdateMetadata, startForeground: false);
+            _ = Task.Run(() => LoadMetadataInBackground(filePath, duration, version));
         }
-
-        _ = Task.Run(() => LoadMetadataInBackground(filePath, duration, version));
     }
 
     public static void NotifyPlaybackStarted(string filePath, TimeSpan position, TimeSpan duration)
@@ -118,6 +119,7 @@ internal static class AndroidMediaNotificationController
 
             if (_trackInfo == null || !string.Equals(_trackInfo.FilePath, filePath, StringComparison.OrdinalIgnoreCase))
             {
+                _metadataLoadedForCurrentTrack = false;
                 var fallbackTitle = System.IO.Path.GetFileNameWithoutExtension(filePath);
                 _trackInfo = new AndroidTrackNotificationInfo(
                     filePath,
@@ -129,9 +131,18 @@ internal static class AndroidMediaNotificationController
                 version = Interlocked.Increment(ref _metadataLoadVersion);
                 needsMetadataLoad = true;
             }
-            else if (_duration > TimeSpan.Zero && _trackInfo.Duration != _duration)
+            else
             {
-                _trackInfo = _trackInfo with { Duration = _duration };
+                if (_duration > TimeSpan.Zero && _trackInfo.Duration != _duration)
+                {
+                    _trackInfo = _trackInfo with { Duration = _duration };
+                }
+
+                if (!_metadataLoadedForCurrentTrack)
+                {
+                    version = Interlocked.Increment(ref _metadataLoadVersion);
+                    needsMetadataLoad = true;
+                }
             }
         }
 
@@ -219,6 +230,7 @@ internal static class AndroidMediaNotificationController
             _position = TimeSpan.Zero;
             wasActive = _hasActiveNotification;
             _hasActiveNotification = false;
+            _metadataLoadedForCurrentTrack = false;
             _trackInfo = null;
         }
 
@@ -368,6 +380,7 @@ internal static class AndroidMediaNotificationController
                 album,
                 effectiveDuration,
                 albumArt);
+            _metadataLoadedForCurrentTrack = true;
             shouldRefresh = _hasActiveNotification;
         }
 

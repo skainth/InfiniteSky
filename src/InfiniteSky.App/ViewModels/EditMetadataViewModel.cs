@@ -4,23 +4,12 @@ using CommunityToolkit.Mvvm.Input;
 using InfiniteSky.App.Services;
 using InfiniteSky.Core.Interfaces;
 using InfiniteSky.Core.Models;
+using InfiniteSky.Core.Services.Scanner;
 using InfiniteSky.Core.Services.Tagging;
 
 namespace InfiniteSky.App.ViewModels;
 
 public sealed record QualityDiagnosticTagItem(AudioQualityStatus Status, string Text);
-
-public partial class GenreOptionItem : ObservableObject
-{
-    public string Name { get; }
-    [ObservableProperty] private bool _isSelected;
-
-    public GenreOptionItem(string name, bool isSelected)
-    {
-        Name = name;
-        _isSelected = isSelected;
-    }
-}
 
 public partial class ArtCandidateDisplayItem : ObservableObject
 {
@@ -70,14 +59,14 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
     private readonly IPlatformFolderService _platformFolderService;
     private readonly IAudioPlaybackService _playbackService;
     private readonly ArtworkVisualService _artworkVisuals;
+    private readonly TrackPreloadService _trackPreloadService;
     private readonly IReadOnlyList<IAlbumArtProvider> _artProviders;
     private readonly ISecureKeyStore _keyStore;
 
     private AppSettings _settings = new();
     private TrackMetadata _originalMetadata = new();
     private DateTime _openedLastModifiedUtc;
-    private bool _isSyncingGenres;
-    private CancellationTokenSource? _genreDropdownCts;
+    private static volatile IReadOnlyList<string>? _sharedGenreCache;
 
     private static readonly string[] BuiltInStandardGenres =
     {
@@ -95,12 +84,18 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
     private bool _isSourceFolderReadOnly;
     private CancellationTokenSource? _artFetchCts;
     private int _tintVersion;
+    private int _diskPathVersion;
     private string? _pendingNavigationPath;
     private TrackMatchCandidate? _pendingNavigationCandidate;
     private bool _pendingNavigationAutoSearch;
+    private Task<TrackPreloadResult>? _pendingPreloadTask;
+    private Task? _diskPathResolutionTask;
     private string? _lastAppliedNavigationPath;
     private TrackMatchCandidate? _lastAppliedNavigationCandidate;
     private string? _cachedThumbPath;
+    private string? _activeHeroArtPath;
+    private string? _activeBlurBackdropPath;
+    private string? _prepopulatedQualityPath;
 
     /// <summary>
     /// True when hosted inline in the Windows DesktopMainPage right pane so Search returns
@@ -143,9 +138,6 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
     public ObservableCollection<ArtCandidateDisplayItem> ArtCandidates { get; } = new();
     public ObservableCollection<string> ArtistSuggestions { get; } = new();
     public ObservableCollection<string> AlbumArtistSuggestions { get; } = new();
-    public ObservableCollection<string> GenreSuggestions { get; } = new();
-    public ObservableCollection<string> SelectedGenres { get; } = new();
-    public ObservableCollection<GenreOptionItem> GenreDropdownItems { get; } = new();
     public ObservableCollection<DestinationFolderConfig> SmartMatchedFolders { get; } = new();
 
     [ObservableProperty] private string _filePath = string.Empty;
@@ -242,22 +234,22 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
     [ObservableProperty] private string _parsedArtistsPreview = string.Empty;
     [ObservableProperty] private bool _showArtistSuggestions;
     [ObservableProperty] private bool _showAlbumArtistSuggestions;
-    [ObservableProperty] private bool _showGenreSuggestions;
 
-    // Multi-Genre Chips + Auto-Open Dropdown state
-    [ObservableProperty] private string _genreInputText = string.Empty;
-    [ObservableProperty] private bool _isGenreDropdownOpen;
-    [ObservableProperty] private bool _hasSelectedGenres;
-    [ObservableProperty] private string _customGenreCandidate = string.Empty;
-    [ObservableProperty] private bool _hasCustomGenreCandidate;
-    [ObservableProperty] private string _customGenreActionText = string.Empty;
+    // In-memory cached genre list for native GenreAutoCompleteView
+    [ObservableProperty] private IReadOnlyList<string> _cachedGenreSuggestions = Array.Empty<string>();
 
     // Album art state
     [ObservableProperty] private ArtCandidateDisplayItem? _selectedArtCandidate;
     [ObservableProperty] private ImageSource? _selectedArtImage;
     [ObservableProperty] private ImageSource? _headerArtImage;
     [ObservableProperty] private ImageSource? _bannerBlurImage;
-    [ObservableProperty] private bool _hasSelectedArt;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowNoArtPlaceholder))]
+    private bool _hasSelectedArt;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowNoArtPlaceholder))]
+    private bool _isInitialArtPending;
+    public bool ShowNoArtPlaceholder => !HasSelectedArt && !IsInitialArtPending;
     [ObservableProperty] private string _selectedArtBadgeText = "No embedded album art";
     [ObservableProperty] private string _headerAlbumYearText = string.Empty;
     [ObservableProperty] private string _headerFormatBadge = string.Empty;
@@ -317,6 +309,7 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
         IPlatformFolderService platformFolderService,
         IAudioPlaybackService playbackService,
         ArtworkVisualService artworkVisuals,
+        TrackPreloadService trackPreloadService,
         IEnumerable<IAlbumArtProvider> artProviders,
         ISecureKeyStore keyStore)
     {
@@ -330,8 +323,13 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
         _platformFolderService = platformFolderService;
         _playbackService = playbackService;
         _artworkVisuals = artworkVisuals;
+        _trackPreloadService = trackPreloadService;
         _artProviders = artProviders.ToList();
         _keyStore = keyStore;
+        if (_sharedGenreCache is { Count: > 0 } cachedGenres)
+        {
+            _cachedGenreSuggestions = cachedGenres;
+        }
         ApplyArtworkTint(null);
     }
 
@@ -370,6 +368,10 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
             return;
         }
 
+        Task<TrackPreloadResult>? preloadTask = null;
+        if (query.TryGetValue("PreloadTask", out var preloadObj) && preloadObj is Task<TrackPreloadResult> pt)
+            preloadTask = pt;
+
         if (query.TryGetValue("Track", out var trackObj) && trackObj is TrackItem track)
         {
             if (string.IsNullOrWhiteSpace(path) &&
@@ -377,7 +379,7 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
             {
                 return;
             }
-            PrepopulateFromTrackItem(track);
+            PrepopulateFromTrackItem(track, preloadTask);
         }
 
         if (!string.IsNullOrWhiteSpace(path))
@@ -388,6 +390,7 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
             _pendingNavigationPath = path;
             _pendingNavigationCandidate = candidate;
             _pendingNavigationAutoSearch = autoSearch;
+            _pendingPreloadTask = preloadTask;
         }
     }
 
@@ -399,14 +402,16 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
 
         var candidate = _pendingNavigationCandidate;
         var autoSearch = _pendingNavigationAutoSearch;
+        var preloadTask = _pendingPreloadTask;
         _pendingNavigationPath = null;
         _pendingNavigationCandidate = null;
         _pendingNavigationAutoSearch = false;
+        _pendingPreloadTask = null;
 
-        return LoadAndOptionallyAutoSearchAsync(path, candidate, autoSearch);
+        return LoadAndOptionallyAutoSearchAsync(path, candidate, autoSearch, preloadTask);
     }
 
-    private void PrepopulateFromTrackItem(TrackItem track)
+    private void PrepopulateFromTrackItem(TrackItem track, Task<TrackPreloadResult>? preloadTask = null)
     {
         _isLoading = true;
         try
@@ -434,21 +439,67 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
                 _ => "No Lyrics"
             };
 
+            _activeHeroArtPath = null;
+            _activeBlurBackdropPath = null;
+            _prepopulatedQualityPath = null;
+
+            // Never stretch the tiny 80x80 Home list thumbnail into the full-size hero frame.
+            // Keep it solely for the compact Windows HeaderArtImage icon.
             if (track.HasThumbnail && !string.IsNullOrWhiteSpace(track.ThumbnailPath) && File.Exists(track.ThumbnailPath))
             {
                 _cachedThumbPath = track.ThumbnailPath;
                 HeaderArtImage = ImageSource.FromFile(track.ThumbnailPath);
-                SelectedArtImage = ImageSource.FromFile(track.ThumbnailPath);
-                HasSelectedArt = true;
             }
             else
             {
                 _cachedThumbPath = null;
             }
 
+            var isDark = Application.Current?.RequestedTheme == AppTheme.Dark;
+            HeroArtworkVisuals? readyVisuals = preloadTask is { IsCompletedSuccessfully: true, Result.HeroVisuals: { } pv }
+                ? pv
+                : _artworkVisuals.TryGetCachedHeroVisuals(track, isDark);
+
+            if (readyVisuals != null)
+            {
+                SelectedArtImage = ImageSource.FromFile(readyVisuals.HeroArtPath);
+                _activeHeroArtPath = readyVisuals.HeroArtPath;
+                HasSelectedArt = true;
+                IsInitialArtPending = false;
+
+                if (!string.IsNullOrWhiteSpace(readyVisuals.BlurBackdropPath))
+                {
+                    BannerBlurImage = ImageSource.FromFile(readyVisuals.BlurBackdropPath);
+                    _activeBlurBackdropPath = readyVisuals.BlurBackdropPath;
+                }
+
+                if (readyVisuals.Palette is { } palette)
+                {
+                    Interlocked.Increment(ref _tintVersion);
+                    ArtworkAccentColor = palette.AccentColor;
+                    HeaderTintBackground = palette.CardTintBackground;
+                    HeaderTintBorder = palette.CardTintBorder;
+                }
+            }
+            else if (track.HasEmbeddedArt)
+            {
+                SelectedArtImage = null;
+                BannerBlurImage = null;
+                HasSelectedArt = false;
+                IsInitialArtPending = true;
+            }
+            else
+            {
+                SelectedArtImage = null;
+                BannerBlurImage = null;
+                HasSelectedArt = false;
+                IsInitialArtPending = false;
+            }
+
             if (track.HasQualityResult)
             {
                 ApplyQualityToUi(track.ToQualityResult());
+                _prepopulatedQualityPath = track.FilePath;
             }
 
             UpdateMobileSummaryDisplays();
@@ -457,31 +508,36 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
         {
             _isLoading = false;
         }
+        _ = EnsureGenreCacheLoadedAsync();
     }
 
-    private async Task LoadAndOptionallyAutoSearchAsync(string path, TrackMatchCandidate? candidate, bool autoSearch)
+    private async Task LoadAndOptionallyAutoSearchAsync(
+        string path,
+        TrackMatchCandidate? candidate,
+        bool autoSearch,
+        Task<TrackPreloadResult>? preloadTask)
     {
-        await LoadFileAsync(path, candidate);
+        await LoadFileAsync(path, candidate, preloadTask);
         if (autoSearch && !IsFileMissing && string.IsNullOrWhiteSpace(LoadErrorMessage))
         {
             InlineSearchRequested?.Invoke(this, EventArgs.Empty);
         }
     }
 
-    public async Task LoadFileAsync(string path, TrackMatchCandidate? candidate = null)
+    public async Task LoadFileAsync(
+        string path,
+        TrackMatchCandidate? candidate = null,
+        Task<TrackPreloadResult>? preloadTask = null)
     {
         // Cancel any in-flight online album art lookup for a previously selected track.
         _artFetchCts?.Cancel();
         _artFetchCts?.Dispose();
         _artFetchCts = null;
+        Interlocked.Increment(ref _diskPathVersion);
+        _diskPathResolutionTask = null;
         IsFetchingArt = false;
         ArtFetchStatus = string.Empty;
         HasOnlineArtCandidates = false;
-        IsGenreDropdownOpen = false;
-        GenreInputText = string.Empty;
-        HasCustomGenreCandidate = false;
-        CustomGenreCandidate = string.Empty;
-        CustomGenreActionText = string.Empty;
         IsFileMissing = false;
         MissingFileMessage = string.Empty;
         LoadErrorMessage = string.Empty;
@@ -492,64 +548,65 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
 
         _isLoading = true;
         IsBusy = true;
+        HeroArtworkVisuals? preloadedVisuals = null;
         try
         {
             if (!string.Equals(FilePath, path, StringComparison.OrdinalIgnoreCase))
             {
                 _cachedThumbPath = null;
+                _activeHeroArtPath = null;
+                _activeBlurBackdropPath = null;
+                _prepopulatedQualityPath = null;
             }
             FilePath = path;
             OriginalExtension = Path.GetExtension(path).ToLowerInvariant();
-            _settings = await _settingsService.LoadAsync();
             _destinationOverriddenByUser = false;
             _selectedDestinationPath = null;
             _selectedDestinationLabel = null;
 
-            if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+            if (string.IsNullOrWhiteSpace(path))
+            {
+                _settings = await _settingsService.LoadAsync();
+                await HandleMissingFileAsync(path);
+                return;
+            }
+
+            var isDark = Application.Current?.RequestedTheme == AppTheme.Dark;
+            var settingsTask = _settingsService.LoadAsync();
+            var effectivePreloadTask = preloadTask ?? _trackPreloadService.PreloadPathAsync(path, isDark);
+
+            await Task.WhenAll(settingsTask, effectivePreloadTask);
+            _settings = settingsTask.Result;
+            var preload = effectivePreloadTask.Result;
+
+            if (!preload.Exists)
             {
                 await HandleMissingFileAsync(path);
                 return;
             }
 
-            path = ResolveActualDiskPath(path);
-            FilePath = path;
-            OriginalExtension = Path.GetExtension(path).ToLowerInvariant();
+            _ = EnsureGenreCacheLoadedAsync();
 
             var owningFolder = FindOwningSourceFolder(path, _settings.SourceFolders);
             _isSourceFolderReadOnly = owningFolder is { CanWrite: false };
-            try
-            {
-                _isSourceFileReadOnly = (File.GetAttributes(path) & FileAttributes.ReadOnly) != 0;
-            }
-            catch
-            {
-                _isSourceFileReadOnly = false;
-            }
+            _isSourceFileReadOnly = preload.IsReadOnly;
 
-            TrackMetadata meta;
-            try
-            {
-                meta = await _tagService.ReadMetadataAsync(path);
-            }
-            catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
-            {
-                await HandleMissingFileAsync(path);
-                return;
-            }
-            catch (Exception ex)
+            if (!string.IsNullOrWhiteSpace(preload.ReadErrorMessage) || preload.Metadata == null)
             {
                 await _playbackService.ReleaseFileHandleAsync();
-                LoadErrorMessage = $"Could not read audio tags: {ex.Message}";
+                IsInitialArtPending = false;
+                LoadErrorMessage = $"Could not read audio tags: {preload.ReadErrorMessage ?? "Unknown error."}";
                 HasUnsavedChanges = false;
                 return;
             }
 
+            var meta = preload.Metadata;
+            preloadedVisuals = preload.HeroVisuals;
             _originalMetadata = meta.Clone();
 
-            var fileInfo = new FileInfo(path);
-            _openedLastModifiedUtc = fileInfo.Exists ? fileInfo.LastWriteTimeUtc : meta.TechDetails.LastModifiedUtc;
-            _openedFileSizeBytes = fileInfo.Exists ? fileInfo.Length : meta.TechDetails.FileSizeBytes;
-            PopulateTechAndFileDisplays(path, meta, fileInfo);
+            _openedLastModifiedUtc = preload.LastModifiedUtc != default ? preload.LastModifiedUtc : meta.TechDetails.LastModifiedUtc;
+            _openedFileSizeBytes = preload.FileSizeBytes > 0 ? preload.FileSizeBytes : meta.TechDetails.FileSizeBytes;
+            PopulateTechAndFileDisplays(path, meta);
 
             // Populate from existing metadata first
             TitleText = meta.Title;
@@ -611,7 +668,7 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
                 ArtSectionHeader = "ALBUM ART";
             }
 
-            RefreshSelectedArtPreview();
+            RefreshSelectedArtPreview(preloadedVisuals);
             UpdateLyricsDisplay();
             _ = PreloadPlaybackAsync(path, meta.TechDetails.Duration);
         }
@@ -625,16 +682,49 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
         {
             RecomputeDiffAndPreviews();
             IsCreditsExpanded = true;
-            _ = RefreshClipboardImageStateAsync();
+            _diskPathResolutionTask = ReconcileActualDiskPathInBackgroundAsync(path);
+            if (!_platformFolderService.IsAndroid)
+            {
+                _ = RefreshClipboardImageStateAsync();
+            }
             _ = LoadTrackQualityAsync(path);
             FileLoaded?.Invoke(this, path);
         }
+    }
+
+    private async Task ReconcileActualDiskPathInBackgroundAsync(string requestedPath)
+    {
+        var version = Interlocked.Increment(ref _diskPathVersion);
+        var resolved = await _trackPreloadService.ResolveActualDiskPathAsync(requestedPath).ConfigureAwait(false);
+        if (string.Equals(resolved, requestedPath, StringComparison.Ordinal))
+            return;
+
+        await MainThread.InvokeOnMainThreadAsync(() =>
+        {
+            if (Volatile.Read(ref _diskPathVersion) != version ||
+                !string.Equals(FilePath, requestedPath, StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+
+            FilePath = resolved;
+            OriginalExtension = Path.GetExtension(resolved).ToLowerInvariant();
+            FileNameDisplay = Path.GetFileName(resolved);
+            FolderPathDisplay = Path.GetDirectoryName(resolved) ?? string.Empty;
+            RecomputeDiffAndPreviews();
+        });
     }
 
     private async Task PreloadPlaybackAsync(string path, TimeSpan duration)
     {
         try
         {
+#if ANDROID
+            // Let initial frame & artwork decode finish before initializing native MediaPlayer.
+            await Task.Delay(150);
+            if (!string.Equals(FilePath, path, StringComparison.OrdinalIgnoreCase))
+                return;
+#endif
             await _playbackService.LoadAsync(path, duration);
         }
         catch
@@ -645,6 +735,9 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
 
     private async Task LoadTrackQualityAsync(string path)
     {
+        if (HasQualityResult && string.Equals(_prepopulatedQualityPath, path, StringComparison.OrdinalIgnoreCase))
+            return;
+
         var indexed = await _scanner.GetTrackByPathAsync(path);
         if (!string.Equals(FilePath, path, StringComparison.OrdinalIgnoreCase))
             return;
@@ -652,6 +745,7 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
         if (indexed is { HasQualityResult: true })
         {
             ApplyQualityToUi(indexed.ToQualityResult());
+            _prepopulatedQualityPath = path;
             return;
         }
 
@@ -976,6 +1070,7 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
         IsSyncedLyrics = false;
         ArtCandidates.Clear();
         SelectedArtCandidate = null;
+        IsInitialArtPending = false;
         RefreshSelectedArtPreview();
         UpdateLyricsDisplay();
         HasUnsavedChanges = false;
@@ -1009,6 +1104,12 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
         _artFetchCts?.Cancel();
         _artFetchCts?.Dispose();
         _artFetchCts = null;
+        Interlocked.Increment(ref _diskPathVersion);
+        _diskPathResolutionTask = null;
+        _activeHeroArtPath = null;
+        _activeBlurBackdropPath = null;
+        _prepopulatedQualityPath = null;
+        IsInitialArtPending = false;
         await _playbackService.ReleaseFileHandleAsync();
 
         _isLoading = true;
@@ -1068,315 +1169,56 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
     {
         RecomputeDiffAndPreviews();
         if (!_isLoading)
-            _ = UpdateMultiValueSuggestionsAsync(value, isGenre: false, targetCollection: ArtistSuggestions, v => ShowArtistSuggestions = v);
+            _ = UpdateMultiValueSuggestionsAsync(value, targetCollection: ArtistSuggestions, v => ShowArtistSuggestions = v);
     }
 
     partial void OnAlbumArtistTextChanged(string value)
     {
         RecomputeDiffAndPreviews();
         if (!_isLoading)
-            _ = UpdateMultiValueSuggestionsAsync(value, isGenre: false, targetCollection: AlbumArtistSuggestions, v => ShowAlbumArtistSuggestions = v);
+            _ = UpdateMultiValueSuggestionsAsync(value, targetCollection: AlbumArtistSuggestions, v => ShowAlbumArtistSuggestions = v);
     }
 
-    partial void OnGenreTextChanged(string value)
+    partial void OnGenreTextChanged(string value) => RecomputeDiffAndPreviews();
+
+    public async Task EnsureGenreCacheLoadedAsync(bool forceRefresh = false)
     {
-        if (!_isSyncingGenres)
+        if (!forceRefresh && _sharedGenreCache is { Count: > 0 } cached)
         {
-            SyncSelectedGenresFromText(value);
-        }
-        RecomputeDiffAndPreviews();
-    }
-
-    partial void OnGenreInputTextChanged(string value)
-    {
-        if (_isLoading)
+            if (!ReferenceEquals(CachedGenreSuggestions, cached))
+            {
+                MainThread.BeginInvokeOnMainThread(() => CachedGenreSuggestions = cached);
+            }
             return;
-
-        if (!IsGenreDropdownOpen && !string.IsNullOrEmpty(value))
-        {
-            IsGenreDropdownOpen = true;
         }
 
-        _ = RefreshGenreDropdownAsync(value);
-    }
-
-    private void SyncSelectedGenresFromText(string? text)
-    {
-        var parsed = _tagService.ParseMultiValueField(text ?? string.Empty);
-        var unique = new List<string>(parsed.Count);
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var token in parsed)
-        {
-            var trimmed = token.Trim();
-            if (trimmed.Length > 0 && seen.Add(trimmed))
-            {
-                unique.Add(trimmed);
-            }
-        }
-
-        bool changed = unique.Count != SelectedGenres.Count;
-        if (!changed)
-        {
-            for (int i = 0; i < unique.Count; i++)
-            {
-                if (!string.Equals(SelectedGenres[i], unique[i], StringComparison.Ordinal))
-                {
-                    changed = true;
-                    break;
-                }
-            }
-        }
-
-        if (changed)
-        {
-            SelectedGenres.Clear();
-            foreach (var g in unique)
-            {
-                SelectedGenres.Add(g);
-            }
-        }
-
-        HasSelectedGenres = SelectedGenres.Count > 0;
-        SyncGenreDropdownSelectionFlags();
-    }
-
-    private void RebuildGenreTextFromChips()
-    {
-        _isSyncingGenres = true;
+        List<string> merged;
         try
         {
-            HasSelectedGenres = SelectedGenres.Count > 0;
-            GenreText = _tagService.FormatMultiValueField(SelectedGenres.ToList(), _settings.TagSeparator);
-            SyncGenreDropdownSelectionFlags();
-        }
-        finally
-        {
-            _isSyncingGenres = false;
-        }
-    }
-
-    private void SyncGenreDropdownSelectionFlags()
-    {
-        if (GenreDropdownItems.Count == 0)
-            return;
-
-        var selectedSet = new HashSet<string>(SelectedGenres, StringComparer.OrdinalIgnoreCase);
-        foreach (var item in GenreDropdownItems)
-        {
-            item.IsSelected = selectedSet.Contains(item.Name);
-        }
-    }
-
-    [RelayCommand]
-    public async Task OpenGenreDropdownAsync()
-    {
-        if (!IsGenreDropdownOpen)
-        {
-            IsGenreDropdownOpen = true;
-        }
-        await RefreshGenreDropdownAsync(GenreInputText);
-    }
-
-    [RelayCommand]
-    public void CloseGenreDropdown()
-    {
-        IsGenreDropdownOpen = false;
-    }
-
-    [RelayCommand]
-    private async Task ToggleGenreDropdownAsync()
-    {
-        if (IsGenreDropdownOpen)
-        {
-            IsGenreDropdownOpen = false;
-        }
-        else
-        {
-            await OpenGenreDropdownAsync();
-        }
-    }
-
-    [RelayCommand]
-    public void ToggleGenreOption(string? genreName)
-    {
-        var trimmed = (genreName ?? string.Empty).Trim();
-        if (trimmed.Length == 0)
-            return;
-
-        var existingIndex = -1;
-        for (int i = 0; i < SelectedGenres.Count; i++)
-        {
-            if (string.Equals(SelectedGenres[i], trimmed, StringComparison.OrdinalIgnoreCase))
-            {
-                existingIndex = i;
-                break;
-            }
-        }
-
-        if (existingIndex >= 0)
-        {
-            SelectedGenres.RemoveAt(existingIndex);
-        }
-        else
-        {
-            SelectedGenres.Add(trimmed);
-        }
-
-        var hadFilter = !string.IsNullOrWhiteSpace(GenreInputText);
-        if (hadFilter)
-        {
-            GenreInputText = string.Empty;
-        }
-
-        RebuildGenreTextFromChips();
-
-        if (IsGenreDropdownOpen)
-        {
-            _ = RefreshGenreDropdownAsync(GenreInputText);
-        }
-    }
-
-    [RelayCommand]
-    public void RemoveGenreChip(string? genreName)
-    {
-        var trimmed = (genreName ?? string.Empty).Trim();
-        if (trimmed.Length == 0)
-            return;
-
-        for (int i = SelectedGenres.Count - 1; i >= 0; i--)
-        {
-            if (string.Equals(SelectedGenres[i], trimmed, StringComparison.OrdinalIgnoreCase))
-            {
-                SelectedGenres.RemoveAt(i);
-            }
-        }
-
-        RebuildGenreTextFromChips();
-
-        if (IsGenreDropdownOpen)
-        {
-            _ = RefreshGenreDropdownAsync(GenreInputText);
-        }
-    }
-
-    [RelayCommand]
-    public void AddCustomGenre(string? customText = null)
-    {
-        var raw = (customText ?? GenreInputText ?? string.Empty).Trim();
-        if (raw.Length == 0)
-            return;
-
-        var tokens = _tagService.ParseMultiValueField(raw);
-        bool addedAny = false;
-        foreach (var token in tokens)
-        {
-            var clean = token.Trim();
-            if (clean.Length == 0)
-                continue;
-
-            bool alreadyExists = SelectedGenres.Any(g => string.Equals(g, clean, StringComparison.OrdinalIgnoreCase));
-            if (!alreadyExists)
-            {
-                SelectedGenres.Add(clean);
-                addedAny = true;
-            }
-        }
-
-        GenreInputText = string.Empty;
-        if (addedAny)
-        {
-            RebuildGenreTextFromChips();
-        }
-
-        if (IsGenreDropdownOpen)
-        {
-            _ = RefreshGenreDropdownAsync(string.Empty);
-        }
-    }
-
-    public void CommitGenreInputOrClose()
-    {
-        var trimmed = (GenreInputText ?? string.Empty).Trim();
-        if (trimmed.Length > 0)
-        {
-            AddCustomGenre(trimmed);
-        }
-        else
-        {
-            IsGenreDropdownOpen = false;
-        }
-    }
-
-    private async Task RefreshGenreDropdownAsync(string? filterText)
-    {
-        _genreDropdownCts?.Cancel();
-        _genreDropdownCts?.Dispose();
-        var cts = new CancellationTokenSource();
-        _genreDropdownCts = cts;
-        var token = cts.Token;
-
-        var query = (filterText ?? string.Empty).Trim();
-
-        try
-        {
-            var libraryGenres = await _scanner.SuggestGenresAsync(query, 40, token);
-            if (token.IsCancellationRequested)
-                return;
-
-            var merged = new List<string>();
+            var libraryGenres = await _scanner.SuggestGenresAsync(string.Empty, 500).ConfigureAwait(false);
+            merged = new List<string>(libraryGenres.Count + BuiltInStandardGenres.Length);
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-            void TryAdd(string name)
+            foreach (var g in libraryGenres)
             {
-                var clean = name.Trim();
-                if (clean.Length == 0) return;
-                if (query.Length > 0 && !clean.Contains(query, StringComparison.OrdinalIgnoreCase))
-                    return;
-                if (seen.Add(clean))
+                var clean = g?.Trim();
+                if (!string.IsNullOrEmpty(clean) && seen.Add(clean))
                     merged.Add(clean);
             }
 
-            foreach (var g in libraryGenres)
-                TryAdd(g);
-
-            foreach (var g in SelectedGenres)
-                TryAdd(g);
-
             foreach (var g in BuiltInStandardGenres)
-                TryAdd(g);
-
-            var selectedSet = new HashSet<string>(SelectedGenres, StringComparer.OrdinalIgnoreCase);
-
-            GenreDropdownItems.Clear();
-            foreach (var name in merged)
             {
-                GenreDropdownItems.Add(new GenreOptionItem(name, selectedSet.Contains(name)));
+                if (seen.Add(g))
+                    merged.Add(g);
             }
-
-            bool hasExactMatch = query.Length > 0 &&
-                (seen.Contains(query) || selectedSet.Contains(query));
-
-            if (query.Length > 0 && !hasExactMatch)
-            {
-                CustomGenreCandidate = query;
-                CustomGenreActionText = $"+ Add \"{query}\"";
-                HasCustomGenreCandidate = true;
-            }
-            else
-            {
-                CustomGenreCandidate = string.Empty;
-                CustomGenreActionText = string.Empty;
-                HasCustomGenreCandidate = false;
-            }
-        }
-        catch (OperationCanceledException)
-        {
-            // Superseded by newer keystroke
         }
         catch
         {
-            // Non-fatal suggestion lookup failure
+            merged = new List<string>(BuiltInStandardGenres);
         }
+
+        _sharedGenreCache = merged;
+        MainThread.BeginInvokeOnMainThread(() => CachedGenreSuggestions = merged);
     }
 
     partial void OnLyricsLanguageCodeChanged(string value) => RecomputeDiffAndPreviews();
@@ -1417,7 +1259,6 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
 
     private async Task UpdateMultiValueSuggestionsAsync(
         string fullText,
-        bool isGenre,
         ObservableCollection<string> targetCollection,
         Action<bool> setVisible)
     {
@@ -1431,9 +1272,7 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
 
         try
         {
-            var suggestions = isGenre
-                ? await _scanner.SuggestGenresAsync(activeToken, 8)
-                : await _scanner.SuggestArtistsAsync(activeToken, 8);
+            var suggestions = await _scanner.SuggestArtistsAsync(activeToken, 8);
 
             targetCollection.Clear();
             foreach (var s in suggestions)
@@ -1483,13 +1322,6 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
     }
 
     [RelayCommand]
-    private void AcceptGenreSuggestion(string suggestion)
-    {
-        GenreText = ReplaceActiveSegment(GenreText, suggestion);
-        ShowGenreSuggestions = false;
-    }
-
-    [RelayCommand]
     private void ToggleCreditsExpanded()
     {
         IsCreditsExpanded = !IsCreditsExpanded;
@@ -1501,64 +1333,12 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
         IsTechDetailsExpanded = !IsTechDetailsExpanded;
     }
 
-    private static string ResolveActualDiskPath(string path)
-    {
-        if (string.IsNullOrWhiteSpace(path) || (!OperatingSystem.IsWindows() && !OperatingSystem.IsAndroid()))
-            return path;
-
-        try
-        {
-            var fullPath = Path.GetFullPath(path);
-            var dir = Path.GetDirectoryName(fullPath);
-            var fileName = Path.GetFileName(fullPath);
-            if (string.IsNullOrEmpty(dir) ||
-                string.IsNullOrEmpty(fileName) ||
-                !Directory.Exists(dir))
-            {
-                return path;
-            }
-
-            if (OperatingSystem.IsWindows() && !fileName.Contains('*') && !fileName.Contains('?'))
-            {
-                foreach (var candidate in Directory.EnumerateFiles(dir, fileName))
-                {
-                    if (string.Equals(candidate, fullPath, StringComparison.OrdinalIgnoreCase))
-                        return candidate;
-                }
-            }
-            else
-            {
-                string? caseInsensitiveMatch = null;
-                foreach (var candidate in Directory.EnumerateFiles(dir))
-                {
-                    if (string.Equals(candidate, fullPath, StringComparison.Ordinal))
-                        return candidate;
-
-                    if (caseInsensitiveMatch == null &&
-                        string.Equals(candidate, fullPath, StringComparison.OrdinalIgnoreCase))
-                    {
-                        caseInsensitiveMatch = candidate;
-                    }
-                }
-
-                if (caseInsensitiveMatch != null)
-                    return caseInsensitiveMatch;
-            }
-        }
-        catch
-        {
-            // Keep original path on I/O errors.
-        }
-
-        return path;
-    }
-
-    private void PopulateTechAndFileDisplays(string path, TrackMetadata meta, FileInfo fileInfo)
+    private void PopulateTechAndFileDisplays(string path, TrackMetadata meta)
     {
         FileNameDisplay = Path.GetFileName(path);
         FolderPathDisplay = Path.GetDirectoryName(path) ?? string.Empty;
 
-        long size = fileInfo.Exists ? fileInfo.Length : meta.TechDetails.FileSizeBytes;
+        long size = _openedFileSizeBytes > 0 ? _openedFileSizeBytes : meta.TechDetails.FileSizeBytes;
         FileSizeDisplay = FormatFileSizeDetailed(size);
 
         var tech = meta.TechDetails;
@@ -1730,15 +1510,17 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
         await page.Navigation.PushModalAsync(lightbox);
     }
 
-    private void RefreshSelectedArtPreview()
+    private void RefreshSelectedArtPreview(HeroArtworkVisuals? preloadedVisuals = null)
     {
-        // Reset to null first so WinUI ImageHandler flushes any cached BitmapImage on track switch.
-        SelectedArtImage = null;
-        HeaderArtImage = null;
-        BannerBlurImage = null;
+        IsInitialArtPending = false;
 
         if (RemoveAlbumArt || SelectedArtCandidate == null)
         {
+            _activeHeroArtPath = null;
+            _activeBlurBackdropPath = null;
+            SelectedArtImage = null;
+            HeaderArtImage = null;
+            BannerBlurImage = null;
             HasSelectedArt = false;
             SelectedArtBadgeText = RemoveAlbumArt ? "Album art will be removed on save" : "No embedded album art";
             ApplyArtworkTint(null);
@@ -1746,6 +1528,69 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
         }
 
         var cand = SelectedArtCandidate.Candidate;
+        if (cand.IsExistingEmbedded && preloadedVisuals != null)
+        {
+            if (!string.Equals(_activeHeroArtPath, preloadedVisuals.HeroArtPath, StringComparison.Ordinal))
+            {
+#if WINDOWS
+                SelectedArtImage = null;
+#endif
+                SelectedArtImage = ImageSource.FromFile(preloadedVisuals.HeroArtPath);
+                _activeHeroArtPath = preloadedVisuals.HeroArtPath;
+            }
+
+#if WINDOWS
+            HeaderArtImage = null;
+#endif
+            HeaderArtImage = !string.IsNullOrWhiteSpace(_cachedThumbPath) && File.Exists(_cachedThumbPath)
+                ? ImageSource.FromFile(_cachedThumbPath)
+                : ImageSource.FromFile(preloadedVisuals.HeroArtPath);
+
+            if (!string.IsNullOrWhiteSpace(preloadedVisuals.BlurBackdropPath))
+            {
+                if (!string.Equals(_activeBlurBackdropPath, preloadedVisuals.BlurBackdropPath, StringComparison.Ordinal))
+                {
+#if WINDOWS
+                    BannerBlurImage = null;
+#endif
+                    BannerBlurImage = ImageSource.FromFile(preloadedVisuals.BlurBackdropPath);
+                    _activeBlurBackdropPath = preloadedVisuals.BlurBackdropPath;
+                }
+            }
+            else
+            {
+                _activeBlurBackdropPath = null;
+                BannerBlurImage = null;
+            }
+
+            HasSelectedArt = SelectedArtImage != null || HeaderArtImage != null;
+            var preDims = cand.DimensionsBadge;
+            var preSizeFmt = SelectedArtCandidate.FormatSizeBadge;
+            SelectedArtBadgeText = string.IsNullOrWhiteSpace(preSizeFmt) ? preDims : $"{preDims} • {preSizeFmt}";
+
+            if (preloadedVisuals.Palette is { } readyPalette)
+            {
+                Interlocked.Increment(ref _tintVersion);
+                ArtworkAccentColor = readyPalette.AccentColor;
+                HeaderTintBackground = readyPalette.CardTintBackground;
+                HeaderTintBorder = readyPalette.CardTintBorder;
+            }
+            else
+            {
+                ApplyArtworkTint(cand.LoadedBytes, updateBlur: string.IsNullOrWhiteSpace(_activeBlurBackdropPath));
+            }
+            return;
+        }
+
+        _activeHeroArtPath = null;
+        _activeBlurBackdropPath = null;
+#if WINDOWS
+        // Reset to null first so WinUI ImageHandler flushes any cached BitmapImage on track switch.
+        SelectedArtImage = null;
+        HeaderArtImage = null;
+        BannerBlurImage = null;
+#endif
+
         // Create distinct ImageSource instances per Image host (sharing one ImageSource across multiple
         // MAUI Image controls reparents the BindableObject and stalls WinUI 3 ImageHandler updates).
         SelectedArtImage = CreateFreshImageSource(cand);
@@ -1772,7 +1617,7 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
         return null;
     }
 
-    private void ApplyArtworkTint(byte[]? imageBytes)
+    private void ApplyArtworkTint(byte[]? imageBytes, bool updateBlur = true)
     {
         var version = Interlocked.Increment(ref _tintVersion);
         var isDark = Application.Current?.RequestedTheme == AppTheme.Dark;
@@ -1782,13 +1627,14 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
             ArtworkAccentColor = fallback.AccentColor;
             HeaderTintBackground = fallback.CardTintBackground;
             HeaderTintBorder = fallback.CardTintBorder;
-            BannerBlurImage = null;
+            if (updateBlur)
+                BannerBlurImage = null;
             return;
         }
 
-        _ = Task.Run(() => (
-                Palette: _artworkVisuals.ExtractTintPalette(imageBytes, isDark),
-                Blurred: _artworkVisuals.CreateBlurredBackdropBytes(imageBytes)))
+        _ = Task.Run(() => updateBlur
+                ? _artworkVisuals.ExtractTintAndBlur(imageBytes, isDark)
+                : (_artworkVisuals.ExtractTintPalette(imageBytes, isDark), null))
             .ContinueWith(t =>
             {
                 if (!t.IsCompletedSuccessfully || Volatile.Read(ref _tintVersion) != version)
@@ -1802,9 +1648,12 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
                     ArtworkAccentColor = palette.AccentColor;
                     HeaderTintBackground = palette.CardTintBackground;
                     HeaderTintBorder = palette.CardTintBorder;
-                    BannerBlurImage = blurred is { Length: > 0 }
-                        ? ImageSource.FromStream(() => new MemoryStream(blurred))
-                        : null;
+                    if (updateBlur)
+                    {
+                        BannerBlurImage = blurred is { Length: > 0 }
+                            ? ImageSource.FromStream(() => new MemoryStream(blurred))
+                            : null;
+                    }
                 });
             }, TaskScheduler.Default);
     }
@@ -2266,17 +2115,69 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
     [RelayCommand]
     private async Task ChooseDestinationAsync()
     {
-        var page = Shell.Current?.CurrentPage;
-        if (page == null) return;
-
         // Always reload settings so destination folders or smart rules added in Settings appear immediately.
         await RefreshSettingsAsync();
 
         var ordered = _settings.DestinationFolders.OrderBy(d => d.SortOrder).ToList();
+        var smartMatchedIds = SmartMatchedFolders
+            .Select(m => m.Id)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        string? currentSelectedDestId = null;
+        if (_destinationOverriddenByUser && !string.IsNullOrWhiteSpace(_selectedDestinationPath))
+        {
+            var comparison = OperatingSystem.IsWindows()
+                ? StringComparison.OrdinalIgnoreCase
+                : StringComparison.Ordinal;
+            var normalizedSelected = NormalizePath(_selectedDestinationPath);
+            currentSelectedDestId = ordered
+                .FirstOrDefault(d => string.Equals(NormalizePath(d.LocalPath), normalizedSelected, comparison))
+                ?.Id;
+        }
+
+        var request = DestinationFolderGrouper.BuildRequest(
+            currentTrackFolderPath: string.IsNullOrWhiteSpace(FilePath) ? null : Path.GetDirectoryName(FilePath),
+            destinations: ordered,
+            smartMatchedIds: smartMatchedIds,
+            selectedDestinationId: currentSelectedDestId,
+            isAndroid: _platformFolderService.IsAndroid);
+
+        var pickerResult = await _platformFolderService.PickDestinationFolderAsync(request);
+        if (pickerResult != null)
+        {
+            if (pickerResult.Cancelled)
+                return;
+
+            _destinationOverriddenByUser = true;
+            if (pickerResult.IsInPlace)
+            {
+                _selectedDestinationPath = null;
+                _selectedDestinationLabel = null;
+                DestinationPillText = "In-place ▾";
+                RecomputeDiffAndPreviews();
+                return;
+            }
+
+            var picked = ordered.FirstOrDefault(d =>
+                string.Equals(d.Id, pickerResult.SelectedDestinationId, StringComparison.OrdinalIgnoreCase));
+            if (picked != null)
+            {
+                _selectedDestinationPath = picked.LocalPath;
+                _selectedDestinationLabel = picked.Label;
+                var isSmart = smartMatchedIds.Contains(picked.Id);
+                DestinationPillText = isSmart ? $"★ {picked.Label} ▾" : $"{picked.Label} ▾";
+                RecomputeDiffAndPreviews();
+            }
+            return;
+        }
+
+        var page = Shell.Current?.CurrentPage;
+        if (page == null) return;
+
         var options = new List<string> { "📁 In-place (keep current folder)" };
         foreach (var dest in ordered)
         {
-            var isSmart = SmartMatchedFolders.Any(m => m.Id == dest.Id);
+            var isSmart = smartMatchedIds.Contains(dest.Id);
             options.Add(isSmart ? $"✨ {dest.Label} ({dest.LocalPath})" : $"📁 {dest.Label} ({dest.LocalPath})");
         }
 
@@ -2300,7 +2201,7 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
             var dest = ordered[idx];
             _selectedDestinationPath = dest.LocalPath;
             _selectedDestinationLabel = dest.Label;
-            var isSmart = SmartMatchedFolders.Any(m => m.Id == dest.Id);
+            var isSmart = smartMatchedIds.Contains(dest.Id);
             DestinationPillText = isSmart ? $"★ {dest.Label} ▾" : $"{dest.Label} ▾";
             RecomputeDiffAndPreviews();
         }
@@ -2444,6 +2345,22 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
         SaveProgressText = "Preparing metadata & releasing audio handle…";
         try
         {
+            if (_diskPathResolutionTask is { IsCompleted: false } pendingDiskTask)
+            {
+                try
+                {
+                    await pendingDiskTask.WaitAsync(TimeSpan.FromSeconds(1));
+                }
+                catch
+                {
+                    // Proceed with current path if background resolution times out.
+                }
+            }
+
+            var oldPath = FilePath;
+            var oldMtimeTicks = _openedLastModifiedUtc.Ticks;
+            var oldSizeBytes = _openedFileSizeBytes;
+
             await _playbackService.ReleaseFileHandleAsync();
 
             SaveProgressText = "Preparing tags & artwork…";
@@ -2527,6 +2444,8 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
             {
                 // SafeFileWriteService.SaveAndMoveAsync already updates the library index & suggestion cache.
                 HasUnsavedChanges = false;
+                _artworkVisuals.InvalidateByFileInfo(oldPath, oldMtimeTicks, oldSizeBytes);
+                _ = EnsureGenreCacheLoadedAsync(forceRefresh: true);
 
                 if (result.AlbumArtResizeInfo?.WasResized == true && page != null)
                 {

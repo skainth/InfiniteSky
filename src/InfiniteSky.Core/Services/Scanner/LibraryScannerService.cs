@@ -545,6 +545,14 @@ public class LibraryScannerService : ILibraryScanner
         string? sourceFolderFilter = null,
         CancellationToken ct = default)
     {
+        var summary = await GetSubfolderSummaryAsync(sourceFolderFilter, ct).ConfigureAwait(false);
+        return summary.Subfolders.Select(s => s.FolderPath).ToList();
+    }
+
+    public async Task<SubfolderDiscoveryResult> GetSubfolderSummaryAsync(
+        string? sourceFolderFilter = null,
+        CancellationToken ct = default)
+    {
         var conn = await _database.GetConnectionAsync(ct).ConfigureAwait(false);
         var settings = await _settingsService.LoadAsync(ct).ConfigureAwait(false);
 
@@ -588,9 +596,12 @@ public class LibraryScannerService : ILibraryScanner
                 NormalizePath(r.FilePath).StartsWith(filterPrefix, pathComparison));
         }
 
-        var subfolders = new HashSet<string>(pathComparer);
+        int totalTrackCount = 0;
+        var subfolderCounts = new Dictionary<string, (string SourceRoot, int Count)>(pathComparer);
         foreach (var rec in filtered)
         {
+            totalTrackCount++;
+
             if (string.IsNullOrWhiteSpace(rec.FolderPath))
                 continue;
 
@@ -610,12 +621,31 @@ public class LibraryScannerService : ILibraryScanner
                 continue;
             }
 
-            subfolders.Add(folderNorm);
+            if (subfolderCounts.TryGetValue(folderNorm, out var entry))
+            {
+                subfolderCounts[folderNorm] = (entry.SourceRoot, entry.Count + 1);
+            }
+            else
+            {
+                subfolderCounts[folderNorm] = (sourceNorm, 1);
+            }
         }
 
-        return subfolders
-            .OrderBy(p => p, StringComparer.OrdinalIgnoreCase)
+        var subfolders = subfolderCounts
+            .OrderBy(kvp => kvp.Key, StringComparer.OrdinalIgnoreCase)
+            .Select(kvp => new SubfolderInfo
+            {
+                FolderPath = kvp.Key,
+                SourceFolderPath = kvp.Value.SourceRoot,
+                DirectTrackCount = kvp.Value.Count
+            })
             .ToList();
+
+        return new SubfolderDiscoveryResult
+        {
+            TotalTrackCount = totalTrackCount,
+            Subfolders = subfolders
+        };
     }
 
     private static bool MatchesSearchQuery(

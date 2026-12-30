@@ -18,7 +18,16 @@ public class WindowsPlatformFolderService : IPlatformFolderService
 
     public Task OpenAllFilesAccessSettingsAsync() => Task.CompletedTask;
 
-    public async Task<string?> PickFolderAsync(CancellationToken ct = default)
+    public Task<string?> PickFolderAsync(CancellationToken ct = default)
+        => PickFolderInternalAsync(ct);
+
+    public Task<DestinationPickerResult?> PickDestinationFolderAsync(DestinationPickerRequest request, CancellationToken ct = default)
+        => WindowsDestinationPickerDialog.ShowAsync(request, ct);
+
+    public Task<SubfolderPickerResult?> PickSubfolderAsync(SubfolderPickerRequest request, CancellationToken ct = default)
+        => WindowsSubfolderPickerDialog.ShowAsync(request, ct);
+
+    private static async Task<string?> PickFolderInternalAsync(CancellationToken ct = default)
     {
         return await MainThread.InvokeOnMainThreadAsync(async () =>
         {

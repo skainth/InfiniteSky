@@ -19,6 +19,8 @@ public partial class EditMetadataPage : ContentPage
     private SheetDetent _sheetDetent = SheetDetent.Collapsed;
     private double _lastAllocatedHeight;
     private MobileSourcesSheetBodyView? _sheetBodyView;
+    private MobileSpecsDetailsView? _specsDetailsView;
+    private bool _isVmSubscribed;
     private CancellationTokenSource? _toastCts;
 
 #if ANDROID
@@ -30,6 +32,22 @@ public partial class EditMetadataPage : ContentPage
         SourcesInspectorViewModel sourcesViewModel)
     {
         InitializeComponent();
+        try
+        {
+            var display = DeviceDisplay.Current.MainDisplayInfo;
+            if (display.Density > 0 && display.Width > 0)
+            {
+                var dpWidth = display.Width / display.Density;
+                var initialArtSize = Math.Clamp(Math.Round(dpWidth * 0.70), 180, 340);
+                HeroArtFrame.WidthRequest = initialArtSize;
+                HeroArtFrame.HeightRequest = initialArtSize;
+            }
+        }
+        catch
+        {
+            // Keep XAML default size if display metrics are unavailable.
+        }
+
         _viewModel = viewModel;
         _sourcesViewModel = sourcesViewModel;
 
@@ -52,10 +70,20 @@ public partial class EditMetadataPage : ContentPage
     protected override void OnAppearing()
     {
         base.OnAppearing();
+        if (!_isVmSubscribed)
+        {
+            _viewModel.PropertyChanged += OnViewModelPropertyChanged;
+            _isVmSubscribed = true;
+        }
+        if (_viewModel.IsTechDetailsExpanded)
+        {
+            EnsureSpecsDetailsLoaded();
+        }
         _sourcesViewModel.OnAppearing();
         AttachWindowClipboardRefresh();
+#if !ANDROID
         _ = _viewModel.RefreshClipboardImageStateAsync();
-#if ANDROID
+#else
         AttachAndroidKeyboardListener();
 #endif
     }
@@ -69,11 +97,36 @@ public partial class EditMetadataPage : ContentPage
     protected override void OnDisappearing()
     {
         base.OnDisappearing();
+        if (_isVmSubscribed)
+        {
+            _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
+            _isVmSubscribed = false;
+        }
         _sourcesViewModel.OnDisappearing();
         DetachWindowClipboardRefresh();
 #if ANDROID
         DetachAndroidKeyboardListener();
 #endif
+    }
+
+    private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(EditMetadataViewModel.IsTechDetailsExpanded) && _viewModel.IsTechDetailsExpanded)
+        {
+            EnsureSpecsDetailsLoaded();
+        }
+    }
+
+    private void EnsureSpecsDetailsLoaded()
+    {
+        if (_specsDetailsView != null)
+            return;
+
+        _specsDetailsView = new MobileSpecsDetailsView
+        {
+            BindingContext = _viewModel
+        };
+        SpecsDetailsHost.Content = _specsDetailsView;
     }
 
     protected override void OnSizeAllocated(double width, double height)
@@ -122,6 +175,7 @@ public partial class EditMetadataPage : ContentPage
 
     private async void OnJumpToSpecsTapped(object? sender, TappedEventArgs e)
     {
+        EnsureSpecsDetailsLoaded();
         _viewModel.IsTechDetailsExpanded = true;
         await Task.Delay(60);
         await EditorScrollView.ScrollToAsync(SpecsSectionHost, ScrollToPosition.Start, animated: true);
@@ -200,12 +254,18 @@ public partial class EditMetadataPage : ContentPage
                 PeekingSourcesSheet.HeightRequest = Math.Max(300, viewportHeight * 0.54);
                 SheetBodyHost.IsVisible = true;
                 SheetDetentButton.Text = "▼";
+#if ANDROID
+                _ = _viewModel.RefreshClipboardImageStateAsync();
+#endif
                 break;
             case SheetDetent.Full:
                 EnsureSheetBodyLoaded();
                 PeekingSourcesSheet.HeightRequest = Math.Max(420, viewportHeight * 0.90);
                 SheetBodyHost.IsVisible = true;
                 SheetDetentButton.Text = "▼";
+#if ANDROID
+                _ = _viewModel.RefreshClipboardImageStateAsync();
+#endif
                 break;
         }
     }
@@ -301,6 +361,10 @@ public partial class EditMetadataPage : ContentPage
 
     private void OnWindowClipboardRefresh(object? sender, EventArgs e)
     {
+#if ANDROID
+        if (_sheetDetent == SheetDetent.Collapsed)
+            return;
+#endif
         _ = _viewModel.RefreshClipboardImageStateAsync();
     }
 

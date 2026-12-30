@@ -80,6 +80,7 @@ public sealed class SpectrumChartView : GraphicsView
     }
 
     private readonly SpectrumDrawable _drawable;
+    private bool _isThemeSubscribed;
 
     public SpectrumChartView()
     {
@@ -87,9 +88,26 @@ public sealed class SpectrumChartView : GraphicsView
         Drawable = _drawable;
         HeightRequest = 126;
 
-        if (Application.Current != null)
+        Loaded += OnLoaded;
+        Unloaded += OnUnloaded;
+    }
+
+    private void OnLoaded(object? sender, EventArgs e)
+    {
+        if (!_isThemeSubscribed && Application.Current != null)
         {
             Application.Current.RequestedThemeChanged += OnThemeChanged;
+            _isThemeSubscribed = true;
+        }
+        Invalidate();
+    }
+
+    private void OnUnloaded(object? sender, EventArgs e)
+    {
+        if (_isThemeSubscribed && Application.Current != null)
+        {
+            Application.Current.RequestedThemeChanged -= OnThemeChanged;
+            _isThemeSubscribed = false;
         }
     }
 

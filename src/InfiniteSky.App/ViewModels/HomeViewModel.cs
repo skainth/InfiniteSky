@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.Input;
 using InfiniteSky.App.Services;
 using InfiniteSky.Core.Interfaces;
 using InfiniteSky.Core.Models;
+using InfiniteSky.Core.Services.Scanner;
 
 namespace InfiniteSky.App.ViewModels;
 
@@ -30,6 +31,7 @@ public partial class HomeViewModel : ObservableObject, IQueryAttributable
     private readonly IPlatformFolderService _platformFolderService;
     private readonly IAudioPlaybackService _playbackService;
     private readonly ArtworkVisualService _artworkVisuals;
+    private readonly TrackPreloadService _trackPreloadService;
 
     private AppSettings _settings = new();
     private CancellationTokenSource? _thumbCts;
@@ -42,6 +44,9 @@ public partial class HomeViewModel : ObservableObject, IQueryAttributable
     private int _launchPrunedCount;
     private bool _hasRunStartupScan;
     private bool _isRefreshRunning;
+    private bool _isNavigating;
+    private SubfolderTreeNode _subfolderTreeRoot = new() { Name = "All" };
+    private int _subfolderLeafCount;
 
     public string AppVersionBadge => AppVersionInfo.ShortVersion;
     public string AppVersionTooltip => AppVersionInfo.TooltipText;
@@ -72,6 +77,8 @@ public partial class HomeViewModel : ObservableObject, IQueryAttributable
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsSubfolderFilterActive))]
     [NotifyPropertyChangedFor(nameof(SelectedSubfolderShortLabel))]
+    [NotifyPropertyChangedFor(nameof(SelectedSubfolderDesktopLabel))]
+    [NotifyPropertyChangedFor(nameof(SelectedSubfolderTooltip))]
     private SubfolderFilterOption? _selectedSubfolderOption;
     [ObservableProperty] private bool _hasSubfolders;
     [ObservableProperty] private string _selectedFormatFilter = "All";
@@ -103,13 +110,15 @@ public partial class HomeViewModel : ObservableObject, IQueryAttributable
         ISettingsService settingsService,
         IPlatformFolderService platformFolderService,
         IAudioPlaybackService playbackService,
-        ArtworkVisualService artworkVisuals)
+        ArtworkVisualService artworkVisuals,
+        TrackPreloadService trackPreloadService)
     {
         _scanner = scanner;
         _settingsService = settingsService;
         _platformFolderService = platformFolderService;
         _playbackService = playbackService;
         _artworkVisuals = artworkVisuals;
+        _trackPreloadService = trackPreloadService;
     }
 
     public bool IsScanningOrAnalyzing => IsRefreshing || IsScanning || IsAnalyzingQuality;
@@ -122,10 +131,30 @@ public partial class HomeViewModel : ObservableObject, IQueryAttributable
     public bool IsSubfolderFilterActive =>
         !string.IsNullOrWhiteSpace(SelectedSubfolderOption?.FolderPath);
 
-    public string SelectedSubfolderShortLabel =>
+    public string SelectedSubfolderShortLabel
+    {
+        get
+        {
+            if (!IsSubfolderFilterActive)
+                return "Subfolders ▾";
+
+            var path = SelectedSubfolderOption!.FolderPath!;
+            var trimmed = path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            var leaf = Path.GetFileName(trimmed);
+            var label = string.IsNullOrWhiteSpace(leaf) ? SelectedSubfolderOption.DisplayName : leaf;
+            return $"{label} ▾";
+        }
+    }
+
+    public string SelectedSubfolderDesktopLabel =>
         IsSubfolderFilterActive
-            ? $"{SelectedSubfolderOption!.DisplayName} ▾"
-            : "Subfolders ▾";
+            ? SelectedSubfolderOption!.DisplayName
+            : "All subfolders";
+
+    public string SelectedSubfolderTooltip =>
+        IsSubfolderFilterActive
+            ? SelectedSubfolderOption!.FolderPath!
+            : "Filter library by subfolder";
 
     public bool HasRecentSearches => RecentSearches.Count > 0;
 
@@ -611,6 +640,56 @@ public partial class HomeViewModel : ObservableObject, IQueryAttributable
     [RelayCommand]
     private async Task ChooseSubfolderFilterAsync()
     {
+        if (!HasSubfolders && SubfolderOptions.Count <= 1)
+            return;
+
+        var request = new SubfolderPickerRequest
+        {
+            Title = "Subfolders",
+            RootNode = _subfolderTreeRoot,
+            SelectedFolderPath = SelectedSubfolderOption?.FolderPath,
+            InitialCrumbPath = SubfolderTreeBuilder.ComputeInitialCrumbPath(
+                _subfolderTreeRoot,
+                SelectedSubfolderOption?.FolderPath),
+            TotalLeafFolderCount = _subfolderLeafCount
+        };
+
+        var result = await _platformFolderService.PickSubfolderAsync(request);
+        if (result != null)
+        {
+            if (result.Cancelled)
+                return;
+
+            if (result.IsAllSubfolders || string.IsNullOrWhiteSpace(result.SelectedFolderPath))
+            {
+                SelectedSubfolderOption = SubfolderOptions.FirstOrDefault()
+                    ?? new SubfolderFilterOption { DisplayName = "All subfolders", FolderPath = null };
+                return;
+            }
+
+            var existing = SubfolderOptions.FirstOrDefault(o =>
+                !string.IsNullOrWhiteSpace(o.FolderPath) &&
+                string.Equals(o.FolderPath, result.SelectedFolderPath, StringComparison.OrdinalIgnoreCase));
+
+            if (existing != null)
+            {
+                SelectedSubfolderOption = existing;
+            }
+            else
+            {
+                var sourceFilter = string.Equals(SelectedSourceFolder, "All", StringComparison.OrdinalIgnoreCase)
+                    ? null
+                    : SelectedSourceFolder;
+                SelectedSubfolderOption = new SubfolderFilterOption
+                {
+                    DisplayName = FormatSubfolderDisplayLabel(result.SelectedFolderPath, sourceFilter),
+                    FolderPath = result.SelectedFolderPath
+                };
+            }
+            return;
+        }
+
+        // Fallback if platform does not provide a native Breadcrumb Drill-Down picker
         var page = Shell.Current?.CurrentPage;
         if (page == null || SubfolderOptions.Count <= 1) return;
 
@@ -717,21 +796,26 @@ public partial class HomeViewModel : ObservableObject, IQueryAttributable
             ? null
             : SelectedSourceFolder;
 
-        List<string> discovered;
+        SubfolderDiscoveryResult discovery;
         try
         {
-            discovered = await _scanner.GetSubfoldersAsync(sourceFilter);
+            discovery = await _scanner.GetSubfolderSummaryAsync(sourceFilter);
         }
         catch
         {
             return;
         }
 
+        var treeRoot = SubfolderTreeBuilder.Build(discovery, _settings.SourceFolders, sourceFilter);
+        var leafCount = SubfolderTreeBuilder.CountFoldersWithTracks(treeRoot);
+
         var previousPath = SelectedSubfolderOption?.FolderPath;
         var allOption = new SubfolderFilterOption { DisplayName = "All subfolders", FolderPath = null };
         var desired = new List<SubfolderFilterOption> { allOption };
 
-        var rawLabels = discovered.Select(path => (Path: path, Label: FormatSubfolderDisplayLabel(path, sourceFilter))).ToList();
+        var rawLabels = discovery.Subfolders
+            .Select(info => (Path: info.FolderPath, Label: FormatSubfolderDisplayLabel(info.FolderPath, sourceFilter)))
+            .ToList();
         var duplicateLabels = rawLabels
             .GroupBy(x => x.Label, StringComparer.OrdinalIgnoreCase)
             .Where(g => g.Count() > 1)
@@ -762,16 +846,35 @@ public partial class HomeViewModel : ObservableObject, IQueryAttributable
         _isInitializing = true;
         try
         {
+            _subfolderTreeRoot = treeRoot;
+            _subfolderLeafCount = leafCount;
+
             SubfolderOptions.Clear();
             foreach (var opt in desired)
             {
                 SubfolderOptions.Add(opt);
             }
 
-            HasSubfolders = desired.Count > 1;
-            var matched = !string.IsNullOrWhiteSpace(previousPath)
-                ? desired.FirstOrDefault(o => string.Equals(o.FolderPath, previousPath, StringComparison.OrdinalIgnoreCase))
-                : null;
+            HasSubfolders = treeRoot.Children.Count > 0;
+            SubfolderFilterOption? matched = null;
+            if (!string.IsNullOrWhiteSpace(previousPath))
+            {
+                matched = desired.FirstOrDefault(o => string.Equals(o.FolderPath, previousPath, StringComparison.OrdinalIgnoreCase));
+                if (matched == null)
+                {
+                    // Preserve intermediate parent folder selection (e.g., "Albums") if it still exists in the tree.
+                    var treeNode = SubfolderTreeBuilder.FindNodeByPath(treeRoot, previousPath);
+                    if (treeNode != null && !string.IsNullOrWhiteSpace(treeNode.FullPath))
+                    {
+                        matched = new SubfolderFilterOption
+                        {
+                            DisplayName = FormatSubfolderDisplayLabel(treeNode.FullPath, sourceFilter),
+                            FolderPath = treeNode.FullPath
+                        };
+                    }
+                }
+            }
+
             SelectedSubfolderOption = matched ?? allOption;
         }
         finally
@@ -1000,37 +1103,70 @@ public partial class HomeViewModel : ObservableObject, IQueryAttributable
     [RelayCommand]
     public async Task OpenTrackDetailsAsync(TrackItem? track)
     {
-        if (track == null || !track.IsFolderAccessible) return;
-        await Shell.Current.GoToAsync("FileDetailsPage", new ShellNavigationQueryParameters
+        if (track == null || !track.IsFolderAccessible || _isNavigating) return;
+        _isNavigating = true;
+        try
         {
-            ["FilePath"] = track.FilePath,
-            ["Track"] = track
-        });
+            var isDark = Application.Current?.RequestedTheme == AppTheme.Dark;
+            var preloadTask = _trackPreloadService.StartPreload(track, isDark);
+            await Shell.Current.GoToAsync("FileDetailsPage", new ShellNavigationQueryParameters
+            {
+                ["FilePath"] = track.FilePath,
+                ["Track"] = track,
+                ["PreloadTask"] = preloadTask
+            });
+        }
+        finally
+        {
+            _isNavigating = false;
+        }
     }
 
     [RelayCommand]
     public async Task OpenTrackIdentificationAsync(TrackItem? track)
     {
-        if (track == null || !track.IsFolderAccessible) return;
-        // Prototype B (Android 2-screen flow): open Always-Visible Editor and immediately
-        // snap the peeking bottom Sources sheet to half-height + run unified Search.
-        await Shell.Current.GoToAsync("EditMetadataPage", new ShellNavigationQueryParameters
+        if (track == null || !track.IsFolderAccessible || _isNavigating) return;
+        _isNavigating = true;
+        try
         {
-            ["FilePath"] = track.FilePath,
-            ["Track"] = track,
-            ["AutoSearch"] = true
-        });
+            // Prototype B (Android 2-screen flow): open Always-Visible Editor and immediately
+            // snap the peeking bottom Sources sheet to half-height + run unified Search.
+            var isDark = Application.Current?.RequestedTheme == AppTheme.Dark;
+            var preloadTask = _trackPreloadService.StartPreload(track, isDark);
+            await Shell.Current.GoToAsync("EditMetadataPage", new ShellNavigationQueryParameters
+            {
+                ["FilePath"] = track.FilePath,
+                ["Track"] = track,
+                ["PreloadTask"] = preloadTask,
+                ["AutoSearch"] = true
+            });
+        }
+        finally
+        {
+            _isNavigating = false;
+        }
     }
 
     [RelayCommand]
     public async Task OpenManualEditAsync(TrackItem? track)
     {
-        if (track == null || !track.IsFolderAccessible) return;
-        await Shell.Current.GoToAsync("EditMetadataPage", new ShellNavigationQueryParameters
+        if (track == null || !track.IsFolderAccessible || _isNavigating) return;
+        _isNavigating = true;
+        try
         {
-            ["FilePath"] = track.FilePath,
-            ["Track"] = track
-        });
+            var isDark = Application.Current?.RequestedTheme == AppTheme.Dark;
+            var preloadTask = _trackPreloadService.StartPreload(track, isDark);
+            await Shell.Current.GoToAsync("EditMetadataPage", new ShellNavigationQueryParameters
+            {
+                ["FilePath"] = track.FilePath,
+                ["Track"] = track,
+                ["PreloadTask"] = preloadTask
+            });
+        }
+        finally
+        {
+            _isNavigating = false;
+        }
     }
 
     public bool IsWindowsPlatform => _platformFolderService.IsWindows;

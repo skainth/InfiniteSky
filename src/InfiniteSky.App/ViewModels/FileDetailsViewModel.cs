@@ -24,13 +24,16 @@ public partial class FileDetailsViewModel : ObservableObject, IQueryAttributable
     private readonly IAudioPlaybackService _playbackService;
     private readonly ILrcParser _lrcParser;
     private readonly ArtworkVisualService _artworkVisuals;
+    private readonly TrackPreloadService _trackPreloadService;
 
     private LrcDocument? _lrcDocument;
     private int _lastActiveLineIndex = -1;
     private bool _isSubscribed;
     private int _tintVersion;
     private string? _pendingNavigationPath;
+    private Task<TrackPreloadResult>? _pendingPreloadTask;
     private string? _lastAppliedNavigationPath;
+    private string? _activeHeroArtPath;
 
     public IAudioPlaybackService PlaybackService => _playbackService;
 
@@ -41,7 +44,13 @@ public partial class FileDetailsViewModel : ObservableObject, IQueryAttributable
     [ObservableProperty] private string _folderPath = string.Empty;
     [ObservableProperty] private TrackMetadata _metadata = new();
     [ObservableProperty] private ImageSource? _albumArtImage;
-    [ObservableProperty] private bool _hasAlbumArt;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowNoArtPlaceholder))]
+    private bool _hasAlbumArt;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowNoArtPlaceholder))]
+    private bool _isInitialArtPending;
+    public bool ShowNoArtPlaceholder => !HasAlbumArt && !IsInitialArtPending;
     [ObservableProperty] private string _albumArtSummary = "None";
     [ObservableProperty] private Color _headerTintBackground = Color.FromArgb("#FFFFFF");
     [ObservableProperty] private Color _headerTintBorder = Color.FromArgb("#E2E8F0");
@@ -79,12 +88,14 @@ public partial class FileDetailsViewModel : ObservableObject, IQueryAttributable
         ITagService tagService,
         IAudioPlaybackService playbackService,
         ILrcParser lrcParser,
-        ArtworkVisualService artworkVisuals)
+        ArtworkVisualService artworkVisuals,
+        TrackPreloadService trackPreloadService)
     {
         _tagService = tagService;
         _playbackService = playbackService;
         _lrcParser = lrcParser;
         _artworkVisuals = artworkVisuals;
+        _trackPreloadService = trackPreloadService;
 
         ApplyArtworkTint(null);
     }
@@ -146,6 +157,10 @@ public partial class FileDetailsViewModel : ObservableObject, IQueryAttributable
             return;
         }
 
+        Task<TrackPreloadResult>? preloadTask = null;
+        if (query.TryGetValue("PreloadTask", out var preloadObj) && preloadObj is Task<TrackPreloadResult> pt)
+            preloadTask = pt;
+
         if (query.TryGetValue("Track", out var trackObj) && trackObj is TrackItem track)
         {
             if (string.IsNullOrWhiteSpace(path) &&
@@ -153,13 +168,14 @@ public partial class FileDetailsViewModel : ObservableObject, IQueryAttributable
             {
                 return;
             }
-            PrepopulateFromTrackItem(track);
+            PrepopulateFromTrackItem(track, preloadTask);
         }
 
         if (!string.IsNullOrWhiteSpace(path))
         {
             _lastAppliedNavigationPath = path;
             _pendingNavigationPath = path;
+            _pendingPreloadTask = preloadTask;
         }
     }
 
@@ -169,11 +185,13 @@ public partial class FileDetailsViewModel : ObservableObject, IQueryAttributable
         if (string.IsNullOrWhiteSpace(path))
             return Task.CompletedTask;
 
+        var preloadTask = _pendingPreloadTask;
         _pendingNavigationPath = null;
-        return LoadFileAsync(path);
+        _pendingPreloadTask = null;
+        return LoadFileAsync(path, preloadTask);
     }
 
-    private void PrepopulateFromTrackItem(TrackItem track)
+    private void PrepopulateFromTrackItem(TrackItem track, Task<TrackPreloadResult>? preloadTask = null)
     {
         FilePath = track.FilePath;
         FileName = track.FileName;
@@ -185,14 +203,44 @@ public partial class FileDetailsViewModel : ObservableObject, IQueryAttributable
         FormatDisplay = track.Format == AudioFormat.Flac ? "FLAC" : "MP3";
         BitrateDisplay = track.BitrateKbps > 0 ? $"{track.BitrateKbps} kbps" : "—";
 
-        if (track.HasThumbnail && !string.IsNullOrWhiteSpace(track.ThumbnailPath) && File.Exists(track.ThumbnailPath))
+        _activeHeroArtPath = null;
+
+        // Never stretch the tiny 80x80 Home list thumbnail into the 180x180 hero art frame.
+        var isDark = Application.Current?.RequestedTheme == AppTheme.Dark;
+        HeroArtworkVisuals? readyVisuals = preloadTask is { IsCompletedSuccessfully: true, Result.HeroVisuals: { } pv }
+            ? pv
+            : _artworkVisuals.TryGetCachedHeroVisuals(track, isDark);
+
+        if (readyVisuals != null)
         {
+            AlbumArtImage = ImageSource.FromFile(readyVisuals.HeroArtPath);
+            _activeHeroArtPath = readyVisuals.HeroArtPath;
             HasAlbumArt = true;
-            AlbumArtImage = ImageSource.FromFile(track.ThumbnailPath);
+            IsInitialArtPending = false;
+
+            if (readyVisuals.Palette is { } palette)
+            {
+                Interlocked.Increment(ref _tintVersion);
+                ArtworkAccentColor = palette.AccentColor;
+                HeaderTintBackground = palette.CardTintBackground;
+                HeaderTintBorder = palette.CardTintBorder;
+            }
+        }
+        else if (track.HasEmbeddedArt)
+        {
+            AlbumArtImage = null;
+            HasAlbumArt = false;
+            IsInitialArtPending = true;
+        }
+        else
+        {
+            AlbumArtImage = null;
+            HasAlbumArt = false;
+            IsInitialArtPending = false;
         }
     }
 
-    public async Task LoadFileAsync(string path)
+    public async Task LoadFileAsync(string path, Task<TrackPreloadResult>? preloadTask = null)
     {
         if (string.IsNullOrWhiteSpace(path)) return;
         IsBusy = true;
@@ -202,8 +250,12 @@ public partial class FileDetailsViewModel : ObservableObject, IQueryAttributable
             FileName = Path.GetFileName(path);
             FolderPath = Path.GetDirectoryName(path) ?? string.Empty;
 
-            if (!File.Exists(path))
+            var isDark = Application.Current?.RequestedTheme == AppTheme.Dark;
+            var preload = await (preloadTask ?? _trackPreloadService.PreloadPathAsync(path, isDark));
+
+            if (!preload.Exists)
             {
+                IsInitialArtPending = false;
                 var page = Shell.Current?.CurrentPage;
                 if (page != null)
                 {
@@ -216,7 +268,18 @@ public partial class FileDetailsViewModel : ObservableObject, IQueryAttributable
                 return;
             }
 
-            var meta = await _tagService.ReadMetadataAsync(path);
+            if (!string.IsNullOrWhiteSpace(preload.ReadErrorMessage) || preload.Metadata == null)
+            {
+                IsInitialArtPending = false;
+                var page = Shell.Current?.CurrentPage;
+                if (page != null)
+                {
+                    await page.DisplayAlertAsync("Could Not Read File", preload.ReadErrorMessage ?? "Unknown read error.", "OK");
+                }
+                return;
+            }
+
+            var meta = preload.Metadata;
             Metadata = meta;
 
             TitleDisplay = string.IsNullOrWhiteSpace(meta.Title) ? FileName : meta.Title;
@@ -232,21 +295,52 @@ public partial class FileDetailsViewModel : ObservableObject, IQueryAttributable
             ComposerDisplay = string.IsNullOrWhiteSpace(meta.Composer) ? "—" : meta.Composer;
             CommentsDisplay = string.IsNullOrWhiteSpace(meta.Comments) ? "—" : meta.Comments;
 
+            IsInitialArtPending = false;
             if (meta.AlbumArt is { Bytes.Length: > 0 } art)
             {
                 HasAlbumArt = true;
                 var artBytes = art.Bytes;
-                AlbumArtImage = ImageSource.FromStream(() => new MemoryStream(artBytes));
+
+                if (preload.HeroVisuals is { } hero)
+                {
+                    if (!string.Equals(_activeHeroArtPath, hero.HeroArtPath, StringComparison.Ordinal))
+                    {
+#if WINDOWS
+                        AlbumArtImage = null;
+#endif
+                        AlbumArtImage = ImageSource.FromFile(hero.HeroArtPath);
+                        _activeHeroArtPath = hero.HeroArtPath;
+                    }
+
+                    if (hero.Palette is { } palette)
+                    {
+                        Interlocked.Increment(ref _tintVersion);
+                        ArtworkAccentColor = palette.AccentColor;
+                        HeaderTintBackground = palette.CardTintBackground;
+                        HeaderTintBorder = palette.CardTintBorder;
+                    }
+                    else
+                    {
+                        ApplyArtworkTint(artBytes);
+                    }
+                }
+                else
+                {
+                    _activeHeroArtPath = null;
+                    AlbumArtImage = ImageSource.FromStream(() => new MemoryStream(artBytes));
+                    ApplyArtworkTint(artBytes);
+                }
+
                 var fmt = art.MimeType.Contains("png", StringComparison.OrdinalIgnoreCase) ? "PNG" : "JPG";
                 var kb = art.SizeBytes / 1024.0;
                 var sizeText = kb >= 1024 ? $"{kb / 1024.0:F1} MB" : $"{kb:F0} KB";
                 AlbumArtSummary = art.Width > 0 && art.Height > 0
                     ? $"{art.Width}×{art.Height} px • {fmt} • {sizeText}"
                     : $"{fmt} • {sizeText}";
-                ApplyArtworkTint(artBytes);
             }
             else
             {
+                _activeHeroArtPath = null;
                 HasAlbumArt = false;
                 AlbumArtImage = null;
                 AlbumArtSummary = "No embedded art";
@@ -277,7 +371,7 @@ public partial class FileDetailsViewModel : ObservableObject, IQueryAttributable
             }
 
             var tech = meta.TechDetails;
-            FileSizeBytes = tech.FileSizeBytes > 0 ? tech.FileSizeBytes : (File.Exists(path) ? new FileInfo(path).Length : 0);
+            FileSizeBytes = preload.FileSizeBytes > 0 ? preload.FileSizeBytes : tech.FileSizeBytes;
             FormatDisplay = string.IsNullOrWhiteSpace(tech.TagStandard)
                 ? tech.FormatLabel
                 : $"{tech.FormatLabel} ({tech.TagStandard})";
@@ -305,6 +399,12 @@ public partial class FileDetailsViewModel : ObservableObject, IQueryAttributable
     {
         try
         {
+#if ANDROID
+            // Let initial frame & artwork decode finish before initializing native MediaPlayer.
+            await Task.Delay(150);
+            if (!string.Equals(FilePath, path, StringComparison.OrdinalIgnoreCase))
+                return;
+#endif
             await _playbackService.LoadAsync(path, duration);
         }
         catch

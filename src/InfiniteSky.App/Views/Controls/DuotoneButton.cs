@@ -115,6 +115,7 @@ public sealed class DuotoneButton : ContentView
     private readonly DuotoneIcon _iconView;
     private readonly Label _label;
     private bool _isThemeSubscribed;
+    private double _appliedCornerRadius = -1;
 
     public DuotoneButton()
     {
@@ -229,7 +230,11 @@ public sealed class DuotoneButton : ContentView
 
         _stack.Spacing = (_iconView.IsVisible && hasText) ? 6 : 0;
         _border.Padding = ButtonPadding;
-        _border.StrokeShape = new RoundRectangle { CornerRadius = new CornerRadius(CornerRadius) };
+        if (Math.Abs(_appliedCornerRadius - CornerRadius) > 0.01)
+        {
+            _border.StrokeShape = new RoundRectangle { CornerRadius = new CornerRadius(CornerRadius) };
+            _appliedCornerRadius = CornerRadius;
+        }
         _border.Opacity = IsEnabled ? 1.0 : 0.42;
 
         Color primary = isDark ? Color.FromArgb("#14B8A6") : Color.FromArgb("#0D9488");

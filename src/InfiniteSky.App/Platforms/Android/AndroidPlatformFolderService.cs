@@ -56,6 +56,12 @@ public class AndroidPlatformFolderService : IPlatformFolderService
         });
     }
 
+    public Task<DestinationPickerResult?> PickDestinationFolderAsync(DestinationPickerRequest request, CancellationToken ct = default)
+        => AndroidDestinationPickerDialog.ShowAsync(request, ct);
+
+    public Task<SubfolderPickerResult?> PickSubfolderAsync(SubfolderPickerRequest request, CancellationToken ct = default)
+        => AndroidSubfolderPickerDialog.ShowAsync(request, ct);
+
     public async Task<string?> PickFolderAsync(CancellationToken ct = default)
     {
         var page = GetCurrentPage();

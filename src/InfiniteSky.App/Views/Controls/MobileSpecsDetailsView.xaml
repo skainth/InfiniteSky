@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentView xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:vm="clr-namespace:InfiniteSky.App.ViewModels"
+             xmlns:controls="clr-namespace:InfiniteSky.App.Views.Controls"
+             xmlns:conv="clr-namespace:InfiniteSky.App.Converters"
+             x:Class="InfiniteSky.App.Views.Controls.MobileSpecsDetailsView"
+             x:DataType="vm:EditMetadataViewModel">
+    <ContentView.Resources>
+        <ResourceDictionary>
+            <conv:QualityStatusColorConverter x:Key="QualityColor" />
+        </ResourceDictionary>
+    </ContentView.Resources>
+
+    <VerticalStackLayout Spacing="8">
+        <!-- Mobile Forensic Spectrum Chart & Reason -->
+        <VerticalStackLayout IsVisible="{Binding HasQualityResult}" Spacing="6">
+            <Border StrokeShape="RoundRectangle 8"
+                    StrokeThickness="1"
+                    Stroke="{AppThemeBinding Light={StaticResource BorderLight}, Dark={StaticResource BorderDark}}"
+                    BackgroundColor="{AppThemeBinding Light={StaticResource CardLight}, Dark={StaticResource CardDark}}"
+                    Padding="7">
+                <VerticalStackLayout Spacing="3">
+                    <Grid ColumnDefinitions="*,Auto">
+                        <Label Text="Frequency Spectrum (0–22 kHz)" FontSize="10.5" FontAttributes="Bold"
+                               TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                        <Label Grid.Column="1" FontSize="10.5" FontFamily="Monospace" FontAttributes="Bold"
+                               Text="{Binding QualityHeaderPillText}"
+                               TextColor="{Binding QualityStatus, Converter={StaticResource QualityColor}, ConverterParameter=badgeText}" />
+                    </Grid>
+                    <controls:SpectrumChartView SpectrumDb="{Binding QualitySpectrumDb}"
+                                                CutoffKhz="{Binding QualityCutoffKhz}"
+                                                NyquistKhz="{Binding QualityNyquistKhz}"
+                                                QualityStatus="{Binding QualityStatus}"
+                                                IsCompact="True"
+                                                HeightRequest="110" />
+                </VerticalStackLayout>
+            </Border>
+
+            <Label Text="{Binding QualityReason}" FontSize="11.5" LineBreakMode="WordWrap" />
+
+            <FlexLayout Wrap="Wrap" AlignItems="Center" BindableLayout.ItemsSource="{Binding QualityDiagnosticTags}">
+                <BindableLayout.ItemTemplate>
+                    <DataTemplate x:DataType="vm:QualityDiagnosticTagItem">
+                        <Border Margin="0,0,4,4"
+                                StrokeShape="RoundRectangle 5"
+                                StrokeThickness="1"
+                                Stroke="{Binding Status, Converter={StaticResource QualityColor}, ConverterParameter=badgeBorder}"
+                                BackgroundColor="{Binding Status, Converter={StaticResource QualityColor}, ConverterParameter=badgeBg}"
+                                Padding="6,2">
+                            <Label Text="{Binding Text}" FontSize="10" FontFamily="Monospace"
+                                   TextColor="{Binding Status, Converter={StaticResource QualityColor}, ConverterParameter=badgeText}" />
+                        </Border>
+                    </DataTemplate>
+                </BindableLayout.ItemTemplate>
+            </FlexLayout>
+        </VerticalStackLayout>
+
+        <Label Text="{Binding FileNameDisplay, StringFormat='File: {0}'}" FontFamily="Monospace" FontSize="10.5" />
+        <Label Text="{Binding FolderPathDisplay, StringFormat='Folder: {0}'}" FontFamily="Monospace" FontSize="10.5" LineBreakMode="CharacterWrap"
+               TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+        <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto" ColumnSpacing="8" RowSpacing="3">
+            <Label Grid.Row="0" Grid.Column="0" Text="{Binding FileSizeDisplay, StringFormat='Size: {0}'}" FontFamily="Monospace" FontSize="10.5" />
+            <Label Grid.Row="0" Grid.Column="1" Text="{Binding FormatStandardDisplay, StringFormat='Format: {0}'}" FontFamily="Monospace" FontSize="10.5" />
+            <Label Grid.Row="1" Grid.Column="0" Text="{Binding BitrateDisplay, StringFormat='Bitrate: {0}'}" FontFamily="Monospace" FontSize="10.5" />
+            <Label Grid.Row="1" Grid.Column="1" Text="{Binding SampleRateDisplay, StringFormat='Sample: {0}'}" FontFamily="Monospace" FontSize="10.5" />
+            <Label Grid.Row="2" Grid.Column="0" Text="{Binding BitDepthDisplay, StringFormat='Depth: {0}'}" FontFamily="Monospace" FontSize="10.5" />
+            <Label Grid.Row="2" Grid.Column="1" Text="{Binding ChannelsDisplay, StringFormat='Channels: {0}'}" FontFamily="Monospace" FontSize="10.5" />
+            <Label Grid.Row="3" Grid.Column="0" Text="{Binding DurationDisplay, StringFormat='Duration: {0}'}" FontFamily="Monospace" FontSize="10.5" />
+            <Label Grid.Row="3" Grid.Column="1" Text="{Binding EncoderDisplay, StringFormat='Codec: {0}'}" FontFamily="Monospace" FontSize="10.5" LineBreakMode="TailTruncation" />
+            <Label Grid.Row="4" Grid.ColumnSpan="2" Text="{Binding ModifiedDisplay, StringFormat='Modified: {0}'}" FontFamily="Monospace" FontSize="10.5" />
+        </Grid>
+    </VerticalStackLayout>
+</ContentView>

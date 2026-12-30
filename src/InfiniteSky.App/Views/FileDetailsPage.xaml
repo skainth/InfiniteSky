@@ -30,16 +30,18 @@
                 <VerticalStackLayout Spacing="10" HorizontalOptions="Fill">
                     <Grid HorizontalOptions="Center" WidthRequest="180" HeightRequest="180">
                         <Border StrokeShape="RoundRectangle 14"
-                                StrokeThickness="0">
-                            <Border.Background>
-                                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                                    <GradientStop Color="#4F46E5" Offset="0.0" />
-                                    <GradientStop Color="#7C3AED" Offset="1.0" />
-                                </LinearGradientBrush>
-                            </Border.Background>
+                                StrokeThickness="0"
+                                BackgroundColor="#260F172A">
                             <Grid>
-                                <controls:DuotoneIcon Icon="MusicNote" Size="54" Color="#E0E7FF"
-                                                      IsVisible="{Binding HasAlbumArt, Converter={StaticResource InvBool}}" />
+                                <Grid IsVisible="{Binding ShowNoArtPlaceholder}">
+                                    <Grid.Background>
+                                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                            <GradientStop Color="#4F46E5" Offset="0.0" />
+                                            <GradientStop Color="#7C3AED" Offset="1.0" />
+                                        </LinearGradientBrush>
+                                    </Grid.Background>
+                                    <controls:DuotoneIcon Icon="MusicNote" Size="54" Color="#E0E7FF" />
+                                </Grid>
                                 <Image Source="{Binding AlbumArtImage}"
                                        Aspect="AspectFit"
                                        IsVisible="{Binding HasAlbumArt}">
