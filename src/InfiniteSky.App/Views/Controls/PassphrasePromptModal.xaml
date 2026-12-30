@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             x:Class="InfiniteSky.App.Views.Controls.PassphrasePromptModal"
+             BackgroundColor="#80000000">
+
+    <Grid VerticalOptions="Fill" HorizontalOptions="Fill" Padding="20">
+        <Border VerticalOptions="Center"
+                HorizontalOptions="Center"
+                MaximumWidthRequest="440"
+                Padding="20"
+                StrokeThickness="1"
+                StrokeShape="RoundRectangle 12"
+                Stroke="{AppThemeBinding Light={StaticResource BorderLight}, Dark={StaticResource BorderDark}}"
+                BackgroundColor="{AppThemeBinding Light={StaticResource CardLight}, Dark={StaticResource CardDark}}">
+            <VerticalStackLayout Spacing="12">
+                <Label x:Name="TitleLabel"
+                       FontSize="17"
+                       FontAttributes="Bold"
+                       TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+
+                <Label x:Name="MessageLabel"
+                       FontSize="13"
+                       TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                    <Entry x:Name="PassphraseEntry"
+                           Grid.Column="0"
+                           IsPassword="True"
+                           Placeholder="Enter passphrase"
+                           Completed="OnConfirmClicked"
+                           BackgroundColor="{AppThemeBinding Light={StaticResource InputBgLight}, Dark={StaticResource InputBgDark}}"
+                           TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                    <Button x:Name="ToggleMaskButton"
+                            Grid.Column="1"
+                            Text="Show"
+                            Style="{StaticResource SecondaryButton}"
+                            Padding="10,6"
+                            Clicked="OnToggleMaskClicked" />
+                </Grid>
+
+                <VerticalStackLayout x:Name="ConfirmContainer" Spacing="6" IsVisible="False">
+                    <Label Text="Confirm Passphrase"
+                           FontSize="12"
+                           TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                    <Entry x:Name="ConfirmPassphraseEntry"
+                           IsPassword="True"
+                           Placeholder="Re-enter passphrase"
+                           Completed="OnConfirmClicked"
+                           BackgroundColor="{AppThemeBinding Light={StaticResource InputBgLight}, Dark={StaticResource InputBgDark}}"
+                           TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                </VerticalStackLayout>
+
+                <Label x:Name="ErrorLabel"
+                       FontSize="12"
+                       IsVisible="False"
+                       TextColor="{AppThemeBinding Light={StaticResource DangerRed}, Dark={StaticResource DangerRedDark}}" />
+
+                <Grid ColumnDefinitions="*,*" ColumnSpacing="10" Margin="0,4,0,0">
+                    <Button Grid.Column="0"
+                            Text="Cancel"
+                            Style="{StaticResource SecondaryButton}"
+                            Clicked="OnCancelClicked" />
+                    <Button x:Name="ConfirmButton"
+                            Grid.Column="1"
+                            Text="Continue"
+                            BackgroundColor="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}"
+                            TextColor="{AppThemeBinding Light={StaticResource OnPrimaryLight}, Dark={StaticResource OnPrimaryDark}}"
+                            Clicked="OnConfirmClicked" />
+                </Grid>
+            </VerticalStackLayout>
+        </Border>
+    </Grid>
+</ContentPage>

@@ -577,31 +577,43 @@ public class ArtworkVisualService
 
     private static SKBitmap? DecodeDownsampled(byte[] imageBytes, int targetMaxDim)
     {
+        if (imageBytes.LongLength > InfiniteSky.Core.Services.Tagging.SkiaImageResizeService.MaxInputImageBytes)
+            return null;
+
         try
         {
             using var ms = new MemoryStream(imageBytes, writable: false);
             using var codec = SKCodec.Create(ms);
-            if (codec != null && codec.Info.Width > 0 && codec.Info.Height > 0)
+            if (codec == null)
+                return null;
+
+            if (!InfiniteSky.Core.Services.Tagging.SkiaImageResizeService.IsSafeImageDimensions(codec.Info.Width, codec.Info.Height))
+                return null;
+
+            var maxSide = Math.Max(codec.Info.Width, codec.Info.Height);
+            if (maxSide > targetMaxDim)
             {
-                var maxSide = Math.Max(codec.Info.Width, codec.Info.Height);
-                if (maxSide > targetMaxDim)
-                {
-                    var scale = (float)targetMaxDim / maxSide;
-                    var scaled = codec.GetScaledDimensions(scale);
-                    var info = new SKImageInfo(Math.Max(1, scaled.Width), Math.Max(1, scaled.Height));
-                    var bmp = new SKBitmap(info);
-                    if (codec.GetPixels(info, bmp.GetPixels()) == SKCodecResult.Success)
-                        return bmp;
-                    bmp.Dispose();
-                }
+                var scale = (float)targetMaxDim / maxSide;
+                var scaled = codec.GetScaledDimensions(scale);
+                var info = new SKImageInfo(Math.Max(1, scaled.Width), Math.Max(1, scaled.Height));
+                var bmp = new SKBitmap(info);
+                if (codec.GetPixels(info, bmp.GetPixels()) == SKCodecResult.Success)
+                    return bmp;
+                bmp.Dispose();
+                return null;
             }
+
+            var fullInfo = new SKImageInfo(codec.Info.Width, codec.Info.Height);
+            var fullBmp = new SKBitmap(fullInfo);
+            if (codec.GetPixels(fullInfo, fullBmp.GetPixels()) == SKCodecResult.Success)
+                return fullBmp;
+            fullBmp.Dispose();
+            return null;
         }
         catch
         {
-            // Fall through to full decode fallback.
+            return null;
         }
-
-        return SKBitmap.Decode(imageBytes);
     }
 
     private static void WriteEncodedAtomically(string targetPath, SKData encoded)

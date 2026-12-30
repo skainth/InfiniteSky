@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using InfiniteSky.Core.Interfaces;
+using InfiniteSky.Core.Services.Security;
 using Windows.ApplicationModel.DataTransfer;
 using Windows.Storage;
 using Windows.Storage.Pickers;
@@ -11,6 +12,8 @@ namespace InfiniteSky.App.Platforms.Windows;
 
 public class WindowsPlatformFolderService : IPlatformFolderService
 {
+    private const long MaxClipboardImageBytes = 25L * 1024 * 1024;
+
     public bool IsAndroid => false;
     public bool IsWindows => true;
 
@@ -145,7 +148,12 @@ public class WindowsPlatformFolderService : IPlatformFolderService
         => Task.CompletedTask;
 
     public Task OpenUrlAsync(string url)
-        => Launcher.Default.OpenAsync(url);
+    {
+        if (!UrlSecurityHelper.IsSafeHttpsUrl(url, out var safeUri) || safeUri == null)
+            return Task.CompletedTask;
+
+        return Launcher.Default.OpenAsync(safeUri);
+    }
 
     public Task<FileDeleteResult> DeleteFileAsync(string filePath, CancellationToken ct = default)
     {
@@ -213,21 +221,31 @@ public class WindowsPlatformFolderService : IPlatformFolderService
         }, ct);
     }
 
-    public Task RevealInFileExplorerAsync(string filePath)
+    public async Task RevealInFileExplorerAsync(string filePath)
     {
+        if (string.IsNullOrWhiteSpace(filePath))
+            return;
+
+        string fullPath;
         try
         {
-            if (string.IsNullOrWhiteSpace(filePath))
-                return Task.CompletedTask;
+            fullPath = Path.GetFullPath(filePath);
+        }
+        catch
+        {
+            return;
+        }
 
-            var fullPath = Path.GetFullPath(filePath);
+        try
+        {
             if (File.Exists(fullPath))
             {
-                Process.Start(new ProcessStartInfo
+                await MainThread.InvokeOnMainThreadAsync(() =>
                 {
-                    FileName = "explorer.exe",
-                    Arguments = $"/select,\"{fullPath}\"",
-                    UseShellExecute = true
+                    if (!TryOpenFolderAndSelectItem(fullPath))
+                    {
+                        LaunchExplorerFallback(fullPath, selectFile: true);
+                    }
                 });
             }
             else
@@ -235,11 +253,12 @@ public class WindowsPlatformFolderService : IPlatformFolderService
                 var dir = Path.GetDirectoryName(fullPath);
                 if (!string.IsNullOrWhiteSpace(dir) && Directory.Exists(dir))
                 {
-                    Process.Start(new ProcessStartInfo
+                    await MainThread.InvokeOnMainThreadAsync(() =>
                     {
-                        FileName = "explorer.exe",
-                        Arguments = $"\"{dir}\"",
-                        UseShellExecute = true
+                        if (!TryOpenFolderAndSelectItem(dir))
+                        {
+                            LaunchExplorerFallback(dir, selectFile: false);
+                        }
                     });
                 }
             }
@@ -248,9 +267,67 @@ public class WindowsPlatformFolderService : IPlatformFolderService
         {
             // Ignore shell launch errors.
         }
-
-        return Task.CompletedTask;
     }
+
+    private static bool TryOpenFolderAndSelectItem(string fullPath)
+    {
+        IntPtr pidl = IntPtr.Zero;
+        try
+        {
+            int hr = SHParseDisplayName(fullPath, IntPtr.Zero, out pidl, 0, out _);
+            if (hr != 0 || pidl == IntPtr.Zero)
+                return false;
+
+            return SHOpenFolderAndSelectItems(pidl, 0, IntPtr.Zero, 0) == 0;
+        }
+        catch
+        {
+            return false;
+        }
+        finally
+        {
+            if (pidl != IntPtr.Zero)
+                Marshal.FreeCoTaskMem(pidl);
+        }
+    }
+
+    private static void LaunchExplorerFallback(string fullPath, bool selectFile)
+    {
+        var explorerPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
+        if (!File.Exists(explorerPath))
+            return;
+
+        var startInfo = new ProcessStartInfo
+        {
+            FileName = explorerPath,
+            UseShellExecute = false
+        };
+        if (selectFile)
+        {
+            startInfo.ArgumentList.Add($"/select,{fullPath}");
+        }
+        else
+        {
+            startInfo.ArgumentList.Add(fullPath);
+        }
+
+        Process.Start(startInfo);
+    }
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    private static extern int SHParseDisplayName(
+        [MarshalAs(UnmanagedType.LPWStr)] string name,
+        IntPtr bindingContext,
+        out IntPtr pidl,
+        uint sfgaoIn,
+        out uint psfgaoOut);
+
+    [DllImport("shell32.dll")]
+    private static extern int SHOpenFolderAndSelectItems(
+        IntPtr pidlFolder,
+        uint cidl,
+        IntPtr apidl,
+        uint dwFlags);
 
     private const uint FO_DELETE = 0x0003;
     private const ushort FOF_SILENT = 0x0004;
@@ -350,10 +427,8 @@ public class WindowsPlatformFolderService : IPlatformFolderService
                     {
                         using var winStream = await streamRef.OpenReadAsync();
                         using var netStream = winStream.AsStreamForRead();
-                        using var ms = new MemoryStream();
-                        await netStream.CopyToAsync(ms, ct);
-                        var data = ms.ToArray();
-                        if (data.Length > 0)
+                        var data = await ReadBoundedClipboardStreamAsync(netStream, ct);
+                        if (data is { Length: > 0 })
                             return data;
                     }
                 }
@@ -365,11 +440,13 @@ public class WindowsPlatformFolderService : IPlatformFolderService
                     {
                         if (item is StorageFile file && SupportedImageExtensions.Contains(file.FileType ?? string.Empty))
                         {
+                            var props = await file.GetBasicPropertiesAsync();
+                            if (props.Size > MaxClipboardImageBytes)
+                                continue;
+
                             using var netStream = await file.OpenStreamForReadAsync();
-                            using var ms = new MemoryStream();
-                            await netStream.CopyToAsync(ms, ct);
-                            var data = ms.ToArray();
-                            if (data.Length > 0)
+                            var data = await ReadBoundedClipboardStreamAsync(netStream, ct);
+                            if (data is { Length: > 0 })
                                 return data;
                         }
                     }
@@ -382,6 +459,24 @@ public class WindowsPlatformFolderService : IPlatformFolderService
         {
             return null;
         }
+    }
+
+    private static async Task<byte[]?> ReadBoundedClipboardStreamAsync(Stream stream, CancellationToken ct)
+    {
+        using var ms = new MemoryStream();
+        var buffer = new byte[81920];
+        long totalRead = 0;
+        int read;
+        while ((read = await stream.ReadAsync(buffer, ct)) > 0)
+        {
+            totalRead += read;
+            if (totalRead > MaxClipboardImageBytes)
+                return null;
+
+            ms.Write(buffer, 0, read);
+        }
+
+        return ms.ToArray();
     }
 
     private static IntPtr GetActiveWindowHandle()

@@ -5,6 +5,7 @@ using InfiniteSky.App.Services;
 using InfiniteSky.Core.Interfaces;
 using InfiniteSky.Core.Models;
 using InfiniteSky.Core.Services.Scanner;
+using InfiniteSky.Core.Services.Security;
 using InfiniteSky.Core.Services.Tagging;
 
 namespace InfiniteSky.App.ViewModels;
@@ -28,13 +29,13 @@ public partial class ArtCandidateDisplayItem : ObservableObject
         {
             ThumbnailImage = ImageSource.FromStream(() => new MemoryStream(bytes));
         }
-        else if (!string.IsNullOrWhiteSpace(candidate.ThumbnailUrl))
+        else if (UrlSecurityHelper.IsSafeHttpsUrl(candidate.ThumbnailUrl, out var safeThumbUri) && safeThumbUri != null)
         {
-            ThumbnailImage = ImageSource.FromUri(new Uri(candidate.ThumbnailUrl));
+            ThumbnailImage = ImageSource.FromUri(safeThumbUri);
         }
-        else if (!string.IsNullOrWhiteSpace(candidate.ImageUrl))
+        else if (UrlSecurityHelper.IsSafeHttpsUrl(candidate.ImageUrl, out var safeImgUri) && safeImgUri != null)
         {
-            ThumbnailImage = ImageSource.FromUri(new Uri(candidate.ImageUrl));
+            ThumbnailImage = ImageSource.FromUri(safeImgUri);
         }
 
         var size = candidate.FileSizeBytes ?? candidate.LoadedBytes?.LongLength ?? 0;
@@ -268,7 +269,7 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
     [ObservableProperty] private bool _hasOnlineArtCandidates;
     [ObservableProperty] private bool _hasClipboardImage;
 
-    private static readonly HttpClient ArtUrlHttpClient = new()
+    private static readonly HttpClient ArtUrlHttpClient = new(new HttpClientHandler { AllowAutoRedirect = false })
     {
         Timeout = TimeSpan.FromSeconds(20)
     };
@@ -1610,10 +1611,10 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
     {
         if (candidate.LoadedBytes is { Length: > 0 } bytes)
             return ImageSource.FromStream(() => new MemoryStream(bytes));
-        if (!string.IsNullOrWhiteSpace(candidate.ThumbnailUrl))
-            return ImageSource.FromUri(new Uri(candidate.ThumbnailUrl));
-        if (!string.IsNullOrWhiteSpace(candidate.ImageUrl))
-            return ImageSource.FromUri(new Uri(candidate.ImageUrl));
+        if (UrlSecurityHelper.IsSafeHttpsUrl(candidate.ThumbnailUrl, out var safeThumbUri) && safeThumbUri != null)
+            return ImageSource.FromUri(safeThumbUri);
+        if (UrlSecurityHelper.IsSafeHttpsUrl(candidate.ImageUrl, out var safeImgUri) && safeImgUri != null)
+            return ImageSource.FromUri(safeImgUri);
         return null;
     }
 
@@ -1665,6 +1666,14 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
         if (string.IsNullOrWhiteSpace(imagePath) || !File.Exists(imagePath))
             return;
 
+        var imageInfo = new FileInfo(imagePath);
+        if (imageInfo.Length > MaxArtUrlDownloadBytes)
+        {
+            ArtFetchStatus = "Selected image exceeds 25 MB limit.";
+            ToastRequested?.Invoke(this, "⚠ Selected image is too large (>25 MB).");
+            return;
+        }
+
         var bytes = await File.ReadAllBytesAsync(imagePath);
         var normalized = _imageResizeService.NormalizeToEmbeddableImage(bytes);
         if (normalized == null)
@@ -1713,8 +1722,7 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
             if (!string.IsNullOrWhiteSpace(clipText))
             {
                 var trimmedClip = clipText.Trim();
-                if (Uri.TryCreate(trimmedClip, UriKind.Absolute, out var clipUri) &&
-                    (clipUri.Scheme == Uri.UriSchemeHttp || clipUri.Scheme == Uri.UriSchemeHttps))
+                if (UrlSecurityHelper.IsSafeHttpsUrl(trimmedClip, out _))
                 {
                     initialUrl = trimmedClip;
                 }
@@ -1727,7 +1735,7 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
 
         var input = await page.DisplayPromptAsync(
             "Paste Album Art URL",
-            "Enter or confirm an image URL (HTTP / HTTPS):",
+            "Enter or confirm an HTTPS image URL:",
             accept: "Download",
             cancel: "Cancel",
             placeholder: "https://example.com/cover.jpg",
@@ -1739,11 +1747,10 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
             return;
 
         var trimmed = input.Trim();
-        if (!Uri.TryCreate(trimmed, UriKind.Absolute, out var uri) ||
-            (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+        if (!UrlSecurityHelper.IsSafeHttpsUrl(trimmed, out var uri) || uri == null)
         {
-            ArtFetchStatus = "Please enter a valid http:// or https:// image URL.";
-            ToastRequested?.Invoke(this, "⚠ Invalid image URL (must start with http:// or https://).");
+            ArtFetchStatus = "Please enter a valid https:// image URL.";
+            ToastRequested?.Invoke(this, "⚠ Invalid image URL (must start with https://).");
             return;
         }
 
@@ -1751,43 +1758,24 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
         ArtFetchStatus = "Downloading album art from URL…";
         try
         {
-            using var req = new HttpRequestMessage(HttpMethod.Get, uri);
-            req.Headers.UserAgent.ParseAdd("InfiniteSky/1.0 (+https://github.com/infinitesky)");
-            req.Headers.Accept.ParseAdd("image/*,*/*;q=0.8");
-
-            using var resp = await ArtUrlHttpClient.SendAsync(req, HttpCompletionOption.ResponseHeadersRead);
-            if (!resp.IsSuccessStatusCode)
-            {
-                ArtFetchStatus = $"Download failed (HTTP {(int)resp.StatusCode}).";
-                ToastRequested?.Invoke(this, $"⚠ Could not download image (HTTP {(int)resp.StatusCode}).");
-                return;
-            }
-
-            if (resp.Content.Headers.ContentLength is long contentLen && contentLen > MaxArtUrlDownloadBytes)
-            {
-                ArtFetchStatus = "Image URL exceeds 25 MB download limit.";
-                ToastRequested?.Invoke(this, "⚠ Image URL is too large (>25 MB).");
-                return;
-            }
-
-            await using var stream = await resp.Content.ReadAsStreamAsync();
-            using var ms = new MemoryStream();
-            var buffer = new byte[81920];
-            long totalRead = 0;
-            int read;
-            while ((read = await stream.ReadAsync(buffer)) > 0)
-            {
-                totalRead += read;
-                if (totalRead > MaxArtUrlDownloadBytes)
+            var (ok, _, rawBytes, error) = await UrlSecurityHelper.DownloadPublicHttpsBytesAsync(
+                ArtUrlHttpClient,
+                uri,
+                MaxArtUrlDownloadBytes,
+                maxRedirects: 3,
+                configureRequest: req =>
                 {
-                    ArtFetchStatus = "Image URL exceeds 25 MB download limit.";
-                    ToastRequested?.Invoke(this, "⚠ Image URL is too large (>25 MB).");
-                    return;
-                }
-                ms.Write(buffer, 0, read);
-            }
+                    req.Headers.UserAgent.ParseAdd("InfiniteSky/1.0 (+https://github.com/infinitesky)");
+                    req.Headers.Accept.ParseAdd("image/*,*/*;q=0.8");
+                });
 
-            var rawBytes = ms.ToArray();
+            if (!ok || rawBytes == null)
+            {
+                var safeError = ErrorSanitizer.SanitizeMessage(error ?? "Could not download image.");
+                ArtFetchStatus = safeError;
+                ToastRequested?.Invoke(this, $"⚠ {safeError}");
+                return;
+            }
             var normalized = _imageResizeService.NormalizeToEmbeddableImage(rawBytes);
             if (normalized == null)
             {
@@ -1815,8 +1803,9 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
         }
         catch (Exception ex)
         {
-            ArtFetchStatus = $"Failed to download URL: {ex.Message}";
-            ToastRequested?.Invoke(this, $"⚠ Failed to download URL: {ex.Message}");
+            var safeMsg = ErrorSanitizer.SanitizeMessage(ex.Message);
+            ArtFetchStatus = $"Failed to download URL: {safeMsg}";
+            ToastRequested?.Invoke(this, $"⚠ Failed to download URL: {safeMsg}");
         }
         finally
         {
@@ -2553,13 +2542,26 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
         {
             var artCand = SelectedArtCandidate.Candidate;
             byte[]? bytes = artCand.LoadedBytes;
-            if ((bytes == null || bytes.Length == 0) && !string.IsNullOrWhiteSpace(artCand.ImageUrl))
+            if ((bytes == null || bytes.Length == 0) &&
+                UrlSecurityHelper.IsSafeHttpsUrl(artCand.ImageUrl, out var safeArtUri) &&
+                safeArtUri != null)
             {
                 try
                 {
-                    using var http = new HttpClient();
-                    bytes = await http.GetByteArrayAsync(artCand.ImageUrl);
-                    artCand.LoadedBytes = bytes;
+                    var (ok, _, downloaded, _) = await UrlSecurityHelper.DownloadPublicHttpsBytesAsync(
+                        ArtUrlHttpClient,
+                        safeArtUri,
+                        MaxArtUrlDownloadBytes,
+                        maxRedirects: 3);
+                    if (ok && downloaded is { Length: > 0 })
+                    {
+                        bytes = downloaded;
+                        artCand.LoadedBytes = bytes;
+                    }
+                    else
+                    {
+                        bytes = null;
+                    }
                 }
                 catch
                 {

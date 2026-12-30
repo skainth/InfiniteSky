@@ -1,9 +1,14 @@
 using System.Collections.ObjectModel;
+using System.Text;
+using System.Text.Json;
+using CommunityToolkit.Maui.Storage;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using InfiniteSky.App.Services;
+using InfiniteSky.App.Views.Controls;
 using InfiniteSky.Core.Interfaces;
 using InfiniteSky.Core.Models;
+using InfiniteSky.Core.Services.Security;
 
 namespace InfiniteSky.App.ViewModels;
 
@@ -354,6 +359,8 @@ public partial class SettingsViewModel : ObservableObject
     private Task OpenSourcesAsync()
         => Shell.Current.GoToAsync("SourcesPage");
 
+    private const long MaxSettingsImportBytes = 1_048_576;
+
     [RelayCommand]
     private async Task ExportSettingsAsync()
     {
@@ -362,21 +369,52 @@ public partial class SettingsViewModel : ObservableObject
 
         var includeKeys = await page.DisplayAlertAsync(
             "Export Settings",
-            "Include saved API keys in the exported JSON? (Default: excluded for security)",
+            "Include saved API keys in the exported JSON file? (Default: excluded for security)",
             "Include Keys (Encrypted)",
             "Exclude Keys (Recommended)");
 
         string? passphrase = null;
         if (includeKeys)
         {
-            passphrase = await page.DisplayPromptAsync("Encryption Passphrase", "Enter a passphrase to encrypt your API keys:");
+            passphrase = await PassphrasePromptModal.ShowAsync(
+                page,
+                "Encryption Passphrase",
+                "Enter a strong passphrase (at least 12 characters) to encrypt your API keys with AES-256-GCM:",
+                confirmText: "Export",
+                requireConfirmation: true,
+                minLength: 12);
             if (string.IsNullOrWhiteSpace(passphrase)) return;
         }
 
-        var json = await _settingsService.ExportSettingsJsonAsync(includeKeys, passphrase);
-        await Clipboard.Default.SetTextAsync(json);
-        StatusMessage = "Settings JSON copied to clipboard.";
-        await page.DisplayAlertAsync("Export Complete", "Settings JSON has been copied to your clipboard.", "OK");
+        try
+        {
+            var json = await _settingsService.ExportSettingsJsonAsync(includeKeys, passphrase);
+            var bytes = Encoding.UTF8.GetBytes(json);
+            using var stream = new MemoryStream(bytes);
+            var result = await FileSaver.Default.SaveAsync("infinitesky-settings.json", stream);
+
+            if (result.IsSuccessful)
+            {
+                StatusMessage = $"Settings exported to {Path.GetFileName(result.FilePath ?? "infinitesky-settings.json")}.";
+                await page.DisplayAlertAsync("Export Complete", "Settings JSON file saved successfully.", "OK");
+            }
+            else if (result.Exception != null && !includeKeys)
+            {
+                await Clipboard.Default.SetTextAsync(json);
+                StatusMessage = "Settings JSON copied to clipboard.";
+                await page.DisplayAlertAsync("Export Complete", "Settings JSON (without API keys) has been copied to your clipboard.", "OK");
+            }
+            else if (result.Exception != null)
+            {
+                var safeErr = ErrorSanitizer.SanitizeMessage(result.Exception.Message);
+                await page.DisplayAlertAsync("Export Failed", safeErr, "OK");
+            }
+        }
+        catch (Exception ex)
+        {
+            var safeErr = ErrorSanitizer.SanitizeMessage(ex.Message);
+            await page.DisplayAlertAsync("Export Failed", safeErr, "OK");
+        }
     }
 
     [RelayCommand]
@@ -385,27 +423,98 @@ public partial class SettingsViewModel : ObservableObject
         var page = Shell.Current?.CurrentPage;
         if (page == null) return;
 
-        var clip = await Clipboard.Default.GetTextAsync();
-        var json = await page.DisplayPromptAsync("Import Settings JSON", "Paste exported settings JSON:", initialValue: clip ?? string.Empty);
-        if (string.IsNullOrWhiteSpace(json)) return;
-
-        string? passphrase = null;
-        if (json.Contains("encrypted", StringComparison.OrdinalIgnoreCase))
-        {
-            passphrase = await page.DisplayPromptAsync("Decryption Passphrase", "Enter passphrase (leave blank if keys were not encrypted):");
-        }
-
         try
         {
-            await _settingsService.ImportSettingsJsonAsync(json, string.IsNullOrWhiteSpace(passphrase) ? null : passphrase);
+            var jsonFileTypes = new FilePickerFileType(new Dictionary<DevicePlatform, IEnumerable<string>>
+            {
+                [DevicePlatform.WinUI] = new[] { ".json" },
+                [DevicePlatform.Android] = new[] { "application/json", "text/plain" }
+            });
+
+            var picked = await FilePicker.Default.PickAsync(new PickOptions
+            {
+                PickerTitle = "Select Settings JSON File",
+                FileTypes = jsonFileTypes
+            });
+
+            if (picked == null)
+                return;
+
+            string json;
+            await using (var stream = await picked.OpenReadAsync())
+            {
+                using var ms = new MemoryStream();
+                var buffer = new byte[16384];
+                long totalRead = 0;
+                int read;
+                while ((read = await stream.ReadAsync(buffer)) > 0)
+                {
+                    totalRead += read;
+                    if (totalRead > MaxSettingsImportBytes)
+                    {
+                        await page.DisplayAlertAsync("Import Failed", "Settings file exceeds the 1 MB size limit.", "OK");
+                        return;
+                    }
+                    ms.Write(buffer, 0, read);
+                }
+                json = Encoding.UTF8.GetString(ms.ToArray());
+            }
+
+            if (string.IsNullOrWhiteSpace(json))
+            {
+                await page.DisplayAlertAsync("Import Failed", "Selected file is empty.", "OK");
+                return;
+            }
+
+            bool hasEncryptedKeys = HasEncryptedApiKeysProperty(json);
+            string? passphrase = null;
+            if (hasEncryptedKeys)
+            {
+                passphrase = await PassphrasePromptModal.ShowAsync(
+                    page,
+                    "Decryption Passphrase",
+                    "This settings file contains encrypted API keys. Enter the passphrase to decrypt them:",
+                    confirmText: "Import",
+                    requireConfirmation: false,
+                    minLength: 1);
+                if (string.IsNullOrWhiteSpace(passphrase))
+                    return;
+            }
+
+            await _settingsService.ImportSettingsJsonAsync(json, passphrase);
             await LoadAsync();
             StatusMessage = "Settings imported successfully.";
             await page.DisplayAlertAsync("Import Complete", "Settings have been imported.", "OK");
         }
         catch (Exception ex)
         {
-            await page.DisplayAlertAsync("Import Failed", ex.Message, "OK");
+            await page.DisplayAlertAsync("Import Failed", ErrorSanitizer.SanitizeMessage(ex.Message), "OK");
         }
+    }
+
+    private static bool HasEncryptedApiKeysProperty(string json)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            if (doc.RootElement.ValueKind != JsonValueKind.Object)
+                return false;
+
+            foreach (var prop in doc.RootElement.EnumerateObject())
+            {
+                if (string.Equals(prop.Name, "EncryptedApiKeys", StringComparison.OrdinalIgnoreCase) &&
+                    prop.Value.ValueKind == JsonValueKind.Object)
+                {
+                    return true;
+                }
+            }
+        }
+        catch (JsonException)
+        {
+            // Let ImportSettingsJsonAsync raise the formatted parse error.
+        }
+
+        return false;
     }
 
     private void NormalizeDestinationOrder()

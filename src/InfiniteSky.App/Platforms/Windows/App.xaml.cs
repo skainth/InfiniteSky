@@ -1,3 +1,4 @@
+using InfiniteSky.Core.Services.Security;
 using Microsoft.UI.Xaml;
 
 namespace InfiniteSky.App.WinUI;
@@ -25,13 +26,24 @@ public partial class App : MauiWinUIApplication
         }
     }
 
+    private const long MaxCrashLogBytes = 1L * 1024 * 1024;
+
     private static void LogCrash(string source, Exception? ex)
     {
         try
         {
             var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "InfiniteSky");
             Directory.CreateDirectory(dir);
-            File.AppendAllText(Path.Combine(dir, "crash.log"), $"[{DateTime.Now:O}] {source}:{Environment.NewLine}{ex}{Environment.NewLine}{Environment.NewLine}");
+            var logPath = Path.Combine(dir, "crash.log");
+            var backupPath = Path.Combine(dir, "crash.log.1");
+
+            if (File.Exists(logPath) && new FileInfo(logPath).Length >= MaxCrashLogBytes)
+            {
+                File.Move(logPath, backupPath, overwrite: true);
+            }
+
+            var sanitized = ErrorSanitizer.SanitizeException(ex);
+            File.AppendAllText(logPath, $"[{DateTime.Now:O}] {source}:{Environment.NewLine}{sanitized}{Environment.NewLine}{Environment.NewLine}");
         }
         catch { }
     }

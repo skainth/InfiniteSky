@@ -211,3 +211,33 @@ This document captures mandatory platform-specific and UX engineering guardrails
 - **Theme-Reactive `CollectionView` Format Pills (`FormatBitratePill` vs. One-Shot `IValueConverter`):**
   - **Root cause:** Binding theme-dependent colors inside a `CollectionView` `DataTemplate` via a one-shot `IValueConverter` (`AudioFormatStyleConverter` bound only to `TrackItem.Format`) does not re-evaluate when the user toggles themes at runtime (`ThemeCycleButton` / OS Dark Mode), leaving Light-mode purple (`#6D28D9`) and dark slate (`#475569`) stuck on Dark-mode cards (`#161C27`).
   - **Mandatory pattern:** Render the dual-zone Mock 3 format+bitrate pill via the dedicated `FormatBitratePill` `ContentView` subscribing to `Application.Current.RequestedThemeChanged` and `AppThemeHelper.ThemePreferenceChanged` in `Loaded`/`Unloaded` (never its constructor), updating colors in place (guarded by cached `_appliedFormat`/`_appliedBitrate`/`_appliedIsDark`) without recreating `RoundRectangle` shapes.
+
+---
+
+## 10. Security & Supply-Chain Guardrails
+
+- **Dependency Auditing & Lock Files (`Directory.Build.props`):**
+  - Keep `<NuGetAudit>true</NuGetAudit>`, `<NuGetAuditMode>all</NuGetAuditMode>`, `<NuGetAuditLevel>moderate</NuGetAuditLevel>`, and `<RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>` enabled across the solution.
+  - Keep `SkiaSharp` on `4.159.0+` (fixes `CVE-2026-58641` integer overflow / OOB write) and `SQLitePCLRaw.bundle_e_sqlite3` on `3.0.5+` with `sqlite-net-pcl` `1.11.285+` (replaces discontinued `SQLitePCLRaw.bundle_green` and fixes `GHSA-2m69-gcr7-jv3q` / `CVE-2025-6965`). Do not upgrade `CommunityToolkit.Maui` (`14.2.2`), `MediaElement` (`10.0.0`), or `Microsoft.Maui.Controls` (`10.0.110`) to `net11.0`-only major versions while targeting `net10.0`.
+- **Pinned `fpcalc.exe` Verification (No `PATH` Fallback):**
+  - `WindowsFingerprintService` must load `fpcalc.exe` strictly from `AppContext.BaseDirectory` (never scanning `PATH`), verify its pinned SHA-256 hash (`1FFF0E00387AE96EB461F9913511E3ADFD4F634CF80C67C761FC88F69027251E`) before execution (cached by `(path, length, mtime)`), and pass `Path.GetFullPath(filePath)` via `ArgumentList`.
+- **Image Decompression & Payload Size Caps:**
+  - `SkiaImageResizeService` and `ArtworkVisualService.DecodeDownsampled` must check `MaxInputImageBytes = 25 MB`, `MaxImageDimensionPx = 12_000`, and `MaxImagePixels = 64_000_000L` via `SKCodec.Create` bounds **before** calling `SKBitmap.Decode` or `SKCodec.GetPixels`. Never fall back to unbounded `SKBitmap.Decode` when bounds checks fail.
+  - Enforce 25 MB caps on local gallery picks (`PickLocalArtAsync`), clipboard image reads (`AndroidPlatformFolderService` / `WindowsPlatformFolderService`), and binary HTTP downloads (`RateLimitedHttpHelper`, `EditMetadataViewModel`), plus 10 MB caps on JSON/text HTTP responses.
+- **HTTPS-Only, Safe Redirects & SSRF Protection (`UrlSecurityHelper`):**
+  - Reject non-HTTPS schemes (`http://`, `file://`, `javascript:`) and embedded userinfo in `OpenUrlAsync`, `PasteArtUrlAsync`, `BuildMetadataForSaveAsync`, and `ImageSource.FromUri`. Upgrade known cover-art CDN hosts (`coverartarchive.org`, `*.archive.org`, `*.mzstatic.com`, `*.dzcdn.net`, `*.discogs.com`, `*.discogs-cdn.com`, `lastfm.freetls.fastly.net`) from `http://` to `https://` via `TryUpgradeTrustedProviderUrl`.
+  - Both `RateLimitedHttpHelper` and `ArtUrlHttpClient` disable `AllowAutoRedirect`; `RateLimitedHttpHelper` strips `Authorization` on cross-host HTTPS redirects, and `UrlSecurityHelper.DownloadPublicHttpsBytesAsync` validates every hop's resolved IP addresses against loopback, RFC1918, CGNAT, link-local (`169.254.0.0/16`), multicast, and IPv6 ULA/link-local ranges.
+- **Settings Export/Import Cryptography (`SettingsService` + `PassphrasePromptModal`):**
+  - Export uses `SchemaVersion = 2`, `PBKDF2-SHA256` with `600_000` iterations, `AES-256-GCM` with Associated Data (`v{SchemaVersion}|{Algorithm}|{Kdf}|{Iterations}`), a masked `PassphrasePromptModal` (`IsPassword="True"`, `>= 12` chars + confirmation on UI export), and `FileSaver`/`FilePicker` (no clipboard leakage for encrypted API key exports).
+  - Import enforces a 1 MB JSON cap, `100_000 <= Iterations <= 2_000_000` (CPU DoS guard), exact `Algorithm`/`Kdf` checks, salt/nonce/tag/ciphertext bounds, legacy `SchemaVersion == 1` decryption compatibility, and an allowlist of known `RequiresApiKey` provider IDs before writing to `ISecureKeyStore`.
+- **Credential Store, Crash Logging & Secret Redaction:**
+  - `MauiSecureKeyStore` rejects empty sanitized provider IDs, applies current-user-only ACLs (best-effort) on `%LOCALAPPDATA%\InfiniteSky\Credentials`, writes DPAPI blobs atomically (`FileMode.CreateNew` + `File.Move`), and throws a sanitized error instead of silently swallowing write failures.
+  - Route provider errors and `Platforms/Windows/App.xaml.cs` `crash.log` entries through `ErrorSanitizer` (redacting `api_key`, `apikey`, `access_token`, `token`, `client`, `secret`, `password`, `passphrase`, `Authorization`, and `Discogs token`), rotating `crash.log` at 1 MB.
+- **Android Hardening (`AndroidManifest.xml` + `network_security_config.xml`):**
+  - Set `android:allowBackup="false"`, attach `@xml/network_security_config` with `cleartextTrafficPermitted="false"`, and omit the dead `WRITE_EXTERNAL_STORAGE` (`maxSdkVersion="29"`) permission (`minSdkVersion="30"`).
+- **Windows Explorer, Single-Instance Focus, Filesystem & ReDoS Guards:**
+  - `WindowsPlatformFolderService.RevealInFileExplorerAsync` uses native Win32 `SHParseDisplayName` + `SHOpenFolderAndSelectItems` on the UI STA thread (freeing PIDLs with `CoTaskMemFree`), falling back to explicit `%WINDIR%\explorer.exe` with `UseShellExecute = false` and `ArgumentList`.
+  - `Program.cs` scopes `AllowSetForegroundWindow` to the existing `InfiniteSky.App` PID in the same session when found.
+  - `LibraryScannerService.EnumerateAudioFilesRecursive` skips `FileAttributes.ReparsePoint` directories, tracks visited canonical paths, and enforces `MaxScanRecursionDepth = 32`.
+  - `SafeFileWriteService` asserts canonical directory containment (`Path.GetFullPath(targetPath)` stays inside `targetDir`) and creates temp files with `FileMode.CreateNew`.
+  - All regexes processing untrusted tags, lyrics, or API responses specify a `500 ms` match timeout, and `TagLibTagService` pre-compiles `SlashExceptions` into one static `Regex`.

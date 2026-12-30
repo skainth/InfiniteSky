@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Security.Cryptography;
 using System.Text.Json;
 using InfiniteSky.Core.Interfaces;
 using InfiniteSky.Core.Models;
@@ -6,12 +7,15 @@ using InfiniteSky.Core.Models;
 namespace InfiniteSky.App.Platforms.Windows;
 
 /// <summary>
-/// Windows audio fingerprinting service using bundled or PATH-installed fpcalc.exe (Chromaprint).
-/// Decodes at most 120 seconds with a 15-second subprocess timeout and returns null if fpcalc.exe is unavailable.
+/// Windows audio fingerprinting service using bundled fpcalc.exe (Chromaprint) verified by SHA-256.
+/// Decodes at most 120 seconds with a 15-second subprocess timeout and returns null if fpcalc.exe is unavailable or fails verification.
 /// </summary>
 public sealed class WindowsFingerprintService : IFingerprintService
 {
+    private const string ExpectedFpcalcSha256 = "1FFF0E00387AE96EB461F9913511E3ADFD4F634CF80C67C761FC88F69027251E";
     private static readonly TimeSpan SubprocessTimeout = TimeSpan.FromSeconds(15);
+    private static readonly object VerifyLock = new();
+    private static (string Path, long Length, long LastWriteTicks, bool IsValid)? _verifiedCache;
 
     public bool IsSupported => ResolveFpcalcPath() != null;
 
@@ -45,10 +49,11 @@ public sealed class WindowsFingerprintService : IFingerprintService
             RedirectStandardError = true
         };
 
+        var fullFilePath = Path.GetFullPath(filePath);
         startInfo.ArgumentList.Add("-length");
         startInfo.ArgumentList.Add(clampedDuration.ToString());
         startInfo.ArgumentList.Add("-json");
-        startInfo.ArgumentList.Add(filePath);
+        startInfo.ArgumentList.Add(fullFilePath);
 
         Process? process = null;
         try
@@ -129,33 +134,52 @@ public sealed class WindowsFingerprintService : IFingerprintService
 
         foreach (var candidate in candidates)
         {
-            if (File.Exists(candidate))
+            if (File.Exists(candidate) && VerifyFpcalcHash(candidate))
             {
                 return candidate;
             }
         }
 
-        var pathEnv = Environment.GetEnvironmentVariable("PATH");
-        if (!string.IsNullOrWhiteSpace(pathEnv))
+        return null;
+    }
+
+    private static bool VerifyFpcalcHash(string path)
+    {
+        try
         {
-            foreach (var dir in pathEnv.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+            var info = new FileInfo(path);
+            if (!info.Exists || info.Length <= 0)
+                return false;
+
+            var fullPath = info.FullName;
+            var ticks = info.LastWriteTimeUtc.Ticks;
+
+            lock (VerifyLock)
             {
-                try
+                if (_verifiedCache is { } cached &&
+                    string.Equals(cached.Path, fullPath, StringComparison.OrdinalIgnoreCase) &&
+                    cached.Length == info.Length &&
+                    cached.LastWriteTicks == ticks)
                 {
-                    var fullPath = Path.Combine(dir.Trim(), "fpcalc.exe");
-                    if (File.Exists(fullPath))
-                    {
-                        return fullPath;
-                    }
-                }
-                catch
-                {
-                    // Skip malformed PATH entries.
+                    return cached.IsValid;
                 }
             }
-        }
 
-        return null;
+            using var stream = File.OpenRead(fullPath);
+            var actualHash = Convert.ToHexString(SHA256.HashData(stream));
+            var isValid = string.Equals(actualHash, ExpectedFpcalcSha256, StringComparison.OrdinalIgnoreCase);
+
+            lock (VerifyLock)
+            {
+                _verifiedCache = (fullPath, info.Length, ticks, isValid);
+            }
+
+            return isValid;
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     private static void TryKillProcess(Process? process)

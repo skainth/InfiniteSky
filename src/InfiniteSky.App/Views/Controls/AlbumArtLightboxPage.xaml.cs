@@ -1,4 +1,5 @@
 using InfiniteSky.Core.Models;
+using InfiniteSky.Core.Services.Security;
 
 namespace InfiniteSky.App.Views.Controls;
 
@@ -137,13 +138,13 @@ public partial class AlbumArtLightboxPage : ContentPage
             {
                 DisplayImageSource = ImageSource.FromStream(() => new MemoryStream(bytes));
             }
-            else if (!string.IsNullOrWhiteSpace(candidate.ImageUrl))
+            else if (UrlSecurityHelper.IsSafeHttpsUrl(candidate.ImageUrl, out var safeImgUri) && safeImgUri != null)
             {
-                DisplayImageSource = ImageSource.FromUri(new Uri(candidate.ImageUrl));
+                DisplayImageSource = ImageSource.FromUri(safeImgUri);
             }
-            else if (!string.IsNullOrWhiteSpace(candidate.ThumbnailUrl))
+            else if (UrlSecurityHelper.IsSafeHttpsUrl(candidate.ThumbnailUrl, out var safeThumbUri) && safeThumbUri != null)
             {
-                DisplayImageSource = ImageSource.FromUri(new Uri(candidate.ThumbnailUrl));
+                DisplayImageSource = ImageSource.FromUri(safeThumbUri);
             }
         }
     }

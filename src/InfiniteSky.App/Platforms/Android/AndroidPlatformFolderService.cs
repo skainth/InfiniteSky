@@ -4,6 +4,7 @@ using Android.OS;
 using Android.Provider;
 using CommunityToolkit.Maui.Storage;
 using InfiniteSky.Core.Interfaces;
+using InfiniteSky.Core.Services.Security;
 using AndroidApp = Android.App.Application;
 using AndroidEnv = Android.OS.Environment;
 using AndroidUri = Android.Net.Uri;
@@ -12,6 +13,8 @@ namespace InfiniteSky.App.Platforms.Android;
 
 public class AndroidPlatformFolderService : IPlatformFolderService
 {
+    private const long MaxClipboardImageBytes = 25L * 1024 * 1024;
+
     public bool IsAndroid => true;
     public bool IsWindows => false;
 
@@ -324,7 +327,12 @@ public class AndroidPlatformFolderService : IPlatformFolderService
     }
 
     public Task OpenUrlAsync(string url)
-        => Launcher.Default.OpenAsync(url);
+    {
+        if (!UrlSecurityHelper.IsSafeHttpsUrl(url, out var safeUri) || safeUri == null)
+            return Task.CompletedTask;
+
+        return Launcher.Default.OpenAsync(safeUri);
+    }
 
     public async Task<FileDeleteResult> DeleteFileAsync(string filePath, CancellationToken ct = default)
     {
@@ -428,7 +436,24 @@ public class AndroidPlatformFolderService : IPlatformFolderService
                         continue;
 
                     using var ms = new MemoryStream();
-                    await input.CopyToAsync(ms, ct);
+                    var buffer = new byte[81920];
+                    long totalRead = 0;
+                    int read;
+                    var exceeded = false;
+                    while ((read = await input.ReadAsync(buffer, ct)) > 0)
+                    {
+                        totalRead += read;
+                        if (totalRead > MaxClipboardImageBytes)
+                        {
+                            exceeded = true;
+                            break;
+                        }
+                        ms.Write(buffer, 0, read);
+                    }
+
+                    if (exceeded)
+                        continue;
+
                     var data = ms.ToArray();
                     if (data.Length > 0)
                         return data;

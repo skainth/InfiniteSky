@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 
 namespace InfiniteSky.App.WinUI;
@@ -22,8 +23,8 @@ public static class Program
         var mutex = new Mutex(initiallyOwned: true, name: SingleInstanceMutexName, out bool createdNew);
         if (!createdNew)
         {
-            // Second instance: allow the running instance to take foreground focus and signal it.
-            AllowSetForegroundWindow(ASFW_ANY);
+            // Second instance: allow the existing running process to take foreground focus and signal it.
+            AllowExistingInstanceForeground();
             SignalExistingInstance();
             mutex.Dispose();
             return;
@@ -60,6 +61,44 @@ public static class Program
             try { _singleInstanceMutex?.ReleaseMutex(); } catch { }
             try { _singleInstanceMutex?.Dispose(); } catch { }
             _singleInstanceMutex = null;
+        }
+    }
+
+    private static void AllowExistingInstanceForeground()
+    {
+        try
+        {
+            using var current = Process.GetCurrentProcess();
+            var candidates = Process.GetProcessesByName(current.ProcessName);
+            var granted = false;
+            try
+            {
+                foreach (var proc in candidates)
+                {
+                    if (proc.Id != current.Id && proc.SessionId == current.SessionId)
+                    {
+                        AllowSetForegroundWindow((uint)proc.Id);
+                        granted = true;
+                        break;
+                    }
+                }
+            }
+            finally
+            {
+                foreach (var proc in candidates)
+                {
+                    proc.Dispose();
+                }
+            }
+
+            if (!granted)
+            {
+                AllowSetForegroundWindow(ASFW_ANY);
+            }
+        }
+        catch
+        {
+            AllowSetForegroundWindow(ASFW_ANY);
         }
     }
 

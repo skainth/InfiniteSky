@@ -109,8 +109,8 @@ public partial class SourcesInspectorViewModel : ObservableObject
     public const int SyncSliderMaxMs = 3000;
     public const int SyncSliderTickMs = 500;
 
-    private static readonly Regex OffsetHeaderRegex = new(@"^\s*\[offset\s*:\s*[+-]?\d+\s*\]", RegexOptions.IgnoreCase | RegexOptions.Multiline | RegexOptions.Compiled);
-    private static readonly Regex LrcTagRegex = new(@"\[\d{1,2}:\d{2}(?:\.\d{1,3})?\]", RegexOptions.Compiled);
+    private static readonly Regex OffsetHeaderRegex = new(@"^\s*\[offset\s*:\s*[+-]?\d+\s*\]", RegexOptions.IgnoreCase | RegexOptions.Multiline | RegexOptions.Compiled, TimeSpan.FromMilliseconds(500));
+    private static readonly Regex LrcTagRegex = new(@"\[\d{1,2}:\d{2}(?:\.\d{1,3})?\]", RegexOptions.Compiled, TimeSpan.FromMilliseconds(500));
 
     private readonly IFingerprintService _fingerprintService;
     private readonly IMetadataAggregator _metadataAggregator;

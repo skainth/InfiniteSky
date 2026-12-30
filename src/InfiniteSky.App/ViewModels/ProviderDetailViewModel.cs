@@ -2,6 +2,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using InfiniteSky.Core.Interfaces;
 using InfiniteSky.Core.Models;
+using InfiniteSky.Core.Services.Security;
 
 namespace InfiniteSky.App.ViewModels;
 
@@ -285,7 +286,7 @@ public partial class ProviderDetailViewModel : ObservableObject, IQueryAttributa
                 : ProviderConnectionStatus.KeyInvalid;
             await _settingsService.SaveAsync(_settings);
             ConnectionStatus = _provider.Status;
-            StatusDetailText = $"⚠ Couldn't verify connection: {ex.Message}";
+            StatusDetailText = $"⚠ Couldn't verify connection: {ErrorSanitizer.SanitizeMessage(ex.Message)}";
         }
         finally
         {
