@@ -123,6 +123,15 @@ public sealed class MetadataAggregatorService : IMetadataAggregator
             .ConfigureAwait(false);
     }
 
+    public async Task<IReadOnlyList<string>> GetActiveSearchProvidersAsync(CancellationToken ct = default)
+    {
+        var (enabledProviders, _, _) = await ResolveActiveProvidersAsync(ct).ConfigureAwait(false);
+        return enabledProviders
+            .Where(p => !string.Equals(p.ProviderId, "acoustid", StringComparison.OrdinalIgnoreCase))
+            .Select(p => p.DisplayName)
+            .ToList();
+    }
+
     public async Task<TrackMatchCandidate> EnrichCandidateAsync(
         TrackMatchCandidate candidate,
         CancellationToken ct = default)

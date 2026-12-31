@@ -101,7 +101,7 @@ public partial class TrackIdentificationViewModel : ObservableObject, IQueryAttr
     [ObservableProperty] private bool _isStateC;
 
     [ObservableProperty] private string _progressTitle = "Generating audio fingerprint…";
-    [ObservableProperty] private string _progressSubtitle = "Querying AcoustID & MusicBrainz";
+    [ObservableProperty] private string _progressSubtitle = "Querying AcoustID & online sources";
     [ObservableProperty] private string _acoustIdNotice = string.Empty;
     [ObservableProperty] private bool _hasAcoustIdNotice;
     [ObservableProperty] private string _matchedViaSummary = string.Empty;
@@ -113,6 +113,7 @@ public partial class TrackIdentificationViewModel : ObservableObject, IQueryAttr
     [ObservableProperty] private string _manualAlbum = string.Empty;
     [ObservableProperty] private bool _isSearchingManual;
     [ObservableProperty] private string _manualSearchStatus = string.Empty;
+    [ObservableProperty] private string _activeSearchSourcesSummary = string.Empty;
     [ObservableProperty] private bool _isEnrichingCandidate;
     [ObservableProperty] private string _errorBannerText = string.Empty;
     [ObservableProperty] private bool _hasErrorBanner;
@@ -315,14 +316,31 @@ public partial class TrackIdentificationViewModel : ObservableObject, IQueryAttr
         }
 
         IsSearchingManual = true;
-        ManualSearchStatus = "Searching…";
+        ManualSearchStatus = "Searching online sources…";
         try
         {
+            var activeProviders = await _metadataAggregator.GetActiveSearchProvidersAsync();
+            var searchingLabel = activeProviders.Count > 0
+                ? string.Join(", ", activeProviders)
+                : "online sources";
+            ActiveSearchSourcesSummary = activeProviders.Count > 0
+                ? $"Sources: {searchingLabel}"
+                : "No online metadata sources enabled (check Sources & API Keys).";
+            ManualSearchStatus = $"Searching {searchingLabel}…";
+
             var result = await _metadataAggregator.SearchByTagsAsync(
                 string.IsNullOrWhiteSpace(ManualTitle) ? null : ManualTitle.Trim(),
                 string.IsNullOrWhiteSpace(ManualArtist) ? null : ManualArtist.Trim(),
                 string.IsNullOrWhiteSpace(ManualAlbum) ? null : ManualAlbum.Trim(),
                 _localDurationSeconds);
+
+            var sourcesLabel = result.QueriedProviders.Count > 0
+                ? string.Join(", ", result.QueriedProviders)
+                : "configured sources";
+            if (result.QueriedProviders.Count > 0)
+            {
+                ActiveSearchSourcesSummary = $"Sources: {sourcesLabel}";
+            }
 
             if (result.Candidates.Count > 0)
             {
@@ -336,7 +354,7 @@ public partial class TrackIdentificationViewModel : ObservableObject, IQueryAttr
             }
             else
             {
-                ManualSearchStatus = "No matches found. Try simplifying the title or artist.";
+                ManualSearchStatus = $"No matches found across {sourcesLabel}. Try simplifying the title or artist.";
             }
         }
         catch (Exception ex)
@@ -421,10 +439,29 @@ public partial class TrackIdentificationViewModel : ObservableObject, IQueryAttr
         return Shell.Current.GoToAsync("..");
     }
 
+    private async Task RefreshActiveSearchSourcesAsync(CancellationToken ct = default)
+    {
+        try
+        {
+            var providers = await _metadataAggregator.GetActiveSearchProvidersAsync(ct);
+            ActiveSearchSourcesSummary = providers.Count > 0
+                ? $"Sources: {string.Join(", ", providers)}"
+                : "No online metadata sources enabled (check Sources & API Keys).";
+        }
+        catch
+        {
+            ActiveSearchSourcesSummary = string.Empty;
+        }
+    }
+
     private void SetState(bool stateA, bool stateB, bool stateC)
     {
         IsStateA = stateA;
         IsStateB = stateB;
         IsStateC = stateC;
+        if (stateC)
+        {
+            _ = RefreshActiveSearchSourcesAsync();
+        }
     }
 }

@@ -46,6 +46,8 @@ public interface IMetadataAggregator
         CancellationToken ct = default);
 
     Task<TrackMatchCandidate> EnrichCandidateAsync(TrackMatchCandidate candidate, CancellationToken ct = default);
+
+    Task<IReadOnlyList<string>> GetActiveSearchProvidersAsync(CancellationToken ct = default);
 }
 
 public class LyricsQuery

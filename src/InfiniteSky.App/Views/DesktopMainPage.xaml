@@ -1370,11 +1370,16 @@
                                     Stroke="{AppThemeBinding Light={StaticResource BorderLight}, Dark={StaticResource BorderDark}}"
                                     StrokeThickness="1" StrokeShape="RoundRectangle 8" Padding="9">
                                 <VerticalStackLayout Spacing="6">
-                                    <Label Text="Manual Search (MusicBrainz)" FontSize="11.5" FontAttributes="Bold" />
+                                    <Label Text="Manual Search" FontSize="11.5" FontAttributes="Bold" />
                                     <Entry Style="{StaticResource WorkbenchInput}" Text="{Binding ManualMatchTitle}" Placeholder="Title" />
                                     <Entry Style="{StaticResource WorkbenchInput}" Text="{Binding ManualMatchArtist}" Placeholder="Artist (optional)" />
                                     <Entry Style="{StaticResource WorkbenchInput}" Text="{Binding ManualMatchAlbum}" Placeholder="Album (optional)" />
-                                    <Button Text="Query Online" HorizontalOptions="End" FontSize="11.5" Padding="10,4" MinimumHeightRequest="26"
+                                    <Label Text="{Binding ActiveSearchSourcesSummary}"
+                                           IsVisible="{Binding ActiveSearchSourcesSummary, Converter={StaticResource StrNotEmpty}}"
+                                           FontSize="10.5"
+                                           LineBreakMode="WordWrap"
+                                           TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                                    <Button Text="Search Online" HorizontalOptions="End" FontSize="11.5" Padding="10,4" MinimumHeightRequest="26"
                                             Command="{Binding SubmitManualMatchCommand}" />
                                 </VerticalStackLayout>
                             </Border>

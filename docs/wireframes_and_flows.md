@@ -134,7 +134,7 @@ flowchart LR
 |  File: track_01_unknown.flac             |
 |                                          |
 |  ( ⟳ ) Generating audio fingerprint...   |
-|        Querying AcoustID & MusicBrainz   |
+|        Querying AcoustID & online sources|
 |                                          |
 |  [ Skip to Manual Search ]               |
 +------------------------------------------+
@@ -176,6 +176,7 @@ flowchart LR
 |  Title:  [ Under Pressure              ] |
 |  Artist: [ Queen                       ] |
 |  Album:  [ Hot Space (optional)        ] |
+|  Sources: MusicBrainz, Deezer, iTunes    |
 |                                          |
 |            [ Search Online ]             |
 +------------------------------------------+

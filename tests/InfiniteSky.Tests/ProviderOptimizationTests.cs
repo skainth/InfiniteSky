@@ -113,6 +113,44 @@ public sealed class ProviderOptimizationTests
     }
 
     [Fact]
+    public async Task MetadataAggregator_GetActiveSearchProviders_RespectsPriorityExcludesAcoustIdDisabledAndMissingKey()
+    {
+        var acoustId = new FakeMetadataProvider("acoustid", "AcoustID");
+        var mb = new FakeMetadataProvider("musicbrainz", "MusicBrainz");
+        var deezer = new FakeMetadataProvider("deezer", "Deezer");
+        var itunes = new FakeMetadataProvider("itunes", "iTunes");
+        var discogs = new FakeMetadataProvider("discogs", "Discogs");
+        var lastfm = new FakeMetadataProvider("lastfm", "Last.fm");
+
+        var keyStore = new FakeSecureKeyStore();
+        await keyStore.SetKeyAsync("acoustid", "acoust-key");
+        await keyStore.SetKeyAsync("discogs", "discogs-token");
+        // Intentionally omit lastfm key even though it is enabled
+
+        var settings = new FakeSettingsService(new AppSettings
+        {
+            Providers = new List<ProviderConfig>
+            {
+                new() { Id = "acoustid", Category = ProviderCategory.Fingerprinting, IsEnabled = true, Priority = 1 },
+                new() { Id = "musicbrainz", Category = ProviderCategory.Metadata, IsEnabled = true, Priority = 3 },
+                new() { Id = "deezer", Category = ProviderCategory.AlbumArt, IsEnabled = true, Priority = 1 },
+                new() { Id = "itunes", Category = ProviderCategory.AlbumArt, IsEnabled = false, Priority = 2 },
+                new() { Id = "discogs", Category = ProviderCategory.Metadata, IsEnabled = true, Priority = 2 },
+                new() { Id = "lastfm", Category = ProviderCategory.Metadata, IsEnabled = true, Priority = 4 }
+            }
+        });
+
+        var aggregator = new MetadataAggregatorService(
+            new IMetadataProvider[] { acoustId, mb, deezer, itunes, discogs, lastfm },
+            keyStore,
+            settings);
+
+        var active = await aggregator.GetActiveSearchProvidersAsync();
+
+        Assert.Equal(new[] { "Deezer", "Discogs", "MusicBrainz" }, active);
+    }
+
+    [Fact]
     public async Task LyricsAggregator_ContinuesToNormalizedFallbackWhenAttempt1OnlyReturnsPartial()
     {
         var tempDb = Path.Combine(Path.GetTempPath(), $"infinitesky_test_{Guid.NewGuid():N}.db3");

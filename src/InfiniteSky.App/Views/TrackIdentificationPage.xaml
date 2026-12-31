@@ -180,6 +180,12 @@
                 <Label Text="Album (optional)" FontAttributes="Bold" FontSize="13" />
                 <Entry Text="{Binding ManualAlbum}" Placeholder="Album name" MaximumWidthRequest="480" />
 
+                <Label Text="{Binding ActiveSearchSourcesSummary}"
+                       IsVisible="{Binding ActiveSearchSourcesSummary, Converter={StaticResource StrNotEmpty}}"
+                       FontSize="11.5"
+                       LineBreakMode="WordWrap"
+                       TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+
                 <ActivityIndicator IsRunning="{Binding IsSearchingManual}" IsVisible="{Binding IsSearchingManual}" HorizontalOptions="Start" />
 
                 <FlexLayout Wrap="Wrap" JustifyContent="Start" AlignItems="Center" Margin="0,8,0,0">

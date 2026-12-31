@@ -202,6 +202,30 @@ public partial class SourcesInspectorViewModel : ObservableObject
     [ObservableProperty] private string _manualMatchArtist = string.Empty;
     [ObservableProperty] private string _manualMatchAlbum = string.Empty;
     [ObservableProperty] private bool _isManualMatchShowing;
+    [ObservableProperty] private string _activeSearchSourcesSummary = string.Empty;
+
+    partial void OnIsManualMatchOpenChanged(bool value)
+    {
+        if (value)
+        {
+            _ = RefreshActiveSearchSourcesAsync();
+        }
+    }
+
+    private async Task RefreshActiveSearchSourcesAsync()
+    {
+        try
+        {
+            var providers = await _metadataAggregator.GetActiveSearchProvidersAsync();
+            ActiveSearchSourcesSummary = providers.Count > 0
+                ? $"Sources: {string.Join(", ", providers)}"
+                : "No online metadata sources enabled (check Sources & API Keys).";
+        }
+        catch
+        {
+            ActiveSearchSourcesSummary = string.Empty;
+        }
+    }
 
     // ==================== LYRICS TAB (Sub-modes: 0=Results, 1=Edit, 2=Sync) ====================
     [ObservableProperty]
@@ -774,6 +798,18 @@ public partial class SourcesInspectorViewModel : ObservableObject
 
         try
         {
+            var activeProviders = await _metadataAggregator.GetActiveSearchProvidersAsync(ct);
+            if (ct.IsCancellationRequested || !string.Equals(_editVm.FilePath, targetPath, StringComparison.OrdinalIgnoreCase))
+                return;
+
+            var searchingLabel = activeProviders.Count > 0
+                ? string.Join(", ", activeProviders)
+                : "online sources";
+            ActiveSearchSourcesSummary = activeProviders.Count > 0
+                ? $"Sources: {searchingLabel}"
+                : "No online metadata sources enabled (check Sources & API Keys).";
+            MatchStageText = $"Searching {searchingLabel} for \"{ManualMatchTitle.Trim()}\"…";
+
             var searchResult = await _metadataAggregator.SearchByTagsAsync(
                 ManualMatchTitle.Trim(),
                 string.IsNullOrWhiteSpace(ManualMatchArtist) ? null : ManualMatchArtist.Trim(),
@@ -784,12 +820,20 @@ public partial class SourcesInspectorViewModel : ObservableObject
             if (ct.IsCancellationRequested || !string.Equals(_editVm.FilePath, targetPath, StringComparison.OrdinalIgnoreCase))
                 return;
 
+            var sourcesLabel = searchResult.QueriedProviders.Count > 0
+                ? string.Join(", ", searchResult.QueriedProviders)
+                : "configured sources";
+            if (searchResult.QueriedProviders.Count > 0)
+            {
+                ActiveSearchSourcesSummary = $"Sources: {sourcesLabel}";
+            }
+
             PopulateMatchCandidates(searchResult.Candidates, _editVm.OriginalDurationSeconds);
             IsManualMatchShowing = true;
             if (searchResult.Candidates.Count == 0)
             {
                 HasMatchNotice = true;
-                MatchNoticeText = "No matches found for that query. Try shortening the title or omitting album.";
+                MatchNoticeText = $"No matches found across {sourcesLabel}. Try shortening the title or omitting album.";
             }
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)

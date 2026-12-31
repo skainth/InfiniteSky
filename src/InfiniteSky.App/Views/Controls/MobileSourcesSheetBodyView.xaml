@@ -34,7 +34,12 @@
                         <Entry Text="{Binding ManualMatchTitle}" Placeholder="Title" FontSize="12" />
                         <Entry Text="{Binding ManualMatchArtist}" Placeholder="Artist" FontSize="12" />
                         <Entry Text="{Binding ManualMatchAlbum}" Placeholder="Album (optional)" FontSize="12" />
-                        <Button Text="Search MusicBrainz" FontSize="12" Padding="10,5" Command="{Binding SubmitManualMatchCommand}" />
+                        <Label Text="{Binding ActiveSearchSourcesSummary}"
+                               IsVisible="{Binding ActiveSearchSourcesSummary, Converter={StaticResource StrNotEmpty}}"
+                               FontSize="10.5"
+                               LineBreakMode="WordWrap"
+                               TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                        <Button Text="Search Online" FontSize="12" Padding="10,5" Command="{Binding SubmitManualMatchCommand}" />
                     </VerticalStackLayout>
                 </Border>
 
