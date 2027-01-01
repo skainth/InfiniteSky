@@ -184,7 +184,7 @@ flowchart LR
 
 ### 4.2 Always-Visible Editor
 - **Sticky Audio Mini-Player:** Pinned at the top of the Editor on Desktop (and docked above the Save bar on Android). Controls: **`-5s`**, **`Play / Pause`** (`Space` when not typing), **`+5s`**, interactive seek scrubber, and monospace `elapsed / total` readout.
-- **Track Header Bar:** Current artwork thumbnail (clickable to open Lightbox), track title & filename, primary **`🔍 Search`** CTA (accent fill), **`ℹ Details`** toggle (expands inline FR-7 File Info & Audio Tech Specs), and **`⚙`** Settings/Sources trigger.
+- **Track Header Bar:** Current artwork thumbnail (clickable to open Lightbox), track title (with optional `Unsaved` pill), a second row containing the tappable spectrum cutoff pill (`✓`/`⚠`/`✕` + `<cutoff> kHz`, no `PASS`/`FAIL` label or dot, opens inline FR-7 details) before the middle-truncated (`MiddleTruncation`) filename, primary **`🔍 Search`** CTA (accent fill), and an icon-less fixed-width (`74 px`) **`Details`** toggle (expands inline FR-7 File Info & Audio Tech Specs without shifting the `Search` button), plus the **`⚙`** Settings/Sources trigger.
 - **Form Fields (All 10 `FR-3` Fields):**
   - **Essential Group (always visible):** `Title`, `Artists`, `Album`, and a single 2-column **`Year` + `Genre`** row on both Desktop (`130 px` Year | `*` Genre) and Android (`Auto` with compact `76 dp` 4-digit `YYYY` Year input + optional `↺` revert | `*` Genre, with full-width Year validation error and Genre autocomplete dropdown rendered beneath the row to save vertical space on phone screens).
   - **Credits & More (expanded by default, collapsible):** `Album Artist`, `Track`, `Lyricist`, `Composer`, `Comments`.

@@ -640,11 +640,18 @@
                             </Grid>
                         </Border>
 
-                        <!-- Title + Unsaved Pill + Filename -->
-                        <VerticalStackLayout Grid.Column="1" Spacing="1" VerticalOptions="Center">
-                            <HorizontalStackLayout Spacing="6">
-                                <Label Text="{Binding TitleText, TargetNullValue='Select a track'}" FontSize="14" FontAttributes="Bold" LineBreakMode="TailTruncation" />
-                                <Border IsVisible="{Binding HasQualityResult}"
+                        <!-- Title + Unsaved Pill + Spectrum Pill & Filename -->
+                        <VerticalStackLayout Grid.Column="1" Spacing="2" VerticalOptions="Center">
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                                <Label Grid.Column="0" Text="{Binding TitleText, TargetNullValue='Select a track'}" FontSize="14" FontAttributes="Bold" LineBreakMode="TailTruncation" VerticalOptions="Center" />
+                                <Border Grid.Column="1" IsVisible="{Binding HasUnsavedChanges}" StrokeShape="RoundRectangle 4" StrokeThickness="0"
+                                        BackgroundColor="{AppThemeBinding Light={StaticResource WarningSoftLight}, Dark={StaticResource WarningSoftDark}}" Padding="6,1" VerticalOptions="Center">
+                                    <Label Text="Unsaved" FontSize="10" FontAttributes="Bold"
+                                           TextColor="{AppThemeBinding Light={StaticResource WarningAmber}, Dark={StaticResource WarningAmberDark}}" />
+                                </Border>
+                            </Grid>
+                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
+                                <Border Grid.Column="0" IsVisible="{Binding HasQualityResult}"
                                         StrokeShape="RoundRectangle 10"
                                         StrokeThickness="1"
                                         Stroke="{Binding QualityStatus, Converter={StaticResource QualityColor}, ConverterParameter=badgeBorder}"
@@ -661,14 +668,9 @@
                                            FontAttributes="Bold"
                                            TextColor="{Binding QualityStatus, Converter={StaticResource QualityColor}, ConverterParameter=badgeText}" />
                                 </Border>
-                                <Border IsVisible="{Binding HasUnsavedChanges}" StrokeShape="RoundRectangle 4" StrokeThickness="0"
-                                        BackgroundColor="{AppThemeBinding Light={StaticResource WarningSoftLight}, Dark={StaticResource WarningSoftDark}}" Padding="6,1" VerticalOptions="Center">
-                                    <Label Text="Unsaved" FontSize="10" FontAttributes="Bold"
-                                           TextColor="{AppThemeBinding Light={StaticResource WarningAmber}, Dark={StaticResource WarningAmberDark}}" />
-                                </Border>
-                            </HorizontalStackLayout>
-                            <Label Text="{Binding FileNameDisplay}" FontSize="11" FontFamily="Consolas" LineBreakMode="TailTruncation"
-                                   TextColor="{AppThemeBinding Light={StaticResource TextDimLight}, Dark={StaticResource TextDimDark}}" />
+                                <Label Grid.Column="1" Text="{Binding FileNameDisplay}" FontSize="11" FontFamily="Consolas" LineBreakMode="MiddleTruncation" VerticalOptions="Center"
+                                       TextColor="{AppThemeBinding Light={StaticResource TextDimLight}, Dark={StaticResource TextDimDark}}" />
+                            </Grid>
                         </VerticalStackLayout>
 
                         <!-- Header Actions: Primary Search + File Details Toggle -->
@@ -676,7 +678,7 @@
                             <controls:DuotoneButton Icon="Search" IconSize="13.5" Text="Search" Variant="Primary" FontSize="12" ButtonPadding="12,5" MinimumHeightRequest="30"
                                                     IsEnabled="{Binding FilePath, Converter={StaticResource StrNotEmpty}}"
                                                     Command="{Binding ReSearchCommand}" />
-                            <controls:DuotoneButton Icon="Info" IconSize="13.5" Text="Details" Variant="Secondary" FontSize="11.5" ButtonPadding="9,5" MinimumHeightRequest="30"
+                            <controls:DuotoneButton Text="Details" Variant="Secondary" FontSize="11.5" ButtonPadding="9,5" WidthRequest="74" MinimumHeightRequest="30"
                                                     IsEnabled="{Binding FilePath, Converter={StaticResource StrNotEmpty}}"
                                                     Command="{Binding ToggleTechDetailsCommand}">
                                 <controls:DuotoneButton.Triggers>
@@ -1353,15 +1355,11 @@
                     <ScrollView Grid.Row="1" IsVisible="{Binding IsMatchTabActive}">
                         <VerticalStackLayout Padding="10" Spacing="10">
                             <!-- Top Action Bar -->
-                            <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="6">
+                            <Grid ColumnDefinitions="Auto,Auto,*" ColumnSpacing="6">
                                 <controls:DuotoneButton Grid.Column="0" Icon="Fingerprint" IconSize="13.5" Text="{Binding MatchSearchButtonText}" Variant="Primary" FontSize="11.5" ButtonPadding="9,4" MinimumHeightRequest="28"
                                                         Command="{Binding RunUnifiedSearchCommand}" />
                                 <Button Grid.Column="1" Text="Manual" FontSize="11.5" Padding="8,4" MinimumHeightRequest="28"
                                         Style="{StaticResource SecondaryButton}" Command="{Binding ToggleManualMatchCommand}" />
-                                <Button Grid.Column="3" FontSize="11" FontFamily="Consolas" Padding="8,3" MinimumHeightRequest="26"
-                                        Style="{StaticResource SecondaryButton}"
-                                        Command="{Binding ToggleAuditionCommand}"
-                                        Text="{Binding AuditionTimeText}" />
                             </Grid>
 
                             <!-- Collapsible Inline Manual Search -->

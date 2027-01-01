@@ -838,7 +838,7 @@ public partial class EditMetadataViewModel : ObservableObject, IQueryAttributabl
 
         QualityBadgeText = $"{icon} {label}";
         QualityCompactBadgeText = $"{icon}{q.CutoffKhz:F1}k";
-        QualityHeaderPillText = $"{icon} {label} · {q.CutoffKhz:F1} kHz";
+        QualityHeaderPillText = $"{icon} {q.CutoffKhz:F1} kHz";
         QualityVerdictTitle = verdict;
         UpdateMobileSummaryDisplays();
 
