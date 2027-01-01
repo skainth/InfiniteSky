@@ -19,13 +19,11 @@
         <!-- TAB 0: MATCH -->
         <ScrollView IsVisible="{Binding IsMatchTabActive}">
             <VerticalStackLayout Spacing="8">
-                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
-                    <controls:DuotoneButton Grid.Column="0" Icon="Fingerprint" IconSize="14" Text="{Binding MatchSearchButtonText}" Variant="Primary" FontSize="12" ButtonPadding="10,6"
+                <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                    <controls:DuotoneButton Grid.Column="0" Icon="Fingerprint" IconSize="14" Text="{Binding MatchSearchButtonText}" Variant="Primary" FontSize="12" ButtonPadding="12,6" HorizontalOptions="Fill"
                                             Command="{Binding RunUnifiedSearchCommand}" />
-                    <Button Grid.Column="1" Text="Manual" FontSize="11" Padding="8,6" Style="{StaticResource SecondaryButton}"
+                    <Button Grid.Column="1" Text="Manual" FontSize="12" Padding="12,6" Style="{StaticResource SecondaryButton}" HorizontalOptions="Fill"
                             Command="{Binding ToggleManualMatchCommand}" />
-                    <Button Grid.Column="2" Text="{Binding AuditionPlayGlyph}" WidthRequest="34" Padding="0" Style="{StaticResource SecondaryButton}"
-                            Command="{Binding ToggleAuditionCommand}" />
                 </Grid>
 
                 <!-- Collapsible Manual Search -->

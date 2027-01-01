@@ -132,7 +132,9 @@
                                          BackgroundColor="{AppThemeBinding Light={StaticResource CardLight}, Dark={StaticResource CardDark}}">
 
                         <!-- 1. IMMERSIVE 70%-WIDTH BLURRED-BACKDROP ART BANNER (No Find Art button) -->
-                        <Grid x:Name="HeroArtBannerGrid">
+                        <Grid x:Name="HeroArtBannerGrid"
+                              HeightRequest="280"
+                              IsClippedToBounds="True">
                             <Grid.Background>
                                 <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
                                     <GradientStop Color="#0F2C33" Offset="0.0" />
@@ -159,7 +161,7 @@
 
                             <!-- Crisp centered 70%-width proportional square cover -->
                             <Border x:Name="HeroArtFrame"
-                                    Margin="0,8"
+                                    Margin="0,10"
                                     WidthRequest="260"
                                     HeightRequest="260"
                                     StrokeShape="RoundRectangle 12"

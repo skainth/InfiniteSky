@@ -43,6 +43,7 @@ public partial class EditMetadataPage : ContentPage
                 var initialArtSize = Math.Clamp(Math.Round(dpWidth * 0.70), 180, 340);
                 HeroArtFrame.WidthRequest = initialArtSize;
                 HeroArtFrame.HeightRequest = initialArtSize;
+                HeroArtBannerGrid.HeightRequest = initialArtSize + 20;
             }
         }
         catch
@@ -141,6 +142,7 @@ public partial class EditMetadataPage : ContentPage
             {
                 HeroArtFrame.WidthRequest = artSize;
                 HeroArtFrame.HeightRequest = artSize;
+                HeroArtBannerGrid.HeightRequest = artSize + 20;
             }
         }
         if (height > 0 && Math.Abs(_lastAllocatedHeight - height) > 0.5)
