@@ -14,6 +14,21 @@
             <conv:InverseBoolConverter x:Key="InvBool" />
             <conv:StringNotEmptyConverter x:Key="StrNotEmpty" />
             <conv:QualityStatusColorConverter x:Key="QualityColor" />
+
+            <Style x:Key="Mock2RevertButton" TargetType="Button">
+                <Setter Property="WidthRequest" Value="24" />
+                <Setter Property="HeightRequest" Value="24" />
+                <Setter Property="MinimumWidthRequest" Value="24" />
+                <Setter Property="MinimumHeightRequest" Value="24" />
+                <Setter Property="Padding" Value="0" />
+                <Setter Property="CornerRadius" Value="6" />
+                <Setter Property="FontSize" Value="12" />
+                <Setter Property="FontAttributes" Value="Bold" />
+                <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource CardLight}, Dark={StaticResource CardDark}}" />
+                <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+                <Setter Property="BorderColor" Value="{AppThemeBinding Light={StaticResource AccentBorderLight}, Dark={StaticResource AccentBorderDark}}" />
+                <Setter Property="BorderWidth" Value="1" />
+            </Style>
         </ResourceDictionary>
     </ContentPage.Resources>
 
@@ -325,51 +340,53 @@
                             <Label Text="{Binding ReadOnlyWarningText}" FontSize="11.5" FontAttributes="Bold" TextColor="#92400E" />
                         </Border>
 
-                        <!-- 3. UNIFIED INLINE-LABEL POWER EDITOR (Exact Rows 1-8, 86dp Left Labels, No Collapsible Credits) -->
+                        <!-- 3. MOCK 2: MATERIAL 3 OUTLINED TEXT INPUT FIELDS (Exact Rows 1-9 Order, Zero Placeholders) -->
+                        <VerticalStackLayout Padding="10,8,10,10" Spacing="9">
 
-                        <!-- Row 1: Title -->
-                        <Grid ColumnDefinitions="3,86,*,Auto" ColumnSpacing="4" MinimumHeightRequest="40" Padding="0,2,8,2">
-                            <Grid.Triggers>
-                                <DataTrigger TargetType="Grid" Binding="{Binding IsTitleChanged}" Value="True">
-                                    <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource PrimaryContainerLight}, Dark={StaticResource PrimaryContainerDark}}" />
-                                </DataTrigger>
-                            </Grid.Triggers>
-                            <BoxView Grid.Column="0" WidthRequest="3" IsVisible="{Binding IsTitleChanged}"
-                                     Color="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
-                            <Label Grid.Column="1" Text="Title" Margin="8,0,0,0" FontSize="11.5" FontAttributes="Bold"
-                                   VerticalTextAlignment="Center" LineBreakMode="NoWrap"
-                                   TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
-                            <Entry Grid.Column="2" StyleId="BorderlessInline" Text="{Binding TitleText}" Placeholder="Track title"
-                                   FontSize="13.5" FontAttributes="Bold" BackgroundColor="Transparent" VerticalOptions="Center" />
-                            <Button Grid.Column="3" Text="↺" WidthRequest="28" HeightRequest="28" MinimumHeightRequest="28" Padding="0" FontSize="12"
-                                    Style="{StaticResource SubtleButton}" VerticalOptions="Center"
-                                    IsVisible="{Binding IsTitleChanged}"
-                                    Command="{Binding RevertFieldCommand}" CommandParameter="Title" />
-                        </Grid>
-                        <BoxView HeightRequest="1" Color="{AppThemeBinding Light={StaticResource BorderLight}, Dark={StaticResource BorderDark}}" />
+                            <!-- Row 1: Title -->
+                            <Grid>
+                                <controls:OutlinedTextFieldView Label="Title"
+                                                                Text="{Binding TitleText, Mode=TwoWay}"
+                                                                FontSize="13.5"
+                                                                IsBold="True"
+                                                                IsModified="{Binding IsTitleChanged}"
+                                                                HasTrailingAction="{Binding IsTitleChanged}" />
+                                <Button Text="↺"
+                                        Style="{StaticResource Mock2RevertButton}"
+                                        HorizontalOptions="End"
+                                        VerticalOptions="Center"
+                                        Margin="0,5,7,0"
+                                        IsVisible="{Binding IsTitleChanged}"
+                                        Command="{Binding RevertFieldCommand}"
+                                        CommandParameter="Title" />
+                            </Grid>
 
-                        <!-- Row 2: Artists -->
-                        <Grid ColumnDefinitions="3,86,*,Auto" ColumnSpacing="4" Padding="0,4,8,4">
-                            <Grid.Triggers>
-                                <DataTrigger TargetType="Grid" Binding="{Binding IsArtistsChanged}" Value="True">
-                                    <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource PrimaryContainerLight}, Dark={StaticResource PrimaryContainerDark}}" />
-                                </DataTrigger>
-                            </Grid.Triggers>
-                            <BoxView Grid.Column="0" WidthRequest="3" IsVisible="{Binding IsArtistsChanged}"
-                                     Color="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
-                            <Label Grid.Column="1" Text="Artists" Margin="8,5,0,0" FontSize="11.5" FontAttributes="Bold"
-                                   VerticalTextAlignment="Start" LineBreakMode="NoWrap"
-                                   TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
-                            <VerticalStackLayout Grid.Column="2" Spacing="1">
-                                <Entry StyleId="BorderlessInline" Text="{Binding ArtistsText}" Placeholder="e.g. Queen / David Bowie"
-                                       FontSize="13" BackgroundColor="Transparent" />
+                            <!-- Row 2: Artists -->
+                            <VerticalStackLayout Spacing="3">
+                                <Grid>
+                                    <controls:OutlinedTextFieldView Label="Artists"
+                                                                    Text="{Binding ArtistsText, Mode=TwoWay}"
+                                                                    FontSize="13"
+                                                                    IsModified="{Binding IsArtistsChanged}"
+                                                                    HasTrailingAction="{Binding IsArtistsChanged}" />
+                                    <Button Text="↺"
+                                            Style="{StaticResource Mock2RevertButton}"
+                                            HorizontalOptions="End"
+                                            VerticalOptions="Center"
+                                            Margin="0,5,7,0"
+                                            IsVisible="{Binding IsArtistsChanged}"
+                                            Command="{Binding RevertFieldCommand}"
+                                            CommandParameter="Artists" />
+                                </Grid>
                                 <Label Text="{Binding ParsedArtistsPreview}"
+                                       IsVisible="{Binding ParsedArtistsPreview, Converter={StaticResource StrNotEmpty}}"
                                        FontSize="10"
+                                       Margin="10,0,0,0"
                                        LineBreakMode="TailTruncation"
                                        TextColor="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
                                 <Border IsVisible="{Binding ShowArtistSuggestions}"
                                         Stroke="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}"
-                                        StrokeThickness="1" StrokeShape="RoundRectangle 6" Padding="4" Margin="0,2,0,0">
+                                        StrokeThickness="1" StrokeShape="RoundRectangle 6" Padding="4" Margin="0,1,0,0">
                                     <VerticalStackLayout BindableLayout.ItemsSource="{Binding ArtistSuggestions}" Spacing="2">
                                         <BindableLayout.ItemTemplate>
                                             <DataTemplate x:DataType="x:String">
@@ -387,80 +404,71 @@
                                     </VerticalStackLayout>
                                 </Border>
                             </VerticalStackLayout>
-                            <Button Grid.Column="3" Text="↺" WidthRequest="28" HeightRequest="28" MinimumHeightRequest="28" Padding="0" FontSize="12"
-                                    Style="{StaticResource SubtleButton}" VerticalOptions="Start" Margin="0,2,0,0"
-                                    IsVisible="{Binding IsArtistsChanged}"
-                                    Command="{Binding RevertFieldCommand}" CommandParameter="Artists" />
-                        </Grid>
-                        <BoxView HeightRequest="1" Color="{AppThemeBinding Light={StaticResource BorderLight}, Dark={StaticResource BorderDark}}" />
 
-                        <!-- Row 3: Album -->
-                        <Grid ColumnDefinitions="3,86,*,Auto" ColumnSpacing="4" MinimumHeightRequest="40" Padding="0,2,8,2">
-                            <Grid.Triggers>
-                                <DataTrigger TargetType="Grid" Binding="{Binding IsAlbumChanged}" Value="True">
-                                    <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource PrimaryContainerLight}, Dark={StaticResource PrimaryContainerDark}}" />
-                                </DataTrigger>
-                            </Grid.Triggers>
-                            <BoxView Grid.Column="0" WidthRequest="3" IsVisible="{Binding IsAlbumChanged}"
-                                     Color="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
-                            <Label Grid.Column="1" Text="Album" Margin="8,0,0,0" FontSize="11.5" FontAttributes="Bold"
-                                   VerticalTextAlignment="Center" LineBreakMode="NoWrap"
-                                   TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
-                            <Entry Grid.Column="2" StyleId="BorderlessInline" Text="{Binding AlbumText}" Placeholder="Album name"
-                                   FontSize="13" BackgroundColor="Transparent" VerticalOptions="Center" />
-                            <Button Grid.Column="3" Text="↺" WidthRequest="28" HeightRequest="28" MinimumHeightRequest="28" Padding="0" FontSize="12"
-                                    Style="{StaticResource SubtleButton}" VerticalOptions="Center"
-                                    IsVisible="{Binding IsAlbumChanged}"
-                                    Command="{Binding RevertFieldCommand}" CommandParameter="Album" />
-                        </Grid>
-                        <BoxView HeightRequest="1" Color="{AppThemeBinding Light={StaticResource BorderLight}, Dark={StaticResource BorderDark}}" />
+                            <!-- Row 3: Album -->
+                            <Grid>
+                                <controls:OutlinedTextFieldView Label="Album"
+                                                                Text="{Binding AlbumText, Mode=TwoWay}"
+                                                                FontSize="13"
+                                                                IsModified="{Binding IsAlbumChanged}"
+                                                                HasTrailingAction="{Binding IsAlbumChanged}" />
+                                <Button Text="↺"
+                                        Style="{StaticResource Mock2RevertButton}"
+                                        HorizontalOptions="End"
+                                        VerticalOptions="Center"
+                                        Margin="0,5,7,0"
+                                        IsVisible="{Binding IsAlbumChanged}"
+                                        Command="{Binding RevertFieldCommand}"
+                                        CommandParameter="Album" />
+                            </Grid>
 
-                        <!-- Row 4: Genre -->
-                        <Grid ColumnDefinitions="3,86,*,Auto" ColumnSpacing="4" MinimumHeightRequest="40" Padding="0,2,8,2">
-                            <Grid.Triggers>
-                                <DataTrigger TargetType="Grid" Binding="{Binding IsGenreChanged}" Value="True">
-                                    <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource PrimaryContainerLight}, Dark={StaticResource PrimaryContainerDark}}" />
-                                </DataTrigger>
-                            </Grid.Triggers>
-                            <BoxView Grid.Column="0" WidthRequest="3" IsVisible="{Binding IsGenreChanged}"
-                                     Color="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
-                            <Label Grid.Column="1" Text="Genre" Margin="8,8,0,0" FontSize="11.5" FontAttributes="Bold"
-                                   VerticalTextAlignment="Start" LineBreakMode="NoWrap"
-                                   TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
-                            <controls:GenreAutoCompleteView Grid.Column="2"
-                                                            Text="{Binding GenreText, Mode=TwoWay}"
-                                                            Suggestions="{Binding CachedGenreSuggestions}"
-                                                            Placeholder="Select or type genre"
-                                                            IsCompactBorderless="True"
-                                                            FontSize="13"
-                                                            TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}"
-                                                            PlaceholderColor="{AppThemeBinding Light={StaticResource TextDimLight}, Dark={StaticResource TextDimDark}}"
-                                                            VerticalOptions="Center" />
-                            <Button Grid.Column="3" Text="↺" WidthRequest="28" HeightRequest="28" MinimumHeightRequest="28" Padding="0" FontSize="12"
-                                    Style="{StaticResource SubtleButton}" VerticalOptions="Start" Margin="0,4,0,0"
-                                    IsVisible="{Binding IsGenreChanged}"
-                                    Command="{Binding RevertFieldCommand}" CommandParameter="Genre" />
-                        </Grid>
-                        <BoxView HeightRequest="1" Color="{AppThemeBinding Light={StaticResource BorderLight}, Dark={StaticResource BorderDark}}" />
+                            <!-- Row 4: Genre (Native Material 3 Outlined Dropdown) -->
+                            <Grid>
+                                <controls:GenreAutoCompleteView Label="Genre"
+                                                                UseOutlinedBox="True"
+                                                                Placeholder=""
+                                                                Text="{Binding GenreText, Mode=TwoWay}"
+                                                                Suggestions="{Binding CachedGenreSuggestions}"
+                                                                FontSize="13"
+                                                                IsModified="{Binding IsGenreChanged}"
+                                                                HasTrailingAction="{Binding IsGenreChanged}"
+                                                                TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}"
+                                                                PlaceholderColor="{AppThemeBinding Light={StaticResource TextDimLight}, Dark={StaticResource TextDimDark}}" />
+                                <Button Text="↺"
+                                        Style="{StaticResource Mock2RevertButton}"
+                                        WidthRequest="22"
+                                        HeightRequest="22"
+                                        MinimumWidthRequest="22"
+                                        MinimumHeightRequest="22"
+                                        FontSize="11"
+                                        HorizontalOptions="End"
+                                        VerticalOptions="Center"
+                                        Margin="0,5,28,0"
+                                        IsVisible="{Binding IsGenreChanged}"
+                                        Command="{Binding RevertFieldCommand}"
+                                        CommandParameter="Genre" />
+                            </Grid>
 
-                        <!-- Row 5: Album Artist (Full 86dp label — never truncated) -->
-                        <Grid ColumnDefinitions="3,86,*,Auto" ColumnSpacing="4" MinimumHeightRequest="40" Padding="0,2,8,2">
-                            <Grid.Triggers>
-                                <DataTrigger TargetType="Grid" Binding="{Binding IsAlbumArtistChanged}" Value="True">
-                                    <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource PrimaryContainerLight}, Dark={StaticResource PrimaryContainerDark}}" />
-                                </DataTrigger>
-                            </Grid.Triggers>
-                            <BoxView Grid.Column="0" WidthRequest="3" IsVisible="{Binding IsAlbumArtistChanged}"
-                                     Color="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
-                            <Label Grid.Column="1" Text="Album Artist" Margin="8,0,0,0" FontSize="11.5" FontAttributes="Bold"
-                                   VerticalTextAlignment="Center" LineBreakMode="NoWrap"
-                                   TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
-                            <VerticalStackLayout Grid.Column="2" Spacing="1" VerticalOptions="Center">
-                                <Entry StyleId="BorderlessInline" Text="{Binding AlbumArtistText}" Placeholder="Album artist"
-                                       FontSize="13" BackgroundColor="Transparent" />
+                            <!-- Row 5: Album Artist -->
+                            <VerticalStackLayout Spacing="3">
+                                <Grid>
+                                    <controls:OutlinedTextFieldView Label="Album Artist"
+                                                                    Text="{Binding AlbumArtistText, Mode=TwoWay}"
+                                                                    FontSize="13"
+                                                                    IsModified="{Binding IsAlbumArtistChanged}"
+                                                                    HasTrailingAction="{Binding IsAlbumArtistChanged}" />
+                                    <Button Text="↺"
+                                            Style="{StaticResource Mock2RevertButton}"
+                                            HorizontalOptions="End"
+                                            VerticalOptions="Center"
+                                            Margin="0,5,7,0"
+                                            IsVisible="{Binding IsAlbumArtistChanged}"
+                                            Command="{Binding RevertFieldCommand}"
+                                            CommandParameter="AlbumArtist" />
+                                </Grid>
                                 <Border IsVisible="{Binding ShowAlbumArtistSuggestions}"
                                         Stroke="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}"
-                                        StrokeThickness="1" StrokeShape="RoundRectangle 6" Padding="4" Margin="0,2,0,0">
+                                        StrokeThickness="1" StrokeShape="RoundRectangle 6" Padding="4" Margin="0,1,0,0">
                                     <VerticalStackLayout BindableLayout.ItemsSource="{Binding AlbumArtistSuggestions}" Spacing="2">
                                         <BindableLayout.ItemTemplate>
                                             <DataTemplate x:DataType="x:String">
@@ -478,191 +486,205 @@
                                     </VerticalStackLayout>
                                 </Border>
                             </VerticalStackLayout>
-                            <Button Grid.Column="3" Text="↺" WidthRequest="28" HeightRequest="28" MinimumHeightRequest="28" Padding="0" FontSize="12"
-                                    Style="{StaticResource SubtleButton}" VerticalOptions="Center"
-                                    IsVisible="{Binding IsAlbumArtistChanged}"
-                                    Command="{Binding RevertFieldCommand}" CommandParameter="AlbumArtist" />
-                        </Grid>
-                        <BoxView HeightRequest="1" Color="{AppThemeBinding Light={StaticResource BorderLight}, Dark={StaticResource BorderDark}}" />
 
-                        <!-- Row 6: Lyricist & Composer (Compact 2-Column Split) -->
-                        <Grid ColumnDefinitions="*,1,*">
-                            <!-- Lyricist -->
-                            <Grid Grid.Column="0" ColumnDefinitions="3,*,Auto" Padding="0,4,6,4">
-                                <Grid.Triggers>
-                                    <DataTrigger TargetType="Grid" Binding="{Binding IsLyricistChanged}" Value="True">
-                                        <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource PrimaryContainerLight}, Dark={StaticResource PrimaryContainerDark}}" />
-                                    </DataTrigger>
-                                </Grid.Triggers>
-                                <BoxView Grid.Column="0" WidthRequest="3" IsVisible="{Binding IsLyricistChanged}"
-                                         Color="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
-                                <VerticalStackLayout Grid.Column="1" Margin="8,0,0,0" Spacing="0">
-                                    <Label Text="LYRICIST" FontSize="9.5" FontAttributes="Bold" CharacterSpacing="0.5"
-                                           TextColor="{AppThemeBinding Light={StaticResource TextDimLight}, Dark={StaticResource TextDimDark}}" />
-                                    <Entry StyleId="BorderlessInline" Text="{Binding LyricistText}" Placeholder="Lyricist"
-                                           FontSize="12.5" BackgroundColor="Transparent" />
+                            <!-- Row 6: Lyricist & Composer (2-Column Split) -->
+                            <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                                <Grid Grid.Column="0">
+                                    <controls:OutlinedTextFieldView Label="Lyricist"
+                                                                    Text="{Binding LyricistText, Mode=TwoWay}"
+                                                                    FontSize="12.5"
+                                                                    IsModified="{Binding IsLyricistChanged}"
+                                                                    HasTrailingAction="{Binding IsLyricistChanged}" />
+                                    <Button Text="↺"
+                                            Style="{StaticResource Mock2RevertButton}"
+                                            WidthRequest="22"
+                                            HeightRequest="22"
+                                            MinimumWidthRequest="22"
+                                            MinimumHeightRequest="22"
+                                            FontSize="11"
+                                            HorizontalOptions="End"
+                                            VerticalOptions="Center"
+                                            Margin="0,5,6,0"
+                                            IsVisible="{Binding IsLyricistChanged}"
+                                            Command="{Binding RevertFieldCommand}"
+                                            CommandParameter="Lyricist" />
+                                </Grid>
+                                <Grid Grid.Column="1">
+                                    <controls:OutlinedTextFieldView Label="Composer"
+                                                                    Text="{Binding ComposerText, Mode=TwoWay}"
+                                                                    FontSize="12.5"
+                                                                    IsModified="{Binding IsComposerChanged}"
+                                                                    HasTrailingAction="{Binding IsComposerChanged}" />
+                                    <Button Text="↺"
+                                            Style="{StaticResource Mock2RevertButton}"
+                                            WidthRequest="22"
+                                            HeightRequest="22"
+                                            MinimumWidthRequest="22"
+                                            MinimumHeightRequest="22"
+                                            FontSize="11"
+                                            HorizontalOptions="End"
+                                            VerticalOptions="Center"
+                                            Margin="0,5,6,0"
+                                            IsVisible="{Binding IsComposerChanged}"
+                                            Command="{Binding RevertFieldCommand}"
+                                            CommandParameter="Composer" />
+                                </Grid>
+                            </Grid>
+
+                            <!-- Row 7: Year & Track # / Total -->
+                            <VerticalStackLayout Spacing="3">
+                                <Grid ColumnDefinitions="86,Auto,*" ColumnSpacing="6">
+                                    <controls:OutlinedTextFieldView Grid.Column="0"
+                                                                    Label="Year"
+                                                                    Text="{Binding YearText, Mode=TwoWay}"
+                                                                    IsNumeric="True"
+                                                                    MaxLength="4"
+                                                                    IsMonospace="True"
+                                                                    HorizontalTextAlignment="Center"
+                                                                    IsCompactPadding="True"
+                                                                    FontSize="12.5"
+                                                                    IsModified="{Binding IsYearChanged}" />
+                                    <Button Grid.Column="1"
+                                            Text="↺"
+                                            Style="{StaticResource Mock2RevertButton}"
+                                            VerticalOptions="Center"
+                                            Margin="0,5,2,0"
+                                            IsVisible="{Binding IsYearChanged}"
+                                            Command="{Binding RevertFieldCommand}"
+                                            CommandParameter="Year" />
+                                    <Grid Grid.Column="2" ColumnDefinitions="*,Auto,*,Auto" ColumnSpacing="4">
+                                        <controls:OutlinedTextFieldView Grid.Column="0"
+                                                                        Label="Track"
+                                                                        Text="{Binding TrackNumberText, Mode=TwoWay}"
+                                                                        IsNumeric="True"
+                                                                        MaxLength="3"
+                                                                        IsMonospace="True"
+                                                                        HorizontalTextAlignment="Center"
+                                                                        IsCompactPadding="True"
+                                                                        FontSize="12.5"
+                                                                        IsModified="{Binding IsTrackChanged}" />
+                                        <Label Grid.Column="1"
+                                               Text="/"
+                                               FontSize="12.5"
+                                               FontAttributes="Bold"
+                                               VerticalOptions="Center"
+                                               Margin="0,5,0,0"
+                                               TextColor="{AppThemeBinding Light={StaticResource TextDimLight}, Dark={StaticResource TextDimDark}}" />
+                                        <controls:OutlinedTextFieldView Grid.Column="2"
+                                                                        Label="Total"
+                                                                        Text="{Binding TrackTotalText, Mode=TwoWay}"
+                                                                        IsNumeric="True"
+                                                                        MaxLength="3"
+                                                                        IsMonospace="True"
+                                                                        HorizontalTextAlignment="Center"
+                                                                        IsCompactPadding="True"
+                                                                        FontSize="12.5"
+                                                                        IsModified="{Binding IsTrackChanged}" />
+                                        <Button Grid.Column="3"
+                                                Text="↺"
+                                                Style="{StaticResource Mock2RevertButton}"
+                                                VerticalOptions="Center"
+                                                Margin="0,5,0,0"
+                                                IsVisible="{Binding IsTrackChanged}"
+                                                Command="{Binding RevertFieldCommand}"
+                                                CommandParameter="Track" />
+                                    </Grid>
+                                </Grid>
+
+                                <!-- Inline Validation Messages for Year & Track -->
+                                <Label Text="{Binding YearValidationError}"
+                                       IsVisible="{Binding YearValidationError, Converter={StaticResource StrNotEmpty}}"
+                                       FontSize="10.5"
+                                       Margin="4,0,0,0"
+                                       TextColor="{StaticResource WarningAmber}" />
+                                <Label Text="{Binding TrackValidationError}"
+                                       IsVisible="{Binding TrackValidationError, Converter={StaticResource StrNotEmpty}}"
+                                       FontSize="10.5"
+                                       Margin="4,0,0,0"
+                                       TextColor="{StaticResource WarningAmber}" />
+                            </VerticalStackLayout>
+
+                            <!-- Row 8: Lyrics Card -->
+                            <Border x:Name="LyricsSectionHost"
+                                    BackgroundColor="{AppThemeBinding Light={StaticResource ControlSurfaceLight}, Dark={StaticResource ControlSurfaceDark}}"
+                                    Stroke="{AppThemeBinding Light={StaticResource BorderLight}, Dark={StaticResource BorderDark}}"
+                                    StrokeThickness="1"
+                                    StrokeShape="RoundRectangle 10"
+                                    Padding="10,8">
+                                <VerticalStackLayout Spacing="4">
+                                    <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="6" VerticalOptions="Center">
+                                        <Label Grid.Column="0" Text="Lyrics" FontSize="11.5" FontAttributes="Bold" VerticalTextAlignment="Center"
+                                               TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                                        <Border Grid.Column="1" StrokeShape="RoundRectangle 5" StrokeThickness="1" Padding="6,2" VerticalOptions="Center"
+                                                BackgroundColor="{AppThemeBinding Light={StaticResource CardLight}, Dark={StaticResource CardDark}}"
+                                                Stroke="{AppThemeBinding Light={StaticResource BorderLight}, Dark={StaticResource BorderDark}}">
+                                            <Border.Triggers>
+                                                <DataTrigger TargetType="Border" Binding="{Binding MobileLyricsState}" Value="1">
+                                                    <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource InfoSoftLight}, Dark={StaticResource InfoSoftDark}}" />
+                                                    <Setter Property="Stroke" Value="{AppThemeBinding Light={StaticResource InfoBlue}, Dark={StaticResource InfoBlueDark}}" />
+                                                </DataTrigger>
+                                                <DataTrigger TargetType="Border" Binding="{Binding MobileLyricsState}" Value="2">
+                                                    <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource PrimaryContainerLight}, Dark={StaticResource PrimaryContainerDark}}" />
+                                                    <Setter Property="Stroke" Value="{AppThemeBinding Light={StaticResource AccentBorderLight}, Dark={StaticResource AccentBorderDark}}" />
+                                                </DataTrigger>
+                                            </Border.Triggers>
+                                            <Label Text="{Binding MobileLyricsPillText}" FontSize="10" FontAttributes="Bold"
+                                                   TextColor="{AppThemeBinding Light={StaticResource TextDimLight}, Dark={StaticResource TextDimDark}}">
+                                                <Label.Triggers>
+                                                    <DataTrigger TargetType="Label" Binding="{Binding MobileLyricsState}" Value="1">
+                                                        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource InfoBlue}, Dark={StaticResource InfoBlueDark}}" />
+                                                    </DataTrigger>
+                                                    <DataTrigger TargetType="Label" Binding="{Binding MobileLyricsState}" Value="2">
+                                                        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+                                                    </DataTrigger>
+                                                </Label.Triggers>
+                                            </Label>
+                                        </Border>
+                                        <HorizontalStackLayout Grid.Column="3" Spacing="4" VerticalOptions="Center">
+                                            <Button Text="Search" FontSize="10.5" Padding="8,3" MinimumHeightRequest="28"
+                                                    BackgroundColor="{AppThemeBinding Light={StaticResource CardLight}, Dark={StaticResource CardDark}}"
+                                                    TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}"
+                                                    BorderColor="{AppThemeBinding Light={StaticResource BorderLight}, Dark={StaticResource BorderDark}}"
+                                                    BorderWidth="1" CornerRadius="6" FontAttributes="None"
+                                                    Command="{Binding OpenLyricsSearchCommand}" />
+                                            <Button Text="Edit" FontSize="10.5" Padding="8,3" MinimumHeightRequest="28"
+                                                    BackgroundColor="{AppThemeBinding Light={StaticResource CardLight}, Dark={StaticResource CardDark}}"
+                                                    TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}"
+                                                    BorderColor="{AppThemeBinding Light={StaticResource BorderLight}, Dark={StaticResource BorderDark}}"
+                                                    BorderWidth="1" CornerRadius="6" FontAttributes="None"
+                                                    Clicked="OnOpenLyricsEditClicked" />
+                                            <Button Text="⏱ Sync" FontSize="10.5" Padding="8,3" MinimumHeightRequest="28"
+                                                    BackgroundColor="{AppThemeBinding Light={StaticResource CardLight}, Dark={StaticResource CardDark}}"
+                                                    TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}"
+                                                    BorderColor="{AppThemeBinding Light={StaticResource BorderLight}, Dark={StaticResource BorderDark}}"
+                                                    BorderWidth="1" CornerRadius="6" FontAttributes="None"
+                                                    IsVisible="{Binding IsSyncedLyrics}"
+                                                    Command="{Binding OpenLyricsSyncCommand}" />
+                                        </HorizontalStackLayout>
+                                    </Grid>
+                                    <Label Text="{Binding LyricsPreviewSnippet}" FontSize="11" MaxLines="2" LineBreakMode="TailTruncation"
+                                           TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
                                 </VerticalStackLayout>
-                                <Button Grid.Column="2" Text="↺" WidthRequest="24" HeightRequest="24" MinimumHeightRequest="24" Padding="0" FontSize="11"
-                                        Style="{StaticResource SubtleButton}" VerticalOptions="Center"
-                                        IsVisible="{Binding IsLyricistChanged}"
-                                        Command="{Binding RevertFieldCommand}" CommandParameter="Lyricist" />
+                            </Border>
+
+                            <!-- Row 9: Comments -->
+                            <Grid>
+                                <controls:OutlinedTextFieldView Label="Comments"
+                                                                Text="{Binding CommentsText, Mode=TwoWay}"
+                                                                FontSize="12.5"
+                                                                IsLastField="True"
+                                                                IsModified="{Binding IsCommentsChanged}"
+                                                                HasTrailingAction="{Binding IsCommentsChanged}" />
+                                <Button Text="↺"
+                                        Style="{StaticResource Mock2RevertButton}"
+                                        HorizontalOptions="End"
+                                        VerticalOptions="Center"
+                                        Margin="0,5,7,0"
+                                        IsVisible="{Binding IsCommentsChanged}"
+                                        Command="{Binding RevertFieldCommand}"
+                                        CommandParameter="Comments" />
                             </Grid>
-
-                            <BoxView Grid.Column="1" WidthRequest="1"
-                                     Color="{AppThemeBinding Light={StaticResource BorderLight}, Dark={StaticResource BorderDark}}" />
-
-                            <!-- Composer -->
-                            <Grid Grid.Column="2" ColumnDefinitions="3,*,Auto" Padding="0,4,8,4">
-                                <Grid.Triggers>
-                                    <DataTrigger TargetType="Grid" Binding="{Binding IsComposerChanged}" Value="True">
-                                        <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource PrimaryContainerLight}, Dark={StaticResource PrimaryContainerDark}}" />
-                                    </DataTrigger>
-                                </Grid.Triggers>
-                                <BoxView Grid.Column="0" WidthRequest="3" IsVisible="{Binding IsComposerChanged}"
-                                         Color="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
-                                <VerticalStackLayout Grid.Column="1" Margin="8,0,0,0" Spacing="0">
-                                    <Label Text="COMPOSER" FontSize="9.5" FontAttributes="Bold" CharacterSpacing="0.5"
-                                           TextColor="{AppThemeBinding Light={StaticResource TextDimLight}, Dark={StaticResource TextDimDark}}" />
-                                    <Entry StyleId="BorderlessInline" Text="{Binding ComposerText}" Placeholder="Composer"
-                                           FontSize="12.5" BackgroundColor="Transparent" />
-                                </VerticalStackLayout>
-                                <Button Grid.Column="2" Text="↺" WidthRequest="24" HeightRequest="24" MinimumHeightRequest="24" Padding="0" FontSize="11"
-                                        Style="{StaticResource SubtleButton}" VerticalOptions="Center"
-                                        IsVisible="{Binding IsComposerChanged}"
-                                        Command="{Binding RevertFieldCommand}" CommandParameter="Composer" />
-                            </Grid>
-                        </Grid>
-                        <BoxView HeightRequest="1" Color="{AppThemeBinding Light={StaticResource BorderLight}, Dark={StaticResource BorderDark}}" />
-
-                        <!-- Row 7: Year & Track # / Total Tracks (Single Horizontal Row) -->
-                        <Grid ColumnDefinitions="132,1,*" MinimumHeightRequest="40">
-                            <!-- Year -->
-                            <Grid Grid.Column="0" ColumnDefinitions="3,Auto,*,Auto" ColumnSpacing="4" Padding="0,2,6,2">
-                                <Grid.Triggers>
-                                    <DataTrigger TargetType="Grid" Binding="{Binding IsYearChanged}" Value="True">
-                                        <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource PrimaryContainerLight}, Dark={StaticResource PrimaryContainerDark}}" />
-                                    </DataTrigger>
-                                </Grid.Triggers>
-                                <BoxView Grid.Column="0" WidthRequest="3" IsVisible="{Binding IsYearChanged}"
-                                         Color="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
-                                <Label Grid.Column="1" Text="Year" Margin="8,0,0,0" FontSize="11.5" FontAttributes="Bold"
-                                       VerticalTextAlignment="Center"
-                                       TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
-                                <Entry Grid.Column="2" StyleId="BorderlessInline" Text="{Binding YearText}" Placeholder="YYYY"
-                                       Keyboard="Numeric" MaxLength="4" FontFamily="Monospace" FontSize="12.5"
-                                       BackgroundColor="Transparent" VerticalOptions="Center" />
-                                <Button Grid.Column="3" Text="↺" WidthRequest="24" HeightRequest="24" MinimumHeightRequest="24" Padding="0" FontSize="11"
-                                        Style="{StaticResource SubtleButton}" VerticalOptions="Center"
-                                        IsVisible="{Binding IsYearChanged}"
-                                        Command="{Binding RevertFieldCommand}" CommandParameter="Year" />
-                            </Grid>
-
-                            <BoxView Grid.Column="1" WidthRequest="1"
-                                     Color="{AppThemeBinding Light={StaticResource BorderLight}, Dark={StaticResource BorderDark}}" />
-
-                            <!-- Track # / Total -->
-                            <Grid Grid.Column="2" ColumnDefinitions="3,Auto,40,Auto,40,*,Auto" ColumnSpacing="4" Padding="0,2,8,2">
-                                <Grid.Triggers>
-                                    <DataTrigger TargetType="Grid" Binding="{Binding IsTrackChanged}" Value="True">
-                                        <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource PrimaryContainerLight}, Dark={StaticResource PrimaryContainerDark}}" />
-                                    </DataTrigger>
-                                </Grid.Triggers>
-                                <BoxView Grid.Column="0" WidthRequest="3" IsVisible="{Binding IsTrackChanged}"
-                                         Color="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
-                                <Label Grid.Column="1" Text="Track" Margin="8,0,0,0" FontSize="11.5" FontAttributes="Bold"
-                                       VerticalTextAlignment="Center"
-                                       TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
-                                <Entry Grid.Column="2" StyleId="BorderlessInline" Text="{Binding TrackNumberText}" Placeholder="#"
-                                       Keyboard="Numeric" FontFamily="Monospace" FontSize="12.5" HorizontalTextAlignment="Center"
-                                       BackgroundColor="Transparent" VerticalOptions="Center" />
-                                <Label Grid.Column="3" Text="/" FontSize="12" VerticalTextAlignment="Center"
-                                       TextColor="{AppThemeBinding Light={StaticResource TextDimLight}, Dark={StaticResource TextDimDark}}" />
-                                <Entry Grid.Column="4" StyleId="BorderlessInline" Text="{Binding TrackTotalText}" Placeholder="Tot"
-                                       Keyboard="Numeric" FontFamily="Monospace" FontSize="12.5" HorizontalTextAlignment="Center"
-                                       BackgroundColor="Transparent" VerticalOptions="Center" />
-                                <Button Grid.Column="6" Text="↺" WidthRequest="24" HeightRequest="24" MinimumHeightRequest="24" Padding="0" FontSize="11"
-                                        Style="{StaticResource SubtleButton}" VerticalOptions="Center"
-                                        IsVisible="{Binding IsTrackChanged}"
-                                        Command="{Binding RevertFieldCommand}" CommandParameter="Track" />
-                            </Grid>
-                        </Grid>
-
-                        <!-- Inline Validation Messages for Year & Track -->
-                        <VerticalStackLayout Padding="11,0,11,4" Spacing="2"
-                                             IsVisible="{Binding YearValidationError, Converter={StaticResource StrNotEmpty}}">
-                            <Label Text="{Binding YearValidationError}" FontSize="10.5" TextColor="{StaticResource WarningAmber}" />
                         </VerticalStackLayout>
-                        <VerticalStackLayout Padding="11,0,11,4" Spacing="2"
-                                             IsVisible="{Binding TrackValidationError, Converter={StaticResource StrNotEmpty}}">
-                            <Label Text="{Binding TrackValidationError}" FontSize="10.5" TextColor="{StaticResource WarningAmber}" />
-                        </VerticalStackLayout>
-                        <BoxView HeightRequest="1" Color="{AppThemeBinding Light={StaticResource BorderLight}, Dark={StaticResource BorderDark}}" />
-
-                        <!-- Row 8: Lyrics -->
-                        <VerticalStackLayout x:Name="LyricsSectionHost" Padding="11,8" Spacing="4">
-                            <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="6" VerticalOptions="Center">
-                                <Label Grid.Column="0" Text="Lyrics" FontSize="11.5" FontAttributes="Bold" VerticalTextAlignment="Center"
-                                       TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
-                                <Border Grid.Column="1" StrokeShape="RoundRectangle 5" StrokeThickness="1" Padding="6,2" VerticalOptions="Center"
-                                        BackgroundColor="{AppThemeBinding Light={StaticResource ControlSurfaceLight}, Dark={StaticResource ControlSurfaceDark}}"
-                                        Stroke="{AppThemeBinding Light={StaticResource BorderLight}, Dark={StaticResource BorderDark}}">
-                                    <Border.Triggers>
-                                        <DataTrigger TargetType="Border" Binding="{Binding MobileLyricsState}" Value="1">
-                                            <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource InfoSoftLight}, Dark={StaticResource InfoSoftDark}}" />
-                                            <Setter Property="Stroke" Value="{AppThemeBinding Light={StaticResource InfoBlue}, Dark={StaticResource InfoBlueDark}}" />
-                                        </DataTrigger>
-                                        <DataTrigger TargetType="Border" Binding="{Binding MobileLyricsState}" Value="2">
-                                            <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource PrimaryContainerLight}, Dark={StaticResource PrimaryContainerDark}}" />
-                                            <Setter Property="Stroke" Value="{AppThemeBinding Light={StaticResource AccentBorderLight}, Dark={StaticResource AccentBorderDark}}" />
-                                        </DataTrigger>
-                                    </Border.Triggers>
-                                    <Label Text="{Binding MobileLyricsPillText}" FontSize="10" FontAttributes="Bold"
-                                           TextColor="{AppThemeBinding Light={StaticResource TextDimLight}, Dark={StaticResource TextDimDark}}">
-                                        <Label.Triggers>
-                                            <DataTrigger TargetType="Label" Binding="{Binding MobileLyricsState}" Value="1">
-                                                <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource InfoBlue}, Dark={StaticResource InfoBlueDark}}" />
-                                            </DataTrigger>
-                                            <DataTrigger TargetType="Label" Binding="{Binding MobileLyricsState}" Value="2">
-                                                <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
-                                            </DataTrigger>
-                                        </Label.Triggers>
-                                    </Label>
-                                </Border>
-                                <HorizontalStackLayout Grid.Column="3" Spacing="4" VerticalOptions="Center">
-                                    <Button Text="Search" FontSize="10.5" Padding="8,3" MinimumHeightRequest="28"
-                                            Style="{StaticResource SecondaryButton}" Command="{Binding OpenLyricsSearchCommand}" />
-                                    <Button Text="Edit" FontSize="10.5" Padding="8,3" MinimumHeightRequest="28"
-                                            Style="{StaticResource SecondaryButton}" Clicked="OnOpenLyricsEditClicked" />
-                                    <Button Text="⏱ Sync" FontSize="10.5" Padding="8,3" MinimumHeightRequest="28"
-                                            Style="{StaticResource SecondaryButton}"
-                                            IsVisible="{Binding IsSyncedLyrics}"
-                                            Command="{Binding OpenLyricsSyncCommand}" />
-                                </HorizontalStackLayout>
-                            </Grid>
-                            <Label Text="{Binding LyricsPreviewSnippet}" FontSize="11" MaxLines="2" LineBreakMode="TailTruncation"
-                                   TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
-                        </VerticalStackLayout>
-                        <BoxView HeightRequest="1" Color="{AppThemeBinding Light={StaticResource BorderLight}, Dark={StaticResource BorderDark}}" />
-
-                        <!-- Comments Row -->
-                        <Grid ColumnDefinitions="3,86,*,Auto" ColumnSpacing="4" MinimumHeightRequest="40" Padding="0,2,8,2">
-                            <Grid.Triggers>
-                                <DataTrigger TargetType="Grid" Binding="{Binding IsCommentsChanged}" Value="True">
-                                    <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource PrimaryContainerLight}, Dark={StaticResource PrimaryContainerDark}}" />
-                                </DataTrigger>
-                            </Grid.Triggers>
-                            <BoxView Grid.Column="0" WidthRequest="3" IsVisible="{Binding IsCommentsChanged}"
-                                     Color="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
-                            <Label Grid.Column="1" Text="Comments" Margin="8,0,0,0" FontSize="11.5" FontAttributes="Bold"
-                                   VerticalTextAlignment="Center" LineBreakMode="NoWrap"
-                                   TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
-                            <Entry Grid.Column="2" StyleId="BorderlessInline" Text="{Binding CommentsText}" Placeholder="Comments"
-                                   FontSize="12.5" BackgroundColor="Transparent" VerticalOptions="Center" />
-                            <Button Grid.Column="3" Text="↺" WidthRequest="28" HeightRequest="28" MinimumHeightRequest="28" Padding="0" FontSize="12"
-                                    Style="{StaticResource SubtleButton}" VerticalOptions="Center"
-                                    IsVisible="{Binding IsCommentsChanged}"
-                                    Command="{Binding RevertFieldCommand}" CommandParameter="Comments" />
-                        </Grid>
                         <BoxView HeightRequest="1" Color="{AppThemeBinding Light={StaticResource BorderLight}, Dark={StaticResource BorderDark}}" />
 
                         <!-- FILE DETAILS & SPECTRUM ANALYSIS FOOTER -->
@@ -760,7 +782,16 @@
                 </Grid>
             </Grid>
 
-            <!-- LAYER 1: PERSISTENT 3-DETENT PEEKING BOTTOM SOURCES SHEET (58dp collapsed / 54% half / 90% full; 36dp tabs) -->
+            <!-- LAYER 0.5: TRANSLUCENT SCRIM OVER EDITOR (Tap outside open sheet to collapse) -->
+            <BoxView x:Name="SheetBackdropScrim"
+                     IsVisible="False"
+                     Color="{AppThemeBinding Light=#4D0F172A, Dark=#80000000}">
+                <BoxView.GestureRecognizers>
+                    <TapGestureRecognizer Tapped="OnSheetBackdropTapped" />
+                </BoxView.GestureRecognizers>
+            </BoxView>
+
+            <!-- LAYER 1: PERSISTENT 3-DETENT PEEKING BOTTOM SOURCES SHEET (58dp collapsed / 54% half / 90% full; 3 equal 36dp tabs) -->
             <Border x:Name="PeekingSourcesSheet"
                     x:DataType="vm:SourcesInspectorViewModel"
                     VerticalOptions="End"
@@ -771,22 +802,32 @@
                     StrokeShape="RoundRectangle 14,14,0,0"
                     Padding="0">
                 <Grid RowDefinitions="58,*">
-                    <!-- Sheet Header Bar (58dp): Drag Handle + 36dp Live-Badged Tabs -->
+                    <!-- Sheet Header Bar (58dp): Tap/Swipe Grabber Handle + 3 Equal 36dp Live-Badged Tabs -->
                     <VerticalStackLayout Grid.Row="0" Spacing="0">
-                        <Grid HeightRequest="14" Padding="0,5,0,3">
+                        <Grid HeightRequest="16" Padding="0,6,0,4" BackgroundColor="Transparent">
                             <Grid.GestureRecognizers>
                                 <TapGestureRecognizer Tapped="OnSheetHandleTapped" />
+                                <PanGestureRecognizer PanUpdated="OnSheetHandlePanUpdated" />
                             </Grid.GestureRecognizers>
-                            <BoxView WidthRequest="38" HeightRequest="4" CornerRadius="2" HorizontalOptions="Center"
-                                     Color="{AppThemeBinding Light={StaticResource BorderStrongLight}, Dark={StaticResource BorderStrongDark}}" />
+                            <BoxView x:Name="SheetGrabberPill" WidthRequest="38" HeightRequest="4" CornerRadius="2" HorizontalOptions="Center"
+                                     Color="{AppThemeBinding Light={StaticResource BorderStrongLight}, Dark={StaticResource BorderStrongDark}}">
+                                <BoxView.Triggers>
+                                    <DataTrigger TargetType="BoxView" Binding="{Binding IsMobileSheetOpen}" Value="True">
+                                        <Setter Property="Color" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+                                    </DataTrigger>
+                                </BoxView.Triggers>
+                            </BoxView>
                         </Grid>
 
-                        <Grid ColumnDefinitions="*,*,*,36" ColumnSpacing="6" Padding="8,0,8,8">
-                            <Button Grid.Column="0" FontSize="11.5" Padding="4,0" HeightRequest="36" MinimumHeightRequest="36" CornerRadius="8"
+                        <Grid ColumnDefinitions="*,*,*" ColumnSpacing="6" Padding="8,0,8,6">
+                            <Button Grid.Column="0" FontSize="11.5" Padding="6,0" HeightRequest="36" MinimumHeightRequest="36" CornerRadius="8"
                                     Style="{StaticResource SubtleButton}"
-                                    Text="{Binding MatchTabLabel}" Clicked="OnSheetTabClicked" CommandParameter="0">
+                                    BackgroundColor="{AppThemeBinding Light={StaticResource ControlSurfaceLight}, Dark={StaticResource ControlSurfaceDark}}"
+                                    BorderColor="{AppThemeBinding Light={StaticResource BorderLight}, Dark={StaticResource BorderDark}}"
+                                    TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}"
+                                    Text="{Binding MatchSheetTabLabel}" Clicked="OnSheetTabClicked" CommandParameter="0">
                                 <Button.Triggers>
-                                    <DataTrigger TargetType="Button" Binding="{Binding IsMatchTabActive}" Value="True">
+                                    <DataTrigger TargetType="Button" Binding="{Binding IsMatchSheetTabOpen}" Value="True">
                                         <Setter Property="BorderColor" Value="{AppThemeBinding Light={StaticResource AccentBorderLight}, Dark={StaticResource AccentBorderDark}}" />
                                         <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource PrimaryContainerLight}, Dark={StaticResource PrimaryContainerDark}}" />
                                         <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
@@ -794,11 +835,14 @@
                                     </DataTrigger>
                                 </Button.Triggers>
                             </Button>
-                            <Button Grid.Column="1" FontSize="11.5" Padding="4,0" HeightRequest="36" MinimumHeightRequest="36" CornerRadius="8"
+                            <Button Grid.Column="1" FontSize="11.5" Padding="6,0" HeightRequest="36" MinimumHeightRequest="36" CornerRadius="8"
                                     Style="{StaticResource SubtleButton}"
-                                    Text="{Binding ArtTabLabel}" Clicked="OnSheetTabClicked" CommandParameter="1">
+                                    BackgroundColor="{AppThemeBinding Light={StaticResource ControlSurfaceLight}, Dark={StaticResource ControlSurfaceDark}}"
+                                    BorderColor="{AppThemeBinding Light={StaticResource BorderLight}, Dark={StaticResource BorderDark}}"
+                                    TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}"
+                                    Text="{Binding ArtSheetTabLabel}" Clicked="OnSheetTabClicked" CommandParameter="1">
                                 <Button.Triggers>
-                                    <DataTrigger TargetType="Button" Binding="{Binding IsArtTabActive}" Value="True">
+                                    <DataTrigger TargetType="Button" Binding="{Binding IsArtSheetTabOpen}" Value="True">
                                         <Setter Property="BorderColor" Value="{AppThemeBinding Light={StaticResource AccentBorderLight}, Dark={StaticResource AccentBorderDark}}" />
                                         <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource PrimaryContainerLight}, Dark={StaticResource PrimaryContainerDark}}" />
                                         <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
@@ -806,11 +850,14 @@
                                     </DataTrigger>
                                 </Button.Triggers>
                             </Button>
-                            <Button Grid.Column="2" FontSize="11.5" Padding="4,0" HeightRequest="36" MinimumHeightRequest="36" CornerRadius="8"
+                            <Button Grid.Column="2" FontSize="11.5" Padding="6,0" HeightRequest="36" MinimumHeightRequest="36" CornerRadius="8"
                                     Style="{StaticResource SubtleButton}"
-                                    Text="{Binding LyricsTabLabel}" Clicked="OnSheetTabClicked" CommandParameter="2">
+                                    BackgroundColor="{AppThemeBinding Light={StaticResource ControlSurfaceLight}, Dark={StaticResource ControlSurfaceDark}}"
+                                    BorderColor="{AppThemeBinding Light={StaticResource BorderLight}, Dark={StaticResource BorderDark}}"
+                                    TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}"
+                                    Text="{Binding LyricsSheetTabLabel}" Clicked="OnSheetTabClicked" CommandParameter="2">
                                 <Button.Triggers>
-                                    <DataTrigger TargetType="Button" Binding="{Binding IsLyricsTabActive}" Value="True">
+                                    <DataTrigger TargetType="Button" Binding="{Binding IsLyricsSheetTabOpen}" Value="True">
                                         <Setter Property="BorderColor" Value="{AppThemeBinding Light={StaticResource AccentBorderLight}, Dark={StaticResource AccentBorderDark}}" />
                                         <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource PrimaryContainerLight}, Dark={StaticResource PrimaryContainerDark}}" />
                                         <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
@@ -818,8 +865,6 @@
                                     </DataTrigger>
                                 </Button.Triggers>
                             </Button>
-                            <Button x:Name="SheetDetentButton" Grid.Column="3" Text="▲" FontSize="11" WidthRequest="36" HeightRequest="36" MinimumHeightRequest="36" CornerRadius="8" Padding="0"
-                                    Style="{StaticResource SubtleButton}" Clicked="OnSheetDetentToggleClicked" />
                         </Grid>
                     </VerticalStackLayout>
 

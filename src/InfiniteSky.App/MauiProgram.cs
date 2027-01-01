@@ -26,6 +26,7 @@ public static class MauiProgram
             .ConfigureMauiHandlers(handlers =>
             {
                 handlers.AddHandler<Views.Controls.GenreAutoCompleteView, Handlers.GenreAutoCompleteHandler>();
+                handlers.AddHandler<Views.Controls.OutlinedTextFieldView, Handlers.OutlinedTextFieldHandler>();
             });
 
 #if DEBUG
@@ -38,16 +39,6 @@ public static class MauiProgram
 
 #if WINDOWS
         Platforms.Windows.WindowsScrollWheelFix.Apply();
-#elif ANDROID
-        Microsoft.Maui.Handlers.EntryHandler.Mapper.AppendToMapping("BorderlessInlineEntry", (handler, view) =>
-        {
-            if (view is Entry { StyleId: "BorderlessInline" })
-            {
-                handler.PlatformView.Background = null;
-                handler.PlatformView.BackgroundTintList = Android.Content.Res.ColorStateList.ValueOf(Android.Graphics.Color.Transparent);
-                handler.PlatformView.SetPadding(0, 6, 0, 6);
-            }
-        });
 #endif
 
         return builder.Build();

@@ -21,12 +21,40 @@ public sealed class GenreAutoCompleteView : View
             typeof(GenreAutoCompleteView),
             defaultValue: null);
 
+    public static readonly BindableProperty LabelProperty =
+        BindableProperty.Create(
+            nameof(Label),
+            typeof(string),
+            typeof(GenreAutoCompleteView),
+            defaultValue: string.Empty);
+
+    public static readonly BindableProperty UseOutlinedBoxProperty =
+        BindableProperty.Create(
+            nameof(UseOutlinedBox),
+            typeof(bool),
+            typeof(GenreAutoCompleteView),
+            defaultValue: false);
+
+    public static readonly BindableProperty IsModifiedProperty =
+        BindableProperty.Create(
+            nameof(IsModified),
+            typeof(bool),
+            typeof(GenreAutoCompleteView),
+            defaultValue: false);
+
+    public static readonly BindableProperty HasTrailingActionProperty =
+        BindableProperty.Create(
+            nameof(HasTrailingAction),
+            typeof(bool),
+            typeof(GenreAutoCompleteView),
+            defaultValue: false);
+
     public static readonly BindableProperty PlaceholderProperty =
         BindableProperty.Create(
             nameof(Placeholder),
             typeof(string),
             typeof(GenreAutoCompleteView),
-            defaultValue: "Select or type genre…");
+            defaultValue: string.Empty);
 
     public static readonly BindableProperty IsCompactBorderlessProperty =
         BindableProperty.Create(
@@ -73,6 +101,30 @@ public sealed class GenreAutoCompleteView : View
     {
         get => (IReadOnlyList<string>?)GetValue(SuggestionsProperty);
         set => SetValue(SuggestionsProperty, value);
+    }
+
+    public string Label
+    {
+        get => (string)GetValue(LabelProperty);
+        set => SetValue(LabelProperty, value);
+    }
+
+    public bool UseOutlinedBox
+    {
+        get => (bool)GetValue(UseOutlinedBoxProperty);
+        set => SetValue(UseOutlinedBoxProperty, value);
+    }
+
+    public bool IsModified
+    {
+        get => (bool)GetValue(IsModifiedProperty);
+        set => SetValue(IsModifiedProperty, value);
+    }
+
+    public bool HasTrailingAction
+    {
+        get => (bool)GetValue(HasTrailingActionProperty);
+        set => SetValue(HasTrailingActionProperty, value);
     }
 
     public string Placeholder

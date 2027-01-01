@@ -13,11 +13,13 @@ public partial class EditMetadataPage : ContentPage
         Full
     }
 
+    private const string SheetHeightAnimationName = "SheetDetentAnim";
     private readonly EditMetadataViewModel _viewModel;
     private readonly SourcesInspectorViewModel _sourcesViewModel;
     private Window? _attachedWindow;
     private SheetDetent _sheetDetent = SheetDetent.Collapsed;
     private double _lastAllocatedHeight;
+    private double _lastHandlePanY;
     private MobileSourcesSheetBodyView? _sheetBodyView;
     private MobileSpecsDetailsView? _specsDetailsView;
     private bool _isVmSubscribed;
@@ -144,7 +146,7 @@ public partial class EditMetadataPage : ContentPage
         if (height > 0 && Math.Abs(_lastAllocatedHeight - height) > 0.5)
         {
             _lastAllocatedHeight = height;
-            ApplySheetDetent(_sheetDetent);
+            ApplySheetDetent(_sheetDetent, animate: false);
         }
     }
 
@@ -203,20 +205,71 @@ public partial class EditMetadataPage : ContentPage
         ApplySheetDetent(next);
     }
 
-    private void OnSheetDetentToggleClicked(object? sender, EventArgs e)
+    private void OnSheetHandlePanUpdated(object? sender, PanUpdatedEventArgs e)
     {
-        var next = _sheetDetent == SheetDetent.Collapsed ? SheetDetent.Half : SheetDetent.Collapsed;
-        ApplySheetDetent(next);
+        switch (e.StatusType)
+        {
+            case GestureStatus.Started:
+                _lastHandlePanY = 0;
+                break;
+            case GestureStatus.Running:
+                _lastHandlePanY = e.TotalY;
+                break;
+            case GestureStatus.Completed:
+                if (Math.Abs(_lastHandlePanY) >= 28)
+                {
+                    var next = _sheetDetent;
+                    if (_lastHandlePanY <= -150)
+                    {
+                        next = SheetDetent.Full;
+                    }
+                    else if (_lastHandlePanY < 0)
+                    {
+                        next = _sheetDetent == SheetDetent.Collapsed ? SheetDetent.Half : SheetDetent.Full;
+                    }
+                    else if (_lastHandlePanY >= 150)
+                    {
+                        next = SheetDetent.Collapsed;
+                    }
+                    else
+                    {
+                        next = _sheetDetent == SheetDetent.Full ? SheetDetent.Half : SheetDetent.Collapsed;
+                    }
+
+                    if (next != _sheetDetent)
+                    {
+                        ApplySheetDetent(next);
+                    }
+                }
+                _lastHandlePanY = 0;
+                break;
+            case GestureStatus.Canceled:
+                _lastHandlePanY = 0;
+                break;
+        }
+    }
+
+    private void OnSheetBackdropTapped(object? sender, TappedEventArgs e)
+    {
+        ApplySheetDetent(SheetDetent.Collapsed);
     }
 
     private void OnSheetTabClicked(object? sender, EventArgs e)
     {
-        if (sender is Button btn && btn.CommandParameter is string tabIdx)
+        if (sender is Button btn && btn.CommandParameter is string tabIdx && int.TryParse(tabIdx, out var idx))
         {
-            _sourcesViewModel.SelectTab(tabIdx);
             if (_sheetDetent == SheetDetent.Collapsed)
             {
+                _sourcesViewModel.SelectTab(tabIdx);
                 ApplySheetDetent(SheetDetent.Half);
+            }
+            else if (_sourcesViewModel.ActiveTabIndex == idx)
+            {
+                ApplySheetDetent(SheetDetent.Collapsed);
+            }
+            else
+            {
+                _sourcesViewModel.SelectTab(tabIdx);
             }
         }
     }
@@ -236,38 +289,62 @@ public partial class EditMetadataPage : ContentPage
         SheetBodyHost.Content = _sheetBodyView;
     }
 
-    private void ApplySheetDetent(SheetDetent detent)
+    private void ApplySheetDetent(SheetDetent detent, bool animate = true)
     {
         _sheetDetent = detent;
+        var isOpen = detent != SheetDetent.Collapsed;
+        _sourcesViewModel.IsMobileSheetOpen = isOpen;
+        SheetBackdropScrim.IsVisible = isOpen;
+
         var viewportHeight = RootOverlayGrid.Height > 0 ? RootOverlayGrid.Height : Height;
         if (viewportHeight <= 0) viewportHeight = 760;
 
-        switch (detent)
+        var targetHeight = detent switch
         {
-            case SheetDetent.Collapsed:
-                PeekingSourcesSheet.HeightRequest = 58;
-                SheetBodyHost.IsVisible = false;
-                SheetDetentButton.Text = "▲";
-                break;
-            case SheetDetent.Half:
-                EnsureSheetBodyLoaded();
-                PeekingSourcesSheet.HeightRequest = Math.Max(300, viewportHeight * 0.54);
-                SheetBodyHost.IsVisible = true;
-                SheetDetentButton.Text = "▼";
+            SheetDetent.Collapsed => 58,
+            SheetDetent.Half => Math.Max(300, viewportHeight * 0.54),
+            _ => Math.Max(420, viewportHeight * 0.90)
+        };
+
+        if (isOpen)
+        {
+            EnsureSheetBodyLoaded();
+            SheetBodyHost.IsVisible = true;
 #if ANDROID
-                _ = _viewModel.RefreshClipboardImageStateAsync();
+            _ = _viewModel.RefreshClipboardImageStateAsync();
 #endif
-                break;
-            case SheetDetent.Full:
-                EnsureSheetBodyLoaded();
-                PeekingSourcesSheet.HeightRequest = Math.Max(420, viewportHeight * 0.90);
-                SheetBodyHost.IsVisible = true;
-                SheetDetentButton.Text = "▼";
-#if ANDROID
-                _ = _viewModel.RefreshClipboardImageStateAsync();
-#endif
-                break;
         }
+
+        PeekingSourcesSheet.AbortAnimation(SheetHeightAnimationName);
+
+        var currentHeight = PeekingSourcesSheet.Height > 0 ? PeekingSourcesSheet.Height : PeekingSourcesSheet.HeightRequest;
+        if (!animate || currentHeight <= 0 || double.IsNaN(currentHeight) || Math.Abs(currentHeight - targetHeight) < 1)
+        {
+            PeekingSourcesSheet.HeightRequest = targetHeight;
+            if (!isOpen)
+            {
+                SheetBodyHost.IsVisible = false;
+            }
+            return;
+        }
+
+        var anim = new Animation(
+            v => PeekingSourcesSheet.HeightRequest = v,
+            currentHeight,
+            targetHeight,
+            Easing.CubicOut);
+        anim.Commit(
+            PeekingSourcesSheet,
+            SheetHeightAnimationName,
+            rate: 16,
+            length: 170,
+            finished: (_, _) =>
+            {
+                if (_sheetDetent == SheetDetent.Collapsed)
+                {
+                    SheetBodyHost.IsVisible = false;
+                }
+            });
     }
 
     private void OnSourcesPropertyChanged(object? sender, PropertyChangedEventArgs e)

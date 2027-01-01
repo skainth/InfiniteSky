@@ -1,4 +1,6 @@
+using InfiniteSky.App.Services;
 using InfiniteSky.App.Views.Controls;
+using InfiniteSky.Core.Models;
 using InfiniteSky.Core.Services.Tagging;
 using Microsoft.Maui.Handlers;
 
@@ -18,12 +20,13 @@ using Android.Views;
 using Android.Views.InputMethods;
 using Android.Widget;
 using AndroidX.AppCompat.Widget;
+using Google.Android.Material.TextField;
 using Java.Lang;
 using Microsoft.Maui.Platform;
 using AColor = Android.Graphics.Color;
 using AMotionEventActions = Android.Views.MotionEventActions;
 using AView = Android.Views.View;
-using PlatformView = InfiniteSky.App.Handlers.GenreMultiAutoCompleteTextView;
+using PlatformView = Google.Android.Material.TextField.TextInputLayout;
 #else
 using PlatformView = System.Object;
 #endif
@@ -39,6 +42,10 @@ public sealed class GenreAutoCompleteHandler : ViewHandler<GenreAutoCompleteView
         {
             [nameof(GenreAutoCompleteView.Text)] = MapText,
             [nameof(GenreAutoCompleteView.Suggestions)] = MapSuggestions,
+            [nameof(GenreAutoCompleteView.Label)] = MapLabel,
+            [nameof(GenreAutoCompleteView.UseOutlinedBox)] = MapOutlinedState,
+            [nameof(GenreAutoCompleteView.IsModified)] = MapOutlinedState,
+            [nameof(GenreAutoCompleteView.HasTrailingAction)] = MapOutlinedState,
             [nameof(GenreAutoCompleteView.Placeholder)] = MapPlaceholder,
             [nameof(GenreAutoCompleteView.IsCompactBorderless)] = MapIsCompactBorderless,
             [nameof(GenreAutoCompleteView.FontSize)] = MapFontSize,
@@ -51,6 +58,7 @@ public sealed class GenreAutoCompleteHandler : ViewHandler<GenreAutoCompleteView
     private bool _isUpdatingText;
 #elif ANDROID
     private bool _isUpdatingText;
+    private GenreMultiAutoCompleteTextView? _editText;
     private GenreFilterAdapter? _adapter;
     private ChevronDownDrawable? _chevronDrawable;
 #endif
@@ -76,24 +84,47 @@ public sealed class GenreAutoCompleteHandler : ViewHandler<GenreAutoCompleteView
         ApplyWinUiListHighlightResources(box);
         return box;
 #elif ANDROID
-        var textView = new GenreMultiAutoCompleteTextView(Context);
-        textView.SetSingleLine(true);
-        textView.InputType = InputTypes.ClassText | InputTypes.TextFlagCapWords | InputTypes.TextFlagNoSuggestions;
-        textView.ImeOptions = ImeAction.Done;
-        textView.Threshold = 1; // EnoughToFilter() always returns true so empty/post-delimiter opens dropdown
-        textView.SetTokenizer(new GenreDelimiterTokenizer());
-        textView.DropDownHeight = DpToPx(Context, 220);
-        textView.DropDownWidth = ViewGroup.LayoutParams.MatchParent;
+        var layout = AndroidOutlinedBoxStyler.CreateLayout(Context);
+        layout.Id = AView.GenerateViewId();
+        layout.Hint = "Genre";
+
+        // Instantiate using layout.Context so metrics match Material 3 TextInputLayout cutout overlay.
+        _editText = new GenreMultiAutoCompleteTextView(layout.Context ?? Context)
+        {
+            Hint = null,
+            Background = null,
+            BackgroundTintList = ColorStateList.ValueOf(AColor.Transparent)
+        };
+        _editText.SetSingleLine(true);
+        _editText.SetMinHeight(0);
+        _editText.SetMinimumHeight(0);
+        _editText.SetIncludeFontPadding(false);
+        _editText.InputType = InputTypes.ClassText | InputTypes.TextFlagCapWords | InputTypes.TextFlagNoSuggestions;
+        _editText.ImeOptions = ImeAction.Done;
+        _editText.Threshold = 1; // EnoughToFilter() always returns true so empty/post-delimiter opens dropdown
+        _editText.SetTokenizer(new GenreDelimiterTokenizer());
+        _editText.DropDownAnchor = layout.Id;
+        _editText.DropDownHeight = DpToPx(Context, 220);
+        _editText.DropDownWidth = ViewGroup.LayoutParams.MatchParent;
+        _editText.DropDownVerticalOffset = DpToPx(Context, 4);
 
         _adapter = new GenreFilterAdapter(Context, MaxDropdownResults);
-        textView.Adapter = _adapter;
+        _editText.Adapter = _adapter;
 
         _chevronDrawable = new ChevronDownDrawable(Context);
-        textView.SetCompoundDrawablesRelativeWithIntrinsicBounds(null, null, _chevronDrawable, null);
-        textView.CompoundDrawablePadding = DpToPx(Context, 6);
+        _editText.SetCompoundDrawablesRelativeWithIntrinsicBounds(null, null, _chevronDrawable, null);
+        _editText.CompoundDrawablePadding = DpToPx(Context, 6);
 
-        ApplyAndroidPopupTheme(textView);
-        return textView;
+        layout.AddView(
+            _editText,
+            new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MatchParent,
+                ViewGroup.LayoutParams.WrapContent));
+
+        _editText.SetPadding(DpToPx(Context, 11), DpToPx(Context, 9), DpToPx(Context, 8), DpToPx(Context, 9));
+        AndroidOutlinedBoxStyler.ApplyThemeAndState(layout, _editText, isModified: false);
+        ApplyAndroidPopupTheme(_editText);
+        return layout;
 #else
         return new object();
 #endif
@@ -109,14 +140,18 @@ public sealed class GenreAutoCompleteHandler : ViewHandler<GenreAutoCompleteView
         platformView.GotFocus += OnWinGotFocus;
         platformView.ActualThemeChanged += OnWinActualThemeChanged;
 #elif ANDROID
-        platformView.TextChanged += OnAndroidTextChanged;
-        platformView.FocusChange += OnAndroidFocusChange;
-        platformView.Click += OnAndroidClick;
-        platformView.ItemClick += OnAndroidItemClick;
-        platformView.Touch += OnAndroidTouch;
-        platformView.EditorAction += OnAndroidEditorAction;
+        if (_editText != null)
+        {
+            _editText.TextChanged += OnAndroidTextChanged;
+            _editText.FocusChange += OnAndroidFocusChange;
+            _editText.Click += OnAndroidClick;
+            _editText.ItemClick += OnAndroidItemClick;
+            _editText.Touch += OnAndroidTouch;
+            _editText.EditorAction += OnAndroidEditorAction;
+        }
         if (Application.Current != null)
             Application.Current.RequestedThemeChanged += OnAndroidAppThemeChanged;
+        AppThemeHelper.ThemePreferenceChanged += OnAndroidThemePreferenceChanged;
 #endif
     }
 
@@ -129,21 +164,37 @@ public sealed class GenreAutoCompleteHandler : ViewHandler<GenreAutoCompleteView
         platformView.GotFocus -= OnWinGotFocus;
         platformView.ActualThemeChanged -= OnWinActualThemeChanged;
 #elif ANDROID
-        platformView.TextChanged -= OnAndroidTextChanged;
-        platformView.FocusChange -= OnAndroidFocusChange;
-        platformView.Click -= OnAndroidClick;
-        platformView.ItemClick -= OnAndroidItemClick;
-        platformView.Touch -= OnAndroidTouch;
-        platformView.EditorAction -= OnAndroidEditorAction;
+        if (_editText != null)
+        {
+            _editText.TextChanged -= OnAndroidTextChanged;
+            _editText.FocusChange -= OnAndroidFocusChange;
+            _editText.Click -= OnAndroidClick;
+            _editText.ItemClick -= OnAndroidItemClick;
+            _editText.Touch -= OnAndroidTouch;
+            _editText.EditorAction -= OnAndroidEditorAction;
+        }
         if (Application.Current != null)
             Application.Current.RequestedThemeChanged -= OnAndroidAppThemeChanged;
+        AppThemeHelper.ThemePreferenceChanged -= OnAndroidThemePreferenceChanged;
         _adapter?.Dispose();
         _adapter = null;
         _chevronDrawable?.Dispose();
         _chevronDrawable = null;
+        _editText = null;
 #endif
         base.DisconnectHandler(platformView);
     }
+
+#if ANDROID
+    public override Microsoft.Maui.Graphics.Size GetDesiredSize(double widthConstraint, double heightConstraint)
+        => AndroidOutlinedBoxStyler.MeasureDesiredSize(PlatformView, Context, widthConstraint, heightConstraint);
+
+    public override void PlatformArrange(Microsoft.Maui.Graphics.Rect rect)
+    {
+        AndroidOutlinedBoxStyler.EnsureMeasuredForArrange(PlatformView, Context, rect);
+        base.PlatformArrange(rect);
+    }
+#endif
 
     private static void MapText(GenreAutoCompleteHandler handler, GenreAutoCompleteView view)
     {
@@ -165,17 +216,17 @@ public sealed class GenreAutoCompleteHandler : ViewHandler<GenreAutoCompleteView
             }
         }
 #elif ANDROID
-        if (handler._isUpdatingText)
+        if (handler._isUpdatingText || handler._editText == null)
             return;
 
         var target = view.Text ?? string.Empty;
-        if (!string.Equals(handler.PlatformView.Text, target, StringComparison.Ordinal))
+        if (!string.Equals(handler._editText.Text, target, StringComparison.Ordinal))
         {
             handler._isUpdatingText = true;
             try
             {
-                handler.PlatformView.Text = target;
-                handler.PlatformView.SetSelection(target.Length);
+                handler._editText.Text = target;
+                handler._editText.SetSelection(target.Length);
             }
             finally
             {
@@ -194,11 +245,41 @@ public sealed class GenreAutoCompleteHandler : ViewHandler<GenreAutoCompleteView
                 view.Suggestions, handler.PlatformView.Text, MaxDropdownResults);
         }
 #elif ANDROID
-        handler._adapter?.UpdateSource(view.Suggestions, handler.PlatformView.Text);
-        if (handler.PlatformView.IsPopupShowing)
+        if (handler._editText == null)
+            return;
+
+        handler._adapter?.UpdateSource(view.Suggestions, handler._editText.Text);
+        if (handler._editText.IsPopupShowing)
         {
             handler.TriggerAndroidFilter();
         }
+#endif
+    }
+
+    private static void MapLabel(GenreAutoCompleteHandler handler, GenreAutoCompleteView view)
+    {
+#if ANDROID
+        handler.PlatformView.Hint = !string.IsNullOrEmpty(view.Label) ? view.Label : "Genre";
+        handler.PlatformView.PlaceholderText = null;
+        if (handler._editText != null)
+            handler._editText.Hint = null;
+#endif
+    }
+
+    private static void MapOutlinedState(GenreAutoCompleteHandler handler, GenreAutoCompleteView view)
+    {
+#if ANDROID
+        if (handler._editText == null)
+            return;
+
+        // Keep chevron pinned at 8dp from right edge; widen CompoundDrawablePadding when ↺ sits to its left.
+        handler._editText.CompoundDrawablePadding = DpToPx(handler.Context, view.HasTrailingAction ? 30 : 6);
+        handler._editText.SetPadding(
+            DpToPx(handler.Context, 11),
+            DpToPx(handler.Context, 9),
+            DpToPx(handler.Context, 8),
+            DpToPx(handler.Context, 9));
+        AndroidOutlinedBoxStyler.ApplyThemeAndState(handler.PlatformView, handler._editText, view.IsModified);
 #endif
     }
 
@@ -207,22 +288,28 @@ public sealed class GenreAutoCompleteHandler : ViewHandler<GenreAutoCompleteView
 #if WINDOWS
         handler.PlatformView.PlaceholderText = view.Placeholder ?? string.Empty;
 #elif ANDROID
-        handler.PlatformView.Hint = view.Placeholder ?? string.Empty;
+        // Zero placeholder text inside Material 3 outlined box; label is permanently notched on top border.
+        handler.PlatformView.PlaceholderText = null;
+        if (handler._editText != null)
+            handler._editText.Hint = null;
 #endif
     }
 
     private static void MapIsCompactBorderless(GenreAutoCompleteHandler handler, GenreAutoCompleteView view)
     {
 #if ANDROID
+        if (handler._editText == null || view.UseOutlinedBox)
+            return;
+
         if (view.IsCompactBorderless)
         {
-            handler.PlatformView.Background = null;
-            handler.PlatformView.BackgroundTintList = ColorStateList.ValueOf(AColor.Transparent);
-            handler.PlatformView.SetPadding(0, DpToPx(handler.Context, 6), DpToPx(handler.Context, 2), DpToPx(handler.Context, 6));
+            handler._editText.Background = null;
+            handler._editText.BackgroundTintList = ColorStateList.ValueOf(AColor.Transparent);
+            handler._editText.SetPadding(0, DpToPx(handler.Context, 6), DpToPx(handler.Context, 2), DpToPx(handler.Context, 6));
         }
         else
         {
-            handler.PlatformView.SetPadding(DpToPx(handler.Context, 8), DpToPx(handler.Context, 6), DpToPx(handler.Context, 6), DpToPx(handler.Context, 6));
+            handler._editText.SetPadding(DpToPx(handler.Context, 8), DpToPx(handler.Context, 6), DpToPx(handler.Context, 6), DpToPx(handler.Context, 6));
         }
 #endif
     }
@@ -234,7 +321,7 @@ public sealed class GenreAutoCompleteHandler : ViewHandler<GenreAutoCompleteView
 #if WINDOWS
         handler.PlatformView.FontSize = view.FontSize;
 #elif ANDROID
-        handler.PlatformView.SetTextSize(ComplexUnitType.Sp, (float)view.FontSize);
+        handler._editText?.SetTextSize(ComplexUnitType.Sp, (float)view.FontSize);
 #endif
     }
 
@@ -245,10 +332,13 @@ public sealed class GenreAutoCompleteHandler : ViewHandler<GenreAutoCompleteView
 #if WINDOWS
         handler.PlatformView.Foreground = new Microsoft.UI.Xaml.Media.SolidColorBrush(ToWinColor(view.TextColor));
 #elif ANDROID
+        if (handler._editText == null)
+            return;
+
         var c = view.TextColor.ToPlatform();
-        handler.PlatformView.SetTextColor(c);
+        handler._editText.SetTextColor(c);
         handler._adapter?.SetTextColor(c);
-        handler.ApplyAndroidPopupTheme(handler.PlatformView);
+        handler.ApplyAndroidPopupTheme(handler._editText);
 #endif
     }
 
@@ -263,9 +353,8 @@ public sealed class GenreAutoCompleteHandler : ViewHandler<GenreAutoCompleteView
         handler.PlatformView.Resources["TextControlPlaceholderForegroundFocused"] = brush;
 #elif ANDROID
         var c = view.PlaceholderColor.ToPlatform();
-        handler.PlatformView.SetHintTextColor(c);
         handler._chevronDrawable?.SetStrokeColor(c);
-        handler.PlatformView.Invalidate();
+        handler._editText?.Invalidate();
 #endif
     }
 
@@ -277,9 +366,9 @@ public sealed class GenreAutoCompleteHandler : ViewHandler<GenreAutoCompleteView
             handler.PlatformView.Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(ToWinColor(view.InputBackgroundColor));
         }
 #elif ANDROID
-        if (!view.IsCompactBorderless && view.InputBackgroundColor != null)
+        if (!view.IsCompactBorderless && !view.UseOutlinedBox && view.InputBackgroundColor != null && handler._editText != null)
         {
-            handler.PlatformView.SetBackgroundColor(view.InputBackgroundColor.ToPlatform());
+            handler._editText.SetBackgroundColor(view.InputBackgroundColor.ToPlatform());
         }
 #endif
     }
@@ -409,8 +498,21 @@ public sealed class GenreAutoCompleteHandler : ViewHandler<GenreAutoCompleteView
     }
 #elif ANDROID
     private void OnAndroidAppThemeChanged(object? sender, AppThemeChangedEventArgs e)
+        => RefreshAndroidTheme();
+
+    private void OnAndroidThemePreferenceChanged(object? sender, AppThemePreference e)
+        => RefreshAndroidTheme();
+
+    private void RefreshAndroidTheme()
     {
-        MainThread.BeginInvokeOnMainThread(() => ApplyAndroidPopupTheme(PlatformView));
+        MainThread.BeginInvokeOnMainThread(() =>
+        {
+            if (_editText == null)
+                return;
+
+            AndroidOutlinedBoxStyler.ApplyThemeAndState(PlatformView, _editText, VirtualView?.IsModified == true);
+            ApplyAndroidPopupTheme(_editText);
+        });
     }
 
     private void ApplyAndroidPopupTheme(GenreMultiAutoCompleteTextView textView)
@@ -419,6 +521,7 @@ public sealed class GenreAutoCompleteHandler : ViewHandler<GenreAutoCompleteView
         var bg = isDark ? AColor.Rgb(0x1C, 0x24, 0x32) : AColor.White;
         var border = isDark ? AColor.Rgb(0x35, 0x44, 0x5C) : AColor.Rgb(0xB8, 0xC7, 0xD9);
         var fg = isDark ? AColor.Rgb(0xE6, 0xED, 0xF7) : AColor.Rgb(0x0F, 0x17, 0x2A);
+        var dim = isDark ? AColor.Rgb(0x64, 0x74, 0x8B) : AColor.Rgb(0x7B, 0x8C, 0xA3);
 
         var drawable = new GradientDrawable();
         drawable.SetColor(bg);
@@ -427,28 +530,42 @@ public sealed class GenreAutoCompleteHandler : ViewHandler<GenreAutoCompleteView
         textView.SetDropDownBackgroundDrawable(drawable);
 
         _adapter?.SetTextColor(VirtualView?.TextColor != null ? VirtualView.TextColor.ToPlatform() : fg);
+        _chevronDrawable?.SetStrokeColor(VirtualView?.PlaceholderColor != null ? VirtualView.PlaceholderColor.ToPlatform() : dim);
+        textView.Invalidate();
     }
 
     private void OnAndroidTextChanged(object? sender, Android.Text.TextChangedEventArgs e)
     {
-        if (_isUpdatingText)
+        if (_isUpdatingText || _editText == null || VirtualView == null)
             return;
 
-        var current = PlatformView.Text ?? string.Empty;
-        if (VirtualView != null && !string.Equals(VirtualView.Text, current, StringComparison.Ordinal))
+        var current = _editText.Text ?? string.Empty;
+        if (!string.Equals(VirtualView.Text, current, StringComparison.Ordinal))
         {
-            VirtualView.Text = current;
+            _isUpdatingText = true;
+            try
+            {
+                VirtualView.Text = current;
+            }
+            finally
+            {
+                _isUpdatingText = false;
+            }
         }
     }
 
     private void OnAndroidFocusChange(object? sender, AView.FocusChangeEventArgs e)
     {
+        if (_editText == null)
+            return;
+
+        AndroidOutlinedBoxStyler.ApplyThemeAndState(PlatformView, _editText, VirtualView?.IsModified == true);
         if (!e.HasFocus)
             return;
 
-        PlatformView.Post(() =>
+        _editText.Post(() =>
         {
-            if (PlatformView.IsAttachedToWindow && PlatformView.HasFocus)
+            if (_editText != null && _editText.IsAttachedToWindow && _editText.HasFocus)
             {
                 OpenAndroidDropdownIfAvailable();
             }
@@ -457,7 +574,7 @@ public sealed class GenreAutoCompleteHandler : ViewHandler<GenreAutoCompleteView
 
     private void OnAndroidClick(object? sender, EventArgs e)
     {
-        if (!PlatformView.IsPopupShowing)
+        if (_editText != null && !_editText.IsPopupShowing)
         {
             OpenAndroidDropdownIfAvailable();
         }
@@ -466,19 +583,19 @@ public sealed class GenreAutoCompleteHandler : ViewHandler<GenreAutoCompleteView
     private void OnAndroidTouch(object? sender, AView.TouchEventArgs e)
     {
         e.Handled = false;
-        if (e.Event == null || e.Event.Action != AMotionEventActions.Up || _chevronDrawable == null)
+        if (_editText == null || e.Event == null || e.Event.Action != AMotionEventActions.Up || _chevronDrawable == null)
             return;
 
-        var rightZoneWidth = _chevronDrawable.IntrinsicWidth + PlatformView.PaddingRight + DpToPx(Context, 14);
-        if (e.Event.GetX() >= PlatformView.Width - rightZoneWidth)
+        var rightZoneWidth = _chevronDrawable.IntrinsicWidth + _editText.PaddingRight + DpToPx(Context, 6);
+        if (e.Event.GetX() >= _editText.Width - rightZoneWidth)
         {
-            if (PlatformView.IsPopupShowing)
+            if (_editText.IsPopupShowing)
             {
-                PlatformView.DismissDropDown();
+                _editText.DismissDropDown();
             }
             else
             {
-                PlatformView.RequestFocus();
+                _editText.RequestFocus();
                 OpenAndroidDropdownIfAvailable();
             }
             e.Handled = true;
@@ -487,8 +604,11 @@ public sealed class GenreAutoCompleteHandler : ViewHandler<GenreAutoCompleteView
 
     private void OnAndroidItemClick(object? sender, AdapterView.ItemClickEventArgs e)
     {
-        var current = PlatformView.Text ?? string.Empty;
-        PlatformView.SetSelection(current.Length);
+        if (_editText == null)
+            return;
+
+        var current = _editText.Text ?? string.Empty;
+        _editText.SetSelection(current.Length);
         if (VirtualView != null && !string.Equals(VirtualView.Text, current, StringComparison.Ordinal))
         {
             _isUpdatingText = true;
@@ -501,18 +621,24 @@ public sealed class GenreAutoCompleteHandler : ViewHandler<GenreAutoCompleteView
                 _isUpdatingText = false;
             }
         }
-        PlatformView.DismissDropDown();
+        _editText.DismissDropDown();
     }
 
     private void OnAndroidEditorAction(object? sender, TextView.EditorActionEventArgs e)
     {
+        if (_editText == null)
+        {
+            e.Handled = false;
+            return;
+        }
+
         if (e.ActionId is ImeAction.Done or ImeAction.Next or ImeAction.Unspecified)
         {
-            PlatformView.DismissDropDown();
-            PlatformView.ClearFocus();
+            _editText.DismissDropDown();
+            _editText.ClearFocus();
             if (Context.GetSystemService(Context.InputMethodService) is InputMethodManager imm)
             {
-                imm.HideSoftInputFromWindow(PlatformView.WindowToken, HideSoftInputFlags.None);
+                imm.HideSoftInputFromWindow(_editText.WindowToken, HideSoftInputFlags.None);
             }
             e.Handled = true;
             return;
@@ -522,22 +648,22 @@ public sealed class GenreAutoCompleteHandler : ViewHandler<GenreAutoCompleteView
 
     private void TriggerAndroidFilter()
     {
-        if (_adapter == null)
+        if (_adapter == null || _editText == null)
             return;
 
-        var token = GenreSuggestionFilter.ExtractActiveToken(PlatformView.Text);
+        var token = GenreSuggestionFilter.ExtractActiveToken(_editText.Text);
         _adapter.Filter?.InvokeFilter(token);
     }
 
     private void OpenAndroidDropdownIfAvailable()
     {
-        if (_adapter == null)
+        if (_adapter == null || _editText == null)
             return;
 
-        _adapter.ApplyImmediateFilter(PlatformView.Text);
+        _adapter.ApplyImmediateFilter(_editText.Text);
         if (_adapter.Count > 0)
         {
-            PlatformView.ShowDropDown();
+            _editText.ShowDropDown();
         }
     }
 

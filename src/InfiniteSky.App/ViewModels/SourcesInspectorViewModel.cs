@@ -145,39 +145,68 @@ public partial class SourcesInspectorViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(IsMatchTabActive))]
     [NotifyPropertyChangedFor(nameof(IsArtTabActive))]
     [NotifyPropertyChangedFor(nameof(IsLyricsTabActive))]
+    [NotifyPropertyChangedFor(nameof(IsMatchSheetTabOpen))]
+    [NotifyPropertyChangedFor(nameof(IsArtSheetTabOpen))]
+    [NotifyPropertyChangedFor(nameof(IsLyricsSheetTabOpen))]
+    [NotifyPropertyChangedFor(nameof(MatchSheetTabLabel))]
+    [NotifyPropertyChangedFor(nameof(ArtSheetTabLabel))]
+    [NotifyPropertyChangedFor(nameof(LyricsSheetTabLabel))]
     private int _activeTabIndex;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsMatchSheetTabOpen))]
+    [NotifyPropertyChangedFor(nameof(IsArtSheetTabOpen))]
+    [NotifyPropertyChangedFor(nameof(IsLyricsSheetTabOpen))]
+    [NotifyPropertyChangedFor(nameof(MatchSheetTabLabel))]
+    [NotifyPropertyChangedFor(nameof(ArtSheetTabLabel))]
+    [NotifyPropertyChangedFor(nameof(LyricsSheetTabLabel))]
+    private bool _isMobileSheetOpen;
 
     public bool IsMatchTabActive => ActiveTabIndex == 0;
     public bool IsArtTabActive => ActiveTabIndex == 1;
     public bool IsLyricsTabActive => ActiveTabIndex == 2;
 
+    public bool IsMatchSheetTabOpen => IsMobileSheetOpen && ActiveTabIndex == 0;
+    public bool IsArtSheetTabOpen => IsMobileSheetOpen && ActiveTabIndex == 1;
+    public bool IsLyricsSheetTabOpen => IsMobileSheetOpen && ActiveTabIndex == 2;
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(MatchTabLabel))]
+    [NotifyPropertyChangedFor(nameof(MatchSheetTabLabel))]
     private string _matchBadgeText = string.Empty;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(MatchTabLabel))]
+    [NotifyPropertyChangedFor(nameof(MatchSheetTabLabel))]
     private bool _hasMatchBadge;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ArtTabLabel))]
+    [NotifyPropertyChangedFor(nameof(ArtSheetTabLabel))]
     private string _artBadgeText = string.Empty;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ArtTabLabel))]
+    [NotifyPropertyChangedFor(nameof(ArtSheetTabLabel))]
     private bool _hasArtBadge;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(LyricsTabLabel))]
+    [NotifyPropertyChangedFor(nameof(LyricsSheetTabLabel))]
     private string _lyricsBadgeText = string.Empty;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(LyricsTabLabel))]
+    [NotifyPropertyChangedFor(nameof(LyricsSheetTabLabel))]
     private bool _hasLyricsBadge;
 
     public string MatchTabLabel => HasMatchBadge ? $"Match ({MatchBadgeText})" : "Match";
     public string ArtTabLabel => HasArtBadge ? $"Art ({ArtBadgeText})" : "Art";
     public string LyricsTabLabel => HasLyricsBadge ? $"Lyrics ({LyricsBadgeText})" : "Lyrics";
+
+    public string MatchSheetTabLabel => IsMatchSheetTabOpen ? $"{MatchTabLabel} ▾" : MatchTabLabel;
+    public string ArtSheetTabLabel => IsArtSheetTabOpen ? $"{ArtTabLabel} ▾" : ArtTabLabel;
+    public string LyricsSheetTabLabel => IsLyricsSheetTabOpen ? $"{LyricsTabLabel} ▾" : LyricsTabLabel;
 
     // ==================== AUDITION / PLAYBACK STATE ====================
     [ObservableProperty]

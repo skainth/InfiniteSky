@@ -97,10 +97,10 @@ Canonical machine-readable tokens live in [`docs/design_tokens.json`](design_tok
 - **Windows Native Menu Bar & Drag-and-Drop:** Desktop hides the redundant MAUI Shell navigation bar (`Shell.NavBarIsVisible="False"`, `Title=""`, window title `"InfiniteSky"`) so the custom Workbench header bar sits cleanly beneath the native `File` / `Edit` menu bar (`Add Source Folder`, `Rescan Folders Ctrl+R`, `Save Changes Ctrl+S`, `Sources & API Keys`, `Settings & Folders`, `Find in Library Ctrl+F`, `Play/Pause Audio Ctrl+P`). Supports dragging any local `.mp3`/`.flac` file onto the window (including files outside configured source folders, inserted transiently at the top of the list, guarded by the unsaved-changes prompt).
 - **App Icon & Brand Mark:** Uses the **Infinity Soundwave** emblem (teal-to-sky-cyan `∞` ribbon fused with centered vertical equalizer bars on a deep midnight-slate `#0F172A` gradient canvas) across Windows/Android `MauiIcon` (`appicon.svg` + `appiconfg.svg`), `MauiSplashScreen` (`splash.svg`), and the Workbench top-left `Brand` duotone badge.
 
-### 3.2 Android Mobile — 2-Screen + Mock 3C Power Editor + Peeking Sheet
+### 3.2 Android Mobile — 2-Screen + Material 3 Outlined Editor (Mock 2) + Peeking Sheet
 
 ```text
-SCREEN 1: LIBRARY                         SCREEN 2: MOCK 3C EDITOR + PEEKING SHEET
+SCREEN 1: LIBRARY                         SCREEN 2: M3 OUTLINED EDITOR + PEEKING SHEET
 +----------------------------------+      +----------------------------------+
 | [∞] Infinite Sky      [◐A]  [⚙]  |      | ←  Under Pressure   [◐A] [Save]  |
 | [ 🔍 Search title, artist... ][📊] |      |    Queen / David Bowie           |
@@ -111,15 +111,17 @@ SCREEN 1: LIBRARY                         SCREEN 2: MOCK 3C EDITOR + PEEKING SHE
 |        MP3 • 320 kbps            |      | under_pressure_remastered.flac   |
 |        [Needs Tags]              |      | [FLAC 984k 28.4MB ✓21.8k][Sync][🔍]|
 |----------------------------------|      +----------------------------------+
-| [48px] Golden Hour...  [✓ 21.8k] |      | Title        Under Pressure      |
-|        FLAC • 984 kbps           |      | Artists      Queen / David Bowie |
-|        [Synced ♪]                |      | Album        Hot Space           |
-|                                  |      | Genre        [Rock ×] [Pop ×]    |
-|                                  |      | Album Artist Queen               |
-|                                  |      | LYRICIST       | COMPOSER        |
-|                                  |      | Year 1982      | Track 11 / 11   |
-|                                  |      | Lyrics [Sync]  [Search][Edit][⏱] |
-|                                  |      | Comments     2011 Remaster       |
+| [48px] Golden Hour...  [✓ 21.8k] |      | ┌─ Title ──────────────────────┐ |
+|        FLAC • 984 kbps           |      | │ Under Pressure               │ |
+|        [Synced ♪]                |      | └─ Artists ────────────────────┘ |
+|                                  |      | │ Queen / David Bowie      [↺] │ |
+|                                  |      | └─ Album ──────────────────────┘ |
+|                                  |      | └─ Genre ────────────────────▾─┘ |
+|                                  |      | └─ Album Artist ───────────────┘ |
+|                                  |      | ┌─ Lyricist ─┐ ┌─ Composer ────┐ |
+|                                  |      | ┌Year┐ ┌Track┐ / ┌Total┐         |
+|                                  |      | [ Lyrics card: Search/Edit/Sync] |
+|                                  |      | └─ Comments ───────────────────┘ |
 |                                  |      | FILE DETAILS & SPECTRUM   [📊][▾]|
 |                                  |      +----------------------------------+
 |                                  |      | [▶] 01:14 ━━━●━━━━━━━━ 04:08     | (Flat Docked Player)
@@ -127,12 +129,12 @@ SCREEN 1: LIBRARY                         SCREEN 2: MOCK 3C EDITOR + PEEKING SHE
 |                                  |      | [📁 In-place ▾] Save to: .../U.. | (36dp pill; IME hides)
 |                                  |      +==================================+
 |                                  |      |           ━━━━━                  | (Peeking Sheet:
-|                                  |      | [Match (3)] [Art (5)] [Lyrics][▲]|  58dp / 54% / 90%; 36dp tabs)
+|                                  |      | [Match (3)] [Art (5)] [Lyrics(5)]|  58dp / 54% / 90%; 36dp tabs)
 +----------------------------------+      +----------------------------------+
 ```
 
 - **Peeking Bottom Sheet Detents:**
-  1. `collapsed` (`58 dp`): Handle (`38 × 4 px`) + 3 live-badged `36 dp` tabs (`Match`, `Art`, `Lyrics`) + `36×36 dp` `▲` toggle. Always reachable in the thumb zone.
+  1. `collapsed` (`58 dp`): Grabber handle (`38 × 4 px`, tap to cycle or swipe vertically between detents) + 3 equal live-badged `36 dp` pills (`Match`, `Art`, `Lyrics`) with no 4th toggle button. All 3 pills remain neutral while collapsed; when open, only the active tab highlights in teal with `▾` (tap the active tab again, tap the dimmed backdrop scrim above the sheet, swipe down, or press Back to collapse).
   2. `half` (`54%` viewport height): Automatically snaps here when the user taps **`Search`**, **`Find Art`**, or **`Lyrics`**, keeping the top of the Editor visible for context.
   3. `full` (`90%` viewport height): Ideal for browsing art grids, editing LRC text, or using the Lyrics Sync thumb dock.
 - **Soft Keyboard Rule:** When any text `<input>` or `<textarea>` in the Editor is focused on Android, automatically hide the sticky bottom Save bar (and restore it on blur) so inputs, autocomplete dropdowns, and `Will save as:` have unobstructed vertical room.
@@ -278,7 +280,7 @@ Each tab displays a live monospace count badge (e.g., `Match 3`, `Art 5`, `Lyric
 ### Rebuild Acceptance Checklist
 Any future implementation (`.NET MAUI`, Electron, Flutter, Web, etc.) conforms to this design spec when:
 - [ ] Desktop renders the 3-column Workbench (`390 px` Library | `flex-1` Editor | `390 px` Sources) with `Ctrl+K` Command Palette and all shortcuts in Section 4.5.
-- [ ] Android renders Library → Full-Screen Editor with the 3-detent peeking bottom `Sources` sheet (`46 px` / `54%` / `90%`) and hides the sticky Save bar while the soft keyboard is open.
+- [ ] Android renders Library → Full-Screen Editor with the 3-detent peeking bottom `Sources` sheet (`58 dp` / `54%` / `90%`) and hides the sticky Save bar while the soft keyboard is open.
 - [ ] Dark and light themes consume the exact semantic tokens from [`docs/design_tokens.json`](design_tokens.json).
 - [ ] Selecting a track never triggers online art/metadata network calls; clicking `Search` runs the staged lookup and auto-streams Art + Lyrics only when Match #1 meets the high-confidence gate (`≥ 85%` and `≤ 5 s`), or when the user clicks `Apply All` / `Find Art` / `Search Lyrics`.
 - [ ] Match cards support both `Apply All` and per-field `→` cherry-picking; Editor inputs never lose focus during typing or autocomplete.
